@@ -2,6 +2,8 @@
 
 **Trade alongside a caller without handing them your money.**
 
+**Live demo (read-only):** https://coattail-seven.vercel.app — recorded from a Solana mainnet fork with Phoenix's real programs; three seeded vaults, followers, trades and comments. Connect the *Demo wallet* to see it as a follower (add `?as=caller` to a URL to see it as the caller). Deposits, trades and withdrawals are switched off there; see the demo video and [Run the demo on a mainnet fork](#run-the-demo-on-a-mainnet-fork) for live transactions.
+
 Coattail is a vault program for [Phoenix](https://phoenix.trade) perpetuals on Solana. A trader (the *caller*) runs a vault; followers deposit USDC and own shares of it. Every trade the caller makes is one trade for the whole vault, so the caller and every follower always get the same fill at the same moment.
 
 **Who it's for:** people who follow trade calls in Telegram and Discord groups. Today they copy by hand, get worse prices than the caller, and can't verify the caller's results. Handing a copy-trading service a "trade-only" key doesn't fix it: a key that can't withdraw can still drain an account by trading it against the key holder's own orders, which is how trade-only API keys were abused in the past. Coattail replaces the key with a program whose rules nobody can change. Trust doesn't drop to zero (see [Security model and known limits](#security-model-and-known-limits)), but it is bounded and stated in numbers.
@@ -94,6 +96,9 @@ Integration tests load the real Phoenix, Ember and Hawkeye program binaries from
 - mandates below the floors (a 1% stake, a one-minute notice) are refused
 
 ## Run the demo on a mainnet fork
+
+The hosted demo is built from such a fork: `cargo run -p coattail-tests --bin seed` creates the demo vaults, then the app runs with `NEXT_PUBLIC_SNAPSHOT=1 SNAPSHOT_RECORD_UPSTREAM=<fork RPC>` while every page is visited, recording what it reads into `app/src/snapshot/`. With only `NEXT_PUBLIC_SNAPSHOT=1` it replays that recording from `/api/rpc`.
+
 
 Phoenix has no devnet, so the demo runs on a local fork of Solana mainnet made with [Surfpool](https://github.com/solana-foundation/surfpool). Phoenix's real programs, markets and SOL order book are copied from mainnet on demand; no real funds are used.
 
