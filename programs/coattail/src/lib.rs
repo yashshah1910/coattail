@@ -53,15 +53,17 @@ pub mod coattail {
     }
 
     /// A follower burns shares and receives their pro-rata USDC, at least `min_usdc_out` or nothing
-    /// happens. Allowed at any time.
+    /// happens. Closing their slice of an open position may cost at most `max_unwind_bps` of its
+    /// value (0 = the 0.5% default; up to the mandate's price band). Allowed at any time.
     pub fn withdraw<'info>(
         ctx: Context<'info, Withdraw<'info>>,
         shares: u64,
         min_usdc_out: u64,
+        max_unwind_bps: u16,
         gti_count: u8,
         atb_count: u8,
     ) -> Result<()> {
-        instructions::withdraw::withdraw_handler(ctx, shares, min_usdc_out, gti_count, atb_count)
+        instructions::withdraw::withdraw_handler(ctx, shares, min_usdc_out, max_unwind_bps, gti_count, atb_count)
     }
 
     /// Caller withdraws after their notice period, keeping their minimum stake while followers remain.
@@ -69,10 +71,11 @@ pub mod coattail {
         ctx: Context<'info, CallerWithdraw<'info>>,
         shares: u64,
         min_usdc_out: u64,
+        max_unwind_bps: u16,
         gti_count: u8,
         atb_count: u8,
     ) -> Result<()> {
-        instructions::withdraw::caller_withdraw_handler(ctx, shares, min_usdc_out, gti_count, atb_count)
+        instructions::withdraw::caller_withdraw_handler(ctx, shares, min_usdc_out, max_unwind_bps, gti_count, atb_count)
     }
 
     /// Caller places an immediate-or-cancel order for the whole vault, within the mandate.

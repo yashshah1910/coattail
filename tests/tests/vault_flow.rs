@@ -447,11 +447,25 @@ fn withdrawals_without_a_minimum_get_a_default_one() {
         .place_levels_with(SYMBOL, MakerLiquidity::default().spread_bps(95).levels(1).base_size(50.0))
         .expect("edge bids");
 
-    // A withdrawal that names no minimum can't be filled that far from the mark...
+    // By default closing the slice may cost at most 0.5%, so it can't be filled that far from the
+    // mark, whatever minimum payout the client passed...
     let shares = token_balance(&w.ctx, &shares_ata) / 2;
     expect_err(send(&mut w.ctx, vec![w.keys.withdraw(w.follower, shares)], "follower"), "SlippageExceeded");
-    // ...but a follower who explicitly accepts the cost can still leave.
-    ok(send(&mut w.ctx, vec![w.keys.withdraw_min(w.follower, shares, 1)], "follower"), "withdraw accepting the band");
+    expect_err(send(&mut w.ctx, vec![w.keys.withdraw_min(w.follower, shares, 1)], "follower"), "SlippageExceeded");
+    // ...but a follower who explicitly accepts up to the band can still leave.
+    ok(send(&mut w.ctx, vec![w.keys.withdraw_with(w.follower, shares, 1, 100)], "follower"), "withdraw accepting the band");
+}
+
+#[test]
+fn arena_accounts_must_be_phoenixs_own_headers() {
+    let Some(mut w) = setup() else { return };
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    // Phoenix-owned, but not the trader index Phoenix's global configuration names.
+    let mut swapped = w.keys.clone();
+    swapped.gti = w.keys.atb.clone();
+    let size = units_to_lots(&w.ctx, SYMBOL, 1.0);
+    let limit = usd_to_ticks(&w.ctx, SYMBOL, 151.0);
+    expect_err(send(&mut w.ctx, vec![swapped.trade(w.caller, 0, size, limit, false)], "caller"), "PhoenixDataError");
 }
 
 #[test]

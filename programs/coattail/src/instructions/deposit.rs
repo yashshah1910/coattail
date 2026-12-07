@@ -81,6 +81,7 @@ pub fn caller_deposit_handler<'info>(
     let a = ctx.accounts;
     a.rails.check(&a.vault)?;
     let (gti, atb) = split_arenas(ctx.remaining_accounts, gti_count, atb_count)?;
+    phoenix::check_arena_headers(a.rails.global_config.as_ref(), gti, atb)?;
     sweep_idle(&a.vault, &mut a.rails, gti, atb)?;
 
     let supply = a.share_mint.supply;
@@ -125,6 +126,7 @@ pub fn deposit_handler<'info>(
     a.rails.check(&a.vault)?;
     require!(a.vault.status == VaultStatus::Active, CoattailError::WindingDown);
     let (gti, atb) = split_arenas(ctx.remaining_accounts, gti_count, atb_count)?;
+    phoenix::check_arena_headers(a.rails.global_config.as_ref(), gti, atb)?;
     sweep_idle(&a.vault, &mut a.rails, gti, atb)?;
 
     let supply = a.share_mint.supply;

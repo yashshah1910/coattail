@@ -143,9 +143,15 @@ pub const MAX_DAILY_TRADE_COST_BPS: u64 = 50;
 /// so a caller can still cut risk after the opening limit is used, without leaving reduce-only
 /// trades uncapped.
 pub const MAX_DAILY_TOTAL_COST_BPS: u64 = 100;
-/// When a withdrawal names no minimum payout, closing its slice may cost at most this much of the
-/// slice's value at the mark (0.5%).
-pub const DEFAULT_MAX_UNWIND_COST_BPS: u64 = 50;
+/// Unless the withdrawer accepts more, closing their slice may cost at most this much of its value at
+/// the mark (0.5%).
+pub const DEFAULT_MAX_UNWIND_COST_BPS: u16 = 50;
+
+/// The unwind cost limit a withdrawal gets: the default when it names none, never more than the band.
+pub fn unwind_limit_bps(requested: u16, band_bps: u16) -> u16 {
+    let want = if requested == 0 { DEFAULT_MAX_UNWIND_COST_BPS } else { requested };
+    want.min(band_bps)
+}
 
 /// Hourly buckets kept: the current hour plus the 24 before it.
 pub const BUDGET_HOURS: usize = 25;
@@ -320,5 +326,13 @@ mod tests {
     #[test]
     fn closing_trades_have_headroom_above_the_opening_limit() {
         assert_eq!(total_budget_cap(10_000 * USDC), 2 * trade_budget_cap(10_000 * USDC));
+    }
+
+    #[test]
+    fn unwind_limit_defaults_and_never_exceeds_the_band() {
+        assert_eq!(unwind_limit_bps(0, 100), 50);
+        assert_eq!(unwind_limit_bps(100, 100), 100);
+        assert_eq!(unwind_limit_bps(500, 100), 100);
+        assert_eq!(unwind_limit_bps(0, 30), 30);
     }
 }

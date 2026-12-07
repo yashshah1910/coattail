@@ -95,6 +95,22 @@ pub fn validate_config(global_config: &AccountInfo, c: &crate::state::PhoenixCon
     Ok(())
 }
 
+const GC_GTI_HEADER: usize = 392;
+const GC_ATB_HEADER: usize = 424;
+
+/// The first GlobalTraderIndex and ActiveTraderBuffer accounts must be the headers Phoenix's global
+/// configuration names, so the margin and price views read the exchange's real trader state.
+pub fn check_arena_headers(global_config: &AccountInfo, gti: &[AccountInfo], atb: &[AccountInfo]) -> Result<()> {
+    require_keys_eq!(*global_config.key, PHOENIX_GLOBAL_CONFIG, CoattailError::PhoenixDataError);
+    let data = global_config.try_borrow_data()?;
+    require!(data.len() >= GC_ATB_HEADER + 32, CoattailError::PhoenixDataError);
+    let gti_header = Pubkey::new_from_array(data[GC_GTI_HEADER..GC_GTI_HEADER + 32].try_into().unwrap());
+    let atb_header = Pubkey::new_from_array(data[GC_ATB_HEADER..GC_ATB_HEADER + 32].try_into().unwrap());
+    require_keys_eq!(*gti[0].key, gti_header, CoattailError::PhoenixDataError);
+    require_keys_eq!(*atb[0].key, atb_header, CoattailError::PhoenixDataError);
+    Ok(())
+}
+
 /// Accounts shared by every Phoenix call the vault makes.
 pub struct PhoenixAccounts<'a, 'info> {
     pub phoenix_program: &'a AccountInfo<'info>,

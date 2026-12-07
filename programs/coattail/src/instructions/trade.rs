@@ -66,6 +66,7 @@ pub fn trade_handler<'info>(
     let a = ctx.accounts;
     let v = &a.vault;
     let (gti, atb) = split_arenas(ctx.remaining_accounts, gti_count, atb_count)?;
+    phoenix::check_arena_headers(a.global_config.as_ref(), gti, atb)?;
 
     // A caller who announced an exit may only reduce risk.
     let reduce_only = reduce_only || v.status == VaultStatus::WindingDown;

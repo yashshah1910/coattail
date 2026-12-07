@@ -289,9 +289,15 @@ impl VaultKeys {
     }
 
     pub fn withdraw_min(&self, owner: Pubkey, shares: u64, min_usdc_out: u64) -> Instruction {
+        self.withdraw_with(owner, shares, min_usdc_out, 0)
+    }
+
+    /// `max_unwind_bps`: what closing the withdrawer's slice may cost (0 = the 0.5% default).
+    pub fn withdraw_with(&self, owner: Pubkey, shares: u64, min_usdc_out: u64, max_unwind_bps: u16) -> Instruction {
         let mut data = disc("withdraw").to_vec();
         data.extend_from_slice(&shares.to_le_bytes());
         data.extend_from_slice(&min_usdc_out.to_le_bytes());
+        data.extend_from_slice(&max_unwind_bps.to_le_bytes());
         data.extend_from_slice(&self.counts());
         let mut accounts = vec![
             AccountMeta::new_readonly(owner, true),
@@ -314,6 +320,7 @@ impl VaultKeys {
         let mut data = disc("caller_withdraw").to_vec();
         data.extend_from_slice(&shares.to_le_bytes());
         data.extend_from_slice(&0u64.to_le_bytes()); // min_usdc_out
+        data.extend_from_slice(&0u16.to_le_bytes()); // max_unwind_bps: default
         data.extend_from_slice(&self.counts());
         let mut accounts = vec![
             AccountMeta::new_readonly(self.caller, true),

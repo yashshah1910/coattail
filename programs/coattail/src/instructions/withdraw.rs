@@ -74,7 +74,7 @@ fn prepare_exit<'info>(
     market: &MarketAccounts<'info>,
     follower_supply: u64,
     shares: u64,
-    min_usdc_out: u64,
+    max_unwind_bps: u16,
     gti: &[AccountInfo<'info>],
     atb: &[AccountInfo<'info>],
 ) -> Result<Exit> {
@@ -114,14 +114,14 @@ fn prepare_exit<'info>(
         let closed = asset.base_lots.unsigned_abs().saturating_sub(after.base_lots.unsigned_abs());
         require!(closed >= slice, CoattailError::UnwindIncomplete);
         nav_after = vault_nav(&phoenix::view_margin(&p)?, 0, 0)?;
-        // A withdrawal that names no minimum payout still gets one: closing the slice may cost at most
-        // 0.5% of its value at the mark, so nobody's resting orders can take the full band from it.
-        if min_usdc_out == 0 {
-            let tick_size = phoenix::orderbook_tick_size(market.orderbook.as_ref(), vault.phoenix.asset_id)?;
-            let notional = (slice as u128) * (asset.mark_price_ticks as u128) * (tick_size as u128);
-            let max_cost = notional * (math::DEFAULT_MAX_UNWIND_COST_BPS as u128) / (math::BPS as u128);
-            require!((nav_before.saturating_sub(nav_after) as u128) <= max_cost, CoattailError::SlippageExceeded);
-        }
+        // Closing the slice may cost at most `max_unwind_bps` of its value at the mark (0.5% unless the
+        // withdrawer accepts more, never more than the band), so resting orders at the band edge can't
+        // quietly take the whole band from a withdrawal.
+        let limit_bps = math::unwind_limit_bps(max_unwind_bps, vault.mandate.price_band_bps);
+        let tick_size = phoenix::orderbook_tick_size(market.orderbook.as_ref(), vault.phoenix.asset_id)?;
+        let notional = (slice as u128) * (asset.mark_price_ticks as u128) * (tick_size as u128);
+        let max_cost = notional * (limit_bps as u128) / math::BPS;
+        require!((nav_before.saturating_sub(nav_after) as u128) <= max_cost, CoattailError::SlippageExceeded);
     }
 
     // 3. Pro-rata value before the unwind, minus what the unwind cost the vault.
@@ -192,6 +192,7 @@ pub fn withdraw_handler<'info>(
     ctx: Context<'info, Withdraw<'info>>,
     shares: u64,
     min_usdc_out: u64,
+    max_unwind_bps: u16,
     gti_count: u8,
     atb_count: u8,
 ) -> Result<()> {
@@ -200,9 +201,10 @@ pub fn withdraw_handler<'info>(
     a.rails.check(&a.vault)?;
     a.market.check(&a.vault)?;
     let (gti, atb) = split_arenas(ctx.remaining_accounts, gti_count, atb_count)?;
+    phoenix::check_arena_headers(a.rails.global_config.as_ref(), gti, atb)?;
 
     let supply = a.share_mint.supply;
-    let exit = prepare_exit(&mut a.vault, &mut a.rails, &a.market, supply, shares, min_usdc_out, gti, atb)?;
+    let exit = prepare_exit(&mut a.vault, &mut a.rails, &a.market, supply, shares, max_unwind_bps, gti, atb)?;
 
     token::burn(
         CpiContext::new(
@@ -234,6 +236,7 @@ pub fn caller_withdraw_handler<'info>(
     ctx: Context<'info, CallerWithdraw<'info>>,
     shares: u64,
     min_usdc_out: u64,
+    max_unwind_bps: u16,
     gti_count: u8,
     atb_count: u8,
 ) -> Result<()> {
@@ -248,6 +251,7 @@ pub fn caller_withdraw_handler<'info>(
     require!(now >= a.vault.caller_unlock_ts, CoattailError::NoticePeriodActive);
 
     let (gti, atb) = split_arenas(ctx.remaining_accounts, gti_count, atb_count)?;
+    phoenix::check_arena_headers(a.rails.global_config.as_ref(), gti, atb)?;
     let followers = a.share_mint.supply;
     require!(shares <= a.vault.caller_shares, CoattailError::MathError);
     // While followers remain, the caller keeps their minimum stake.
@@ -259,7 +263,7 @@ pub fn caller_withdraw_handler<'info>(
         );
     }
 
-    let exit = prepare_exit(&mut a.vault, &mut a.rails, &a.market, followers, shares, min_usdc_out, gti, atb)?;
+    let exit = prepare_exit(&mut a.vault, &mut a.rails, &a.market, followers, shares, max_unwind_bps, gti, atb)?;
     // Profit share paid inside prepare_exit only adds caller shares, so the stake check above still holds.
     a.vault.caller_shares = a.vault.caller_shares.checked_sub(shares).ok_or(error!(CoattailError::MathError))?;
     let paid = pay_out(&a.vault, &mut a.rails, gti, atb, exit.amount, a.caller_usdc.to_account_info())?;
