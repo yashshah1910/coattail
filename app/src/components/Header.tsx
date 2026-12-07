@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { IS_LOCAL_RPC } from "@/config";
 import { SNAPSHOT } from "@/lib/snapshot";
 import { cx } from "./ui";
+import { useNow } from "@/hooks/useVaultData";
 import { WalletButton } from "./WalletButton";
 
 function Mark() {
@@ -44,7 +45,7 @@ function LiveSlot() {
   return (
     <span className="hidden items-center gap-2 text-xs text-ink-2 md:flex" title="Latest confirmed slot">
       <span className={cx("size-1.5 rounded-full", slot ? "bg-gain" : "bg-ink-3")} aria-hidden />
-      {SNAPSHOT ? "Sandbox" : IS_LOCAL_RPC ? "Local network" : "Solana"}
+      {SNAPSHOT ? <SandboxDate /> : IS_LOCAL_RPC ? "Local network" : "Solana"}
       {slot && !SNAPSHOT ? (
         <span className="chain text-ink">
           <NumberFlow value={slot} format={{ useGrouping: true }} />
@@ -93,5 +94,15 @@ export function Header() {
         {link("/create", "Create a vault")}
       </nav>
     </header>
+  );
+}
+
+/** The sandbox runs on its own clock (four weeks of seeded history, plus any +24h skips). */
+function SandboxDate() {
+  const now = useNow();
+  return (
+    <span title="The sandbox's own clock: the demo vaults have four weeks of history, and +24h moves it forward">
+      Sandbox · {new Date(now * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+    </span>
   );
 }

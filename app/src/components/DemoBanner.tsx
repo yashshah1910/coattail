@@ -44,12 +44,12 @@ export function DemoBanner() {
         , or try it as the{" "}
         {/* Full page loads on purpose: switching demo wallet reconnects the wallet provider. */}
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-        <a className="font-medium underline underline-offset-2" href="/vault/2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD?as=follower">
+        <a className="font-medium underline underline-offset-2" href="/vault/7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn?as=follower">
           follower
         </a>{" "}
         or the{" "}
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-        <a className="font-medium underline underline-offset-2" href="/vault/2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD/caller?as=caller">
+        <a className="font-medium underline underline-offset-2" href="/vault/7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn/caller?as=caller">
           caller
         </a>
         .

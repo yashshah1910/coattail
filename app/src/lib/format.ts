@@ -1,5 +1,7 @@
 import { PublicKey } from "@solana/web3.js";
 
+import { nowSeconds } from "./clock";
+
 export function shortAddress(k: PublicKey | string, n = 4): string {
   const s = typeof k === "string" ? k : k.toBase58();
   return s.length <= n * 2 + 1 ? s : `${s.slice(0, n)}…${s.slice(-n)}`;
@@ -102,7 +104,7 @@ export function formatUnits(raw: bigint, decimals: number, maxFrac = decimals): 
 
 export function timeAgo(unix: number | null): string {
   if (!unix) return "";
-  const s = Math.floor(Date.now() / 1000) - unix;
+  const s = nowSeconds() - unix;
   if (s < 60) return "just now";
   if (s < 3_600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86_400) return `${Math.floor(s / 3_600)} h ago`;

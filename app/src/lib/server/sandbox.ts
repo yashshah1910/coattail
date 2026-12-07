@@ -106,7 +106,6 @@ function priceMoveTxs(s: Session, bps: number, at: { ticks: bigint; vault: Vault
 
 function execute(s: Session, entry: string): Record {
   const parsed = parseEntry(entry);
-  const sentAt = parsed.sentAt;
   const index = s.records.length;
   // Each transaction lands a little later than the last, as it would on a real network.
   s.slot += 3;
@@ -164,8 +163,8 @@ function execute(s: Session, entry: string): Record {
     logs: meta.logs(),
     err: failed ? json(result.err()) : null,
     slot: s.slot,
-    // Shown in the activity feed: when the visitor sent it, not the recorded chain clock.
-    blockTime: sentAt ?? s.time,
+    // On the sandbox's own clock, like the seeded history (the app's "now" follows the same clock).
+    blockTime: s.time,
     unitsConsumed: Number(meta.computeUnitsConsumed()),
   };
   return rec;

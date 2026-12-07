@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "Follow a vault, trade it, move the price, withdraw, and watch the program refuse to be cheated.",
 };
 
-const VAULT = "/vault/2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD";
+const VAULT = "/vault/7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn";
 
 const STEPS: { title: string; href: string; link: string; doThis: string; see: string }[] = [
   {
@@ -21,8 +21,8 @@ const STEPS: { title: string; href: string; link: string; doThis: string; see: s
     title: "Trade as the caller",
     href: `${VAULT}/caller?as=caller`,
     link: "Open the caller console",
-    doThis: "Buy 1 SOL at the band edge. Then try 300 SOL.",
-    see: "The 1 SOL order fills on Phoenix for the whole vault. The 300 SOL order is refused with LeverageTooHigh, and the checklist shows which rule stopped it.",
+    doThis: "Buy 1 SOL at the band edge. Then try 400 SOL.",
+    see: "The 1 SOL order fills on Phoenix for the whole vault. The 400 SOL order is refused with LeverageTooHigh, and the checklist shows which rule stopped it.",
   },
   {
     title: "Move the market",

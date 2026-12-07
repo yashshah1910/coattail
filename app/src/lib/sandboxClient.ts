@@ -6,7 +6,7 @@
  * and every RPC call carries them so the server can replay them on the recorded state.
  */
 
-import base from "@/snapshot/sandbox.json";
+import { nowSeconds } from "./clock";
 
 const KEY = "coattail.sandbox.v1";
 export const SANDBOX_EVENT = "coattail-sandbox";
@@ -36,13 +36,7 @@ function save(txs: string[]) {
  * use this so "+24h" really ends a notice period.
  */
 export function sandboxChainTime(): number {
-  let t = base.time;
-  for (const e of sandboxTxs()) {
-    t += 2;
-    const warp = /:warp:(\d+)$/.exec(e);
-    if (warp) t += Math.max(60, Math.min(7 * 86_400, Number(warp[1])));
-  }
-  return t;
+  return nowSeconds();
 }
 
 /** Skip the sandbox's clock ahead. Returns an error message on failure. */
