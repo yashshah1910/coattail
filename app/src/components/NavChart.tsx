@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import { useState } from "react";
 
 import type { NavPoint } from "@/lib/events";
@@ -16,7 +17,7 @@ export function NavChart({ points, current, hwm }: { points: NavPoint[]; current
 
   if (series.length < 2) {
     return (
-      <p className="rounded-lg bg-sunken px-4 py-8 text-center text-sm text-ink-2">
+      <p className="rounded-md border border-dashed border-line-strong px-4 py-8 text-center text-sm text-ink-2">
         The NAV history fills in as the vault takes deposits and trades.
       </p>
     );
@@ -33,6 +34,7 @@ export function NavChart({ points, current, hwm }: { points: NavPoint[]; current
   const last = series[series.length - 1];
   const change = first ? (last - first) / first : 0;
   const shown = hover ?? series.length - 1;
+  const tone = change >= 0 ? "var(--gain)" : "var(--loss)";
 
   return (
     <figure>
@@ -41,7 +43,7 @@ export function NavChart({ points, current, hwm }: { points: NavPoint[]; current
           <span className="text-2xl font-semibold text-ink">{formatNav(series[shown])}</span> USDC per share
           {hover !== null && hover < points.length ? `, ${points[hover].source.toLowerCase()}` : ", now"}
         </p>
-        <p className={`tabular text-sm font-medium ${change >= 0 ? "text-accent" : "text-loss"}`}>
+        <p className={`tabular text-sm font-medium ${change >= 0 ? "text-gain" : "text-loss"}`}>
           {change >= 0 ? "+" : ""}
           {(change * 100).toFixed(2)}% over {series.length} points
         </p>
@@ -59,13 +61,23 @@ export function NavChart({ points, current, hwm }: { points: NavPoint[]; current
         }}
         onPointerLeave={() => setHover(null)}
       >
-        <line x1={PAD.l} x2={W - PAD.r} y1={y(hwm)} y2={y(hwm)} stroke="var(--ink-2)" strokeDasharray="3 4" strokeWidth="1" />
+        <line x1={PAD.l} x2={W - PAD.r} y1={y(hwm)} y2={y(hwm)} stroke="var(--ink-3)" strokeDasharray="3 4" strokeWidth="1" />
         <text x={W - PAD.r} y={y(hwm) - 6} textAnchor="end" fontSize="11" fill="var(--ink-2)">
           High-water mark {formatNav(hwm)}
         </text>
-        <path d={area} fill="var(--accent)" opacity="0.08" />
-        <path d={d} fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-        <circle cx={x(shown)} cy={y(series[shown])} r="4" fill="var(--surface)" stroke="var(--accent)" strokeWidth="2" />
+        <motion.path d={area} fill={tone} initial={{ opacity: 0 }} animate={{ opacity: 0.08 }} transition={{ duration: 0.6, delay: 0.5 }} />
+        <motion.path
+          d={d}
+          fill="none"
+          stroke={tone}
+          strokeWidth="2"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          initial={{ pathLength: 0 }}
+          animate={{ pathLength: 1 }}
+          transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+        />
+        <circle cx={x(shown)} cy={y(series[shown])} r="4" fill="var(--surface)" stroke={tone} strokeWidth="2" />
         <line x1={PAD.l} x2={W - PAD.r} y1={H - PAD.b} y2={H - PAD.b} stroke="var(--line)" />
       </svg>
       <figcaption className="mt-2 text-xs text-ink-2">
