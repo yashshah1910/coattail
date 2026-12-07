@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { escapeHtml, findAddress, parseCommand, vaultCard, vaultLine, type VaultSummary } from "./format";
+import { escapeHtml, findAddress, parseCommand, vaultCard, vaultLine, type VaultSummary, alertText } from "./format";
 
 const v: VaultSummary = {
   address: "2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD",
@@ -37,5 +37,22 @@ describe("telegram format", () => {
     expect(parseCommand("/vault@CoattailBot abc")).toEqual({ cmd: "vault", rest: "abc" });
     expect(parseCommand("/vaults")).toEqual({ cmd: "vaults", rest: "" });
     expect(parseCommand("hi")).toBeNull();
+  });
+});
+
+describe("alertText", () => {
+  const vault = { market: "SOL-PERP", callerName: "Rahul <3", address: "7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn", symbol: "SOL" };
+  it("describes a fill with the follower's side of it", () => {
+    const t = alertText({ name: "Traded", side: 0, units: 1, avgPrice: 64.71, markPrice: 64.6, positionUnits: 11 }, vault, true);
+    expect(t).toContain("Rahul &lt;3");
+    expect(t).toContain("(sandbox)");
+    expect(t).toContain("Bought 1 SOL at $64.71 (mark $64.60)");
+    expect(t).toContain("Position now: long 11 SOL");
+  });
+  it("warns about an exit and says followers can leave", () => {
+    const t = alertText({ name: "ExitRequested", unlockTs: 1_798_000_000 }, vault, false);
+    expect(t).toContain("announced an exit");
+    expect(t).toContain("withdraw your share any time");
+    expect(t).not.toContain("sandbox");
   });
 });

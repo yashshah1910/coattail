@@ -71,12 +71,41 @@ export function vaultCard(v: VaultSummary): string {
   return lines.filter((l) => l !== null).join("\n");
 }
 
+/** What a follower is told about one on-chain event, or null for events that don't warrant an alert. */
+export type AlertEvent =
+  | { name: "Traded"; side: number; units: number; avgPrice: number | null; markPrice: number; positionUnits: number }
+  | { name: "ExitRequested"; unlockTs: number }
+  | { name: "ExitCancelled" }
+  | { name: "VaultClosed" };
+
+export function alertText(e: AlertEvent, vault: { market: string; callerName: string | null; address: string; symbol: string }, sandbox: boolean): string {
+  const by = vault.callerName ? escapeHtml(vault.callerName) : `caller ${shortAddress(vault.address)}`;
+  const head = `<b>${escapeHtml(vault.market)} vault by ${by}</b>${sandbox ? " (sandbox)" : ""}`;
+  const units = (n: number) => `${Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 4 })} ${escapeHtml(vault.symbol)}`;
+  switch (e.name) {
+    case "Traded": {
+      const pos = e.positionUnits === 0 ? "flat" : `${e.positionUnits > 0 ? "long" : "short"} ${units(e.positionUnits)}`;
+      if (e.units === 0) return `${head}\nAn order didn't fill. Position unchanged: ${pos}.`;
+      const verb = e.side === 0 ? "Bought" : "Sold";
+      const price = e.avgPrice ? ` at ${formatUsd(e.avgPrice)}` : "";
+      return `${head}\n${verb} ${units(e.units)}${price} (mark ${formatUsd(e.markPrice)}). Your share got the same fill.\nPosition now: ${pos}.`;
+    }
+    case "ExitRequested":
+      return `${head}\n⚠️ The caller announced an exit. From now the vault only reduces risk and takes no deposits. Their stake unlocks ${new Date(e.unlockTs * 1000).toUTCString().replace(/:\d\d GMT$/, " UTC")}. You can withdraw your share any time.`;
+    case "ExitCancelled":
+      return `${head}\nThe caller cancelled their exit. The vault trades normally again.`;
+    case "VaultClosed":
+      return `${head}\nThe vault is closed for good: no more trades or deposits. Withdraw your share whenever you like.`;
+  }
+}
+
 export const HELP = [
   "<b>Coattail</b> lets you follow a perps trader without handing them your money: one Phoenix order for the whole vault, so you get the caller's exact fill, and a Solana program enforces the rules.",
   "",
   "/vaults: list vaults with their performance",
   "/vault &lt;address&gt;: rules and numbers for one vault",
   "/ask &lt;address&gt; &lt;question&gt;: ask about a vault, answered from its on-chain data",
+  "/alerts &lt;address&gt;: a message here when the caller trades, announces an exit or closes the vault",
   "",
   "You can also paste a vault link or address.",
 ].join("\n");

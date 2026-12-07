@@ -13,7 +13,9 @@ import { formatNumber } from "@/lib/format";
 import { loadMarket } from "@/lib/markets";
 import { fetchLiveState, lotsToUnits } from "@/lib/phoenix";
 import { followerCount } from "@/lib/positions";
+import { alertToken } from "@/lib/server/alerts";
 import { allProfiles, getProfile } from "@/lib/server/store";
+import { SNAPSHOT } from "@/lib/snapshot";
 import { callerStakeFraction, fetchAllVaults, fetchVault, type Vault } from "@/lib/vault";
 
 import { HELP, findAddress, parseCommand, vaultCard, vaultList, type VaultSummary } from "./format";
@@ -138,11 +140,50 @@ async function replyAsk(chatId: number, rest: string): Promise<void> {
   await tg("sendMessage", { chat_id: chatId, text: text.slice(0, 4000) });
 }
 
+async function replyAlerts(chatId: number, address: string | null, privateChat: boolean): Promise<void> {
+  if (!address) return send(chatId, "Send it like this: /alerts &lt;vault address or link&gt;");
+  if (!privateChat) return send(chatId, "Alerts go to private chats. Message me directly and send /alerts there.");
+  const v = await oneVault(address);
+  if (!v) return send(chatId, "No Coattail vault at that address.");
+  const title = `<b>Alerts for the ${v.market} vault by ${v.callerName ? v.callerName.replace(/[<>&]/g, "") : "its caller"}</b>`;
+  if (!SNAPSHOT) {
+    return send(chatId, `${title}\nAlerts arrive with the mainnet launch: a message here for every trade, exit notice and closing.`, [
+      [open("Open the vault", `/vault/${v.address}`, privateChat)],
+    ]);
+  }
+  // The hosted sandbox lives in the visitor's browser, so the browser sends what happens there.
+  // It gets a token that can only describe that vault's own transactions to this chat.
+  const link = `${SITE_URL}/vault/${v.address}?alerts=${alertToken(chatId, v.address)}`;
+  return send(
+    chatId,
+    `${title}\nYou'll get a message here when the caller trades, announces an exit or closes the vault, with the fill your share got.\n\nThis is the hosted sandbox, where trades happen in your browser: tap below once to connect it, then trade as the caller.`,
+    [[{ text: "Connect my sandbox", url: link }]],
+  );
+}
+
+const COMMANDS = [
+  { command: "vaults", description: "List vaults with their performance" },
+  { command: "vault", description: "Rules and numbers for one vault" },
+  { command: "ask", description: "Ask about a vault, answered from on-chain data" },
+  { command: "alerts", description: "Get a message when a vault's caller trades or exits" },
+  { command: "help", description: "What Coattail is" },
+];
+
+/** Keep the command menu current after a deploy adds a command (once per server instance). */
+let commandsChecked = false;
+async function syncCommands(): Promise<void> {
+  if (commandsChecked) return;
+  commandsChecked = true;
+  const have = await tg<{ command: string }[]>("getMyCommands", {});
+  if (COMMANDS.some((c) => !have.some((h) => h.command === c.command))) await tg("setMyCommands", { commands: COMMANDS });
+}
+
 type Update = { message?: { chat: { id: number; type: string }; text?: string } };
 
 export async function handleUpdate(update: Update): Promise<void> {
   const msg = update.message;
   if (!msg?.text) return;
+  await syncCommands().catch(() => {});
   const chatId = msg.chat.id;
   const privateChat = msg.chat.type === "private";
   const command = parseCommand(msg.text);
@@ -156,6 +197,8 @@ export async function handleUpdate(update: Update): Promise<void> {
   }
   switch (command.cmd) {
     case "start": {
+      // t.me/<bot>?start=a_<vault> turns on alerts for that vault.
+      if (command.rest.startsWith("a_")) return replyAlerts(chatId, findAddress(command.rest.slice(2)), privateChat);
       // t.me/<bot>?start=<vault> deep links open straight on that vault.
       const address = findAddress(command.rest);
       if (address) return replyVault(chatId, address, privateChat);
@@ -176,6 +219,8 @@ export async function handleUpdate(update: Update): Promise<void> {
     }
     case "ask":
       return replyAsk(chatId, command.rest);
+    case "alerts":
+      return replyAlerts(chatId, findAddress(command.rest), privateChat);
     case "help":
       return send(chatId, HELP);
     default:
@@ -191,14 +236,8 @@ export async function configureBot(): Promise<{ username: string; webhook: strin
   const info = await tg<{ url?: string }>("getWebhookInfo", {});
   if (info.url === webhook) return { username: me.username, webhook, changed: false };
   await tg("setWebhook", { url: webhook, secret_token: webhookSecret(), allowed_updates: ["message"] });
-  await tg("setMyCommands", {
-    commands: [
-      { command: "vaults", description: "List vaults with their performance" },
-      { command: "vault", description: "Rules and numbers for one vault" },
-      { command: "ask", description: "Ask about a vault, answered from on-chain data" },
-      { command: "help", description: "What Coattail is" },
-    ],
-  });
+  await tg("setMyCommands", { commands: COMMANDS });
+
   await tg("setMyShortDescription", {
     short_description: "Follow a perps trader with the same fill and rules enforced on Solana.",
   });

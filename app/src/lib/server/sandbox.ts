@@ -281,6 +281,15 @@ function txResponse(s: Session, r: Record) {
  * Answer one call from the session, or return null to fall back to the recording (accounts the
  * sandbox doesn't hold, history from before the session, and so on).
  */
+/** Logs and the vault account of one successful transaction in a session, for Telegram alerts. */
+export function sandboxTxDetails(txs: string[], signature: string, vault: string): { logs: string[]; vaultData: Uint8Array | null } | null {
+  const s = session(txs.slice(0, MAX_SESSION_TXS));
+  const r = s.records.find((x) => x.signature === signature);
+  if (!r || !r.ok) return null;
+  const acct = s.svm.getAccount(address(vault));
+  return { logs: r.logs, vaultData: acct.exists ? (acct.data as Uint8Array) : null };
+}
+
 export function sandboxAnswer(txs: string[], call: Call): SandboxAnswer {
   const s = session(txs.slice(0, MAX_SESSION_TXS));
   const params = (call.params ?? []) as unknown[];
