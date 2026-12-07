@@ -78,7 +78,7 @@ Every `trade` call runs these steps in one Solana transaction. If any step fails
 | Vault program (`programs/coattail`) | Done: create, deposit, withdraw, trade, exit notice, profit share |
 | Accounting unit tests | 13 passing (`cargo test -p coattail --lib`) |
 | Integration tests against Phoenix's mainnet programs in LiteSVM | 9 passing (`scripts/test.sh`) |
-| Web app (`app/`) | Done: vault list, vault page, deposit/withdraw, caller console with live check rail, create vault with term-sheet preview |
+| Web app (`app/`) | Done: vault list, vault page with each follower's profit and loss, portfolio across vaults, deposit/withdraw, caller console with live check rail and a max-size-within-cap helper, create vault with term-sheet preview |
 | Follow Blink (Solana Actions) | Done; the deposit transaction it builds simulates successfully on the fork |
 | CI (program unit tests, app lint/typecheck/tests/build) | Runs on every push |
 | End-to-end on a mainnet fork (Surfpool) against Phoenix's live SOL book | Verified through the web app |
