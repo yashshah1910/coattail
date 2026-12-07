@@ -246,6 +246,8 @@ impl VaultKeys {
                 AccountMeta::new_readonly(self.spline, false),
                 AccountMeta::new_readonly(pk(SYSTEM), false),
                 AccountMeta::new_readonly(pk(TOKEN), false),
+                AccountMeta::new_readonly(self.global_config, false),
+                AccountMeta::new_readonly(self.ember_vault, false),
             ],
             data,
         }

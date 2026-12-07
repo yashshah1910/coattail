@@ -239,6 +239,9 @@ export function createVaultIx(a: CreateVaultArgs, programId = PROGRAM_ID): Trans
       ro(a.config.spline),
       ro(SYSTEM_PROGRAM_ID),
       ro(TOKEN_PROGRAM_ID),
+      // Checked against: the vault's Phoenix and Ember accounts must be the exchange's own.
+      ro(PHOENIX_GLOBAL_CONFIG),
+      ro(a.config.emberVault),
     ],
     data: wr.toBuffer(),
   });

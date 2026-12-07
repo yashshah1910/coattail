@@ -104,7 +104,10 @@ describe("instruction encoding", () => {
     expect(ix.data.readBigInt64LE(26)).toBe(3_600n);
     expect(new PublicKey(ix.data.subarray(34, 66)).equals(cfg.market)).toBe(true);
     expect(ix.data.readUInt32LE(98)).toBe(7);
-    expect(ix.keys).toHaveLength(11);
+    expect(ix.keys).toHaveLength(13);
+    // Phoenix's global config and Ember's vault, which the program checks the config against.
+    expect(ix.keys[11].pubkey.toBase58()).toBe("2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ");
+    expect(ix.keys[12].pubkey.equals(cfg.emberVault)).toBe(true);
     expect(ix.keys[0]).toMatchObject({ pubkey: caller, isSigner: true, isWritable: true });
     // The program checks the market and its spline at creation (after the vault token accounts).
     expect(ix.keys[7]).toMatchObject({ pubkey: cfg.market, isSigner: false, isWritable: false });

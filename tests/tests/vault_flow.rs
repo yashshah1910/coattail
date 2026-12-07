@@ -238,6 +238,19 @@ fn vault_must_name_the_market_it_trades() {
 }
 
 #[test]
+fn vault_accounts_must_be_the_exchanges_own() {
+    let Some(mut w) = setup() else { return };
+    // Look-alike Phoenix accounts (here: the withdrawal queue and the global vault swapped for other
+    // Phoenix accounts) are refused at creation, checked against Phoenix's global configuration.
+    let mut keys = VaultKeys::new(&w.ctx, w.caller, 4, SYMBOL);
+    keys.withdraw_queue = keys.perp_asset_map;
+    expect_err(send(&mut w.ctx, vec![keys.create_vault(4, MANDATE)], "caller"), "PhoenixDataError");
+    let mut keys = VaultKeys::new(&w.ctx, w.caller, 5, SYMBOL);
+    keys.global_vault = keys.withdraw_queue;
+    expect_err(send(&mut w.ctx, vec![keys.create_vault(5, MANDATE)], "caller"), "PhoenixDataError");
+}
+
+#[test]
 fn withdrawing_mid_trade_closes_only_your_slice() {
     let Some(mut w) = setup() else { return };
     let shares_ata = follower_share_account(&mut w);

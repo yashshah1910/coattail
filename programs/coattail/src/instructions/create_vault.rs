@@ -70,6 +70,13 @@ pub struct CreateVault<'info> {
 
     pub system_program: Program<'info, System>,
     pub token_program: Program<'info, Token>,
+
+    /// CHECK: Phoenix's global configuration; the vault's Phoenix accounts are checked against it.
+    #[account(address = phoenix::PHOENIX_GLOBAL_CONFIG, owner = phoenix::PHOENIX_PROGRAM_ID @ CoattailError::PhoenixDataError)]
+    pub global_config: UncheckedAccount<'info>,
+    /// Ember's USDC vault; its mint is the USDC the vault takes.
+    #[account(address = config.ember_vault @ CoattailError::PhoenixDataError)]
+    pub ember_vault: Box<Account<'info, TokenAccount>>,
 }
 
 pub fn create_vault_handler(
@@ -80,6 +87,10 @@ pub fn create_vault_handler(
 ) -> Result<()> {
     require!(mandate.is_valid(), CoattailError::InvalidMandate);
     phoenix::validate_market(&ctx.accounts.market, &ctx.accounts.spline, config.asset_id)?;
+    // Every other Phoenix and Ember account the vault will use must be the exchange's own, so a
+    // caller can't point deposits or withdrawals at look-alike accounts.
+    phoenix::validate_config(&ctx.accounts.global_config, &config)?;
+    require_keys_eq!(ctx.accounts.ember_vault.mint, ctx.accounts.usdc_mint.key(), CoattailError::PhoenixDataError);
 
     let vault_key = ctx.accounts.vault.key();
     let v = &mut ctx.accounts.vault;

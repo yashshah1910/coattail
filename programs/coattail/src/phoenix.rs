@@ -71,6 +71,30 @@ pub fn orderbook_tick_size(market: &AccountInfo, asset_id: u32) -> Result<u64> {
     Ok(tick)
 }
 
+/// Offsets in Phoenix's GlobalConfiguration account (after the 8-byte discriminant, account key and
+/// 256-byte authority set).
+const GC_CANONICAL_MINT: usize = 296;
+const GC_GLOBAL_VAULT: usize = 328;
+const GC_PERP_ASSET_MAP: usize = 360;
+const GC_WITHDRAW_QUEUE: usize = 472;
+
+/// The vault's PhUSD mint, global vault, perp asset map and withdrawal queue must be the ones
+/// Phoenix's global configuration names, and its Ember accounts must be Ember's own PDAs.
+pub fn validate_config(global_config: &AccountInfo, c: &crate::state::PhoenixConfig) -> Result<()> {
+    let data = global_config.try_borrow_data()?;
+    require!(data.len() >= GC_WITHDRAW_QUEUE + 32, CoattailError::PhoenixDataError);
+    let key = |o: usize| Pubkey::new_from_array(data[o..o + 32].try_into().unwrap());
+    require_keys_eq!(c.phusd_mint, key(GC_CANONICAL_MINT), CoattailError::PhoenixDataError);
+    require_keys_eq!(c.global_vault, key(GC_GLOBAL_VAULT), CoattailError::PhoenixDataError);
+    require_keys_eq!(c.perp_asset_map, key(GC_PERP_ASSET_MAP), CoattailError::PhoenixDataError);
+    require_keys_eq!(c.withdraw_queue, key(GC_WITHDRAW_QUEUE), CoattailError::PhoenixDataError);
+    let (ember_state, _) = Pubkey::find_program_address(&[PHOENIX_PROGRAM_ID.as_ref(), b"state"], &EMBER_PROGRAM_ID);
+    let (ember_vault, _) = Pubkey::find_program_address(&[PHOENIX_PROGRAM_ID.as_ref(), b"vault"], &EMBER_PROGRAM_ID);
+    require_keys_eq!(c.ember_state, ember_state, CoattailError::PhoenixDataError);
+    require_keys_eq!(c.ember_vault, ember_vault, CoattailError::PhoenixDataError);
+    Ok(())
+}
+
 /// Accounts shared by every Phoenix call the vault makes.
 pub struct PhoenixAccounts<'a, 'info> {
     pub phoenix_program: &'a AccountInfo<'info>,
