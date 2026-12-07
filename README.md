@@ -4,6 +4,10 @@
 
 Coattail is a vault program for [Phoenix](https://phoenix.trade) perpetuals on Solana. A trader (the *caller*) runs a vault; followers deposit USDC and own shares of it. Every trade the caller makes is one trade for the whole vault, so the caller and every follower always get the same fill at the same moment.
 
+**Who it's for:** people who follow trade calls in Telegram and Discord groups. Today they copy by hand, get worse prices than the caller, and can't verify the caller's results. Handing a copy-trading service a "trade-only" key doesn't fix it: a key that can't withdraw can still drain an account by trading it against the key holder's own orders, which is how trade-only API keys were abused in the past. Coattail replaces the key with a program whose rules nobody can bend.
+
+![Vault page: rules enforced on-chain](docs/vault-page.jpg)
+
 The rules live in an on-chain program, not in anyone's goodwill:
 
 | Rule | What it stops |
@@ -43,7 +47,8 @@ Every `trade` call runs these steps in one Solana transaction. If any step fails
 | Vault program (`programs/coattail`) | Done: create, deposit, withdraw, trade, exit notice, profit share |
 | Accounting unit tests | 11 passing (`cargo test -p coattail --lib`) |
 | Integration tests against Phoenix's mainnet programs in LiteSVM | 5 passing (`scripts/test.sh`) |
-| Web app (`app/`) | In progress |
+| Web app (`app/`) | Done: vault list, vault page, deposit/withdraw, caller console, create vault |
+| End-to-end on a mainnet fork (Surfpool) against Phoenix's live SOL book | Verified through the web app |
 | Mainnet deployment | Not yet |
 
 Integration tests load the real Phoenix, Ember and Hawkeye program binaries from mainnet into a local VM, create an exchange, and check:
@@ -52,6 +57,27 @@ Integration tests load the real Phoenix, Ember and Hawkeye program binaries from
 - only the caller can trade; orders outside the price band and trades above the leverage cap are rejected
 - a follower who deposits 4,000 USDC and stays through a 10% SOL rally on a 10 SOL long withdraws 4,094.02 USDC, after Phoenix fees and the caller's 20% profit share; the caller's share count grows only because of that profit
 - the caller can't withdraw without announcing an exit, can't withdraw before the notice period ends, and must keep 10% of the vault while followers remain; a winding-down vault takes no new deposits
+
+## Run the demo on a mainnet fork
+
+Phoenix has no devnet, so the demo runs on a local fork of Solana mainnet made with [Surfpool](https://github.com/solana-foundation/surfpool). Phoenix's real programs, markets and SOL order book are copied from mainnet on demand; no real funds are used.
+
+```bash
+scripts/fork.sh                                   # start the fork, deploy Coattail, keep Phoenix markets usable
+cd app && npm install && cp .env.example .env.local && npm run dev
+```
+
+Open `http://localhost:3000/create?as=caller` and `http://localhost:3000/?as=follower` in two tabs and connect the **Demo wallet** in each (a local-only burner key per tab). Then:
+
+```bash
+cargo run -p coattail-tests --bin demo -- fund <wallet> 5000     # SOL for fees + 5,000 test USDC
+cargo run -p coattail-tests --bin demo -- onboard <vault>        # stands in for Phoenix's onboarding approval
+cargo run -p coattail-tests --bin demo -- price 66               # move SOL-PERP (oracle, makers, book)
+```
+
+A recorded run through the web app: caller stakes 500 USDC, a follower deposits 2,000, the caller buys 20 SOL at $62, an attempt to add 120 SOL is reverted on-chain with `LeverageTooHigh` (Phoenix filled it inside the transaction; the vault's post-trade check undid the whole thing), SOL moves to $66, the caller closes, and the follower withdraws 2,050.49 USDC.
+
+![The program rejects a trade above the leverage cap](docs/leverage-cap-rejected.jpg)
 
 ## Build and test
 
