@@ -93,7 +93,7 @@ export function VaultList() {
         className="hidden grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))_minmax(0,1.3fr)] gap-6 border-b border-line bg-surface px-5 py-2.5 text-xs text-ink-2 md:grid"
       >
         <span>Vault</span>
-        <span className="text-right">NAV per share</span>
+        <span className="text-right">Since launch</span>
         <span className="text-right">Value</span>
         <span className="text-right">Caller stake</span>
         <span>Capacity</span>
@@ -118,7 +118,6 @@ function VaultRow({ vault, live }: Row) {
   const used = capacityUsed(vault, supply);
   const href = `/vault/${vault.address.toBase58()}`;
   const nps = live?.navKnown ? live.navPerShare : undefined;
-  const up = nps !== undefined && nps >= 1;
 
   return (
     <Link
@@ -134,14 +133,14 @@ function VaultRow({ vault, live }: Row) {
           Caller <span className="chain text-ink">{shortAddress(vault.caller)}</span>
         </p>
       </div>
-      <Cell label="NAV per share">
+      <Cell label="Since launch">
         {!live ? (
           "…"
         ) : nps === undefined ? (
           <span className="text-ink-2">Unavailable</span>
         ) : (
-          <span className={up ? "text-ink" : "text-loss"}>
-            <NumberFlow value={nps} format={{ minimumFractionDigits: 4, maximumFractionDigits: 4 }} />
+          <span className={nps - 1 > 0.00005 ? "text-gain" : nps - 1 < -0.00005 ? "text-loss" : "text-ink"}>
+            <NumberFlow value={nps - 1} format={{ style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero" }} />
           </span>
         )}
       </Cell>
