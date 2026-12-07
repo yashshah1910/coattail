@@ -1,20 +1,55 @@
 "use client";
 
+import NumberFlow from "@number-flow/react";
+import { useConnection } from "@solana/wallet-adapter-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 
 import { IS_LOCAL_RPC } from "@/config";
 import { cx } from "./ui";
 import { WalletButton } from "./WalletButton";
 
 function Mark() {
-  // Two offset strokes: the caller's line and the follower's line, moving together.
+  // One order line that forks into three: the vault's single fill, split across its holders.
   return (
     <svg aria-hidden viewBox="0 0 28 28" className="size-7">
-      <rect width="28" height="28" rx="7" fill="var(--accent)" />
-      <path d="M6 18.5 11 13l4 3.5 7-8" fill="none" stroke="var(--on-accent)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M6 22 11 16.5l4 3.5 7-8" fill="none" stroke="var(--on-accent)" strokeOpacity=".55" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M3 14h8" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" />
+      <path d="M11 14c5 0 6-8 13-8" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" />
+      <path d="M11 14h13" fill="none" stroke="var(--accent)" strokeWidth="2.6" strokeLinecap="round" />
+      <path d="M11 14c5 0 6 8 13 8" fill="none" stroke="var(--accent)" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
+  );
+}
+
+/** Current slot of the connected cluster, so it is obvious the app is reading a live chain. */
+function LiveSlot() {
+  const { connection } = useConnection();
+  const [slot, setSlot] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const tick = () =>
+      connection
+        .getSlot("confirmed")
+        .then((s) => alive && setSlot(s))
+        .catch(() => alive && setSlot(null));
+    tick();
+    const id = setInterval(tick, 2000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [connection]);
+  return (
+    <span className="hidden items-center gap-2 text-xs text-ink-2 md:flex" title="Latest confirmed slot">
+      <span className={cx("size-1.5 rounded-full", slot ? "bg-gain" : "bg-ink-3")} aria-hidden />
+      {IS_LOCAL_RPC ? "Local network" : "Solana"}
+      {slot ? (
+        <span className="chain text-ink">
+          <NumberFlow value={slot} format={{ useGrouping: true }} />
+        </span>
+      ) : null}
+    </span>
   );
 }
 
@@ -33,17 +68,14 @@ export function Header() {
     );
   };
   return (
-    <header className="border-b border-line bg-paper/90 backdrop-blur supports-[backdrop-filter]:bg-paper/75 sticky top-0 z-30">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
+    <header className="sticky top-0 z-30 border-b border-line bg-paper/85 backdrop-blur-md">
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:px-6">
         <Link href="/" className="flex items-center gap-2.5 rounded-md">
           <Mark />
-          <span className="font-serif text-xl font-semibold tracking-tight text-ink">Coattail</span>
+          <span className="text-lg font-semibold tracking-[-0.03em] text-ink">Coattail</span>
         </Link>
-        {IS_LOCAL_RPC ? (
-          <span className="hidden rounded-full bg-caution-soft px-2 py-0.5 text-xs font-medium text-caution sm:inline">
-            Local cluster
-          </span>
-        ) : null}
+        <span className="ml-3 hidden h-5 w-px bg-line md:block" aria-hidden />
+        <LiveSlot />
         <nav aria-label="Main" className="ml-auto flex items-center gap-1">
           <span className="hidden sm:contents">
             {link("/", "Vaults")}
