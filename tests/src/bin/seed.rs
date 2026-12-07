@@ -151,33 +151,44 @@ fn main() {
     let mut notes: Vec<(&Vault, &Keypair, &str, u64)> = Vec::new();
 
     // Four weeks of history on the fork's clock: one steady caller, one careful one, one losing one.
+    // Rahul runs about 1-1.6x, with a drawdown he cuts and a recovery, and ends long, so a price move
+    // in the demo visibly moves a follower's money.
     demo(&["price", "58"]);
     let a = open_vault(&c, 1_000, base); // Rahul: swing trades, the default rules
     let a1 = follow(&c, &a, 2_500);
     let a2 = follow(&c, &a, 1_500);
     let b = open_vault(&c, 800, Mandate { max_leverage_bps: 20_000, price_band_bps: 50, min_caller_stake_bps: 1_500, profit_share_bps: 1_500, caller_notice_secs: 172_800 }); // Mei
     let b1 = follow(&c, &b, 1_200);
+    // The demo follower: USDC in hand and a small position with Mei, nothing in Rahul's vault yet.
+    let df = follow(&c, &b, 400);
+    cheat(&c, "surfnet_setTokenAccount", json!([df.pubkey().to_string(), USDC_MINT, { "amount": 5_000 * USDC }, TOKEN]));
     let cv = open_vault(&c, 600, Mandate { profit_share_bps: 2_500, ..base }); // Arjun
     let c1 = follow(&c, &cv, 500);
     let c2 = follow(&c, &cv, 300);
     let t_open = chain_now(&c);
 
     advance(&c, 20);
-    at(&c, &a, 58.0, 0, 40, false);
+    at(&c, &a, 58.0, 0, 30, false);
+    at(&c, &a, 58.0, 0, 30, false);
     at(&c, &cv, 58.0, 0, 20, false);
-    let t_d1 = chain_now(&c);
-    advance(&c, 48);
+    advance(&c, 24);
+    at(&c, &a, 59.5, 0, 40, false);
+    advance(&c, 24);
     demo(&["price", "60"]);
     let a3 = follow(&c, &a, 800);
+    at(&c, &a, 60.0, 0, 30, false);
     at(&c, &b, 60.0, 0, 15, false);
     advance(&c, 30);
     at(&c, &b, 61.5, 1, 15, true);
+    at(&c, &a, 62.5, 1, 50, true); // trim into strength
     advance(&c, 44);
-    at(&c, &a, 63.0, 1, 20, true);
+    demo(&["price", "61"]);
     let a4 = follow(&c, &a, 400);
-    advance(&c, 48);
     at(&c, &cv, 61.0, 0, 15, false);
-    advance(&c, 46);
+    advance(&c, 24);
+    at(&c, &a, 59.0, 1, 40, true); // cut on the drop
+    let t_cut = chain_now(&c);
+    advance(&c, 22);
     at(&c, &cv, 59.0, 1, 35, true); // Arjun's stop
     let t_stop = chain_now(&c);
     advance(&c, 20);
@@ -185,16 +196,22 @@ fn main() {
     send(&c, "follower leaves Arjun's vault", vec![cv.keys.withdraw(c2.pubkey(), all)], &c2);
     let t_leave = chain_now(&c);
     advance(&c, 26);
+    at(&c, &a, 57.5, 0, 60, false); // back in at the low
     at(&c, &b, 60.0, 1, 20, false);
-    advance(&c, 46);
+    advance(&c, 30);
+    at(&c, &a, 58.5, 0, 60, false);
+    advance(&c, 16);
     at(&c, &b, 58.5, 0, 20, true);
     let t_mei = chain_now(&c);
+    advance(&c, 30);
+    at(&c, &a, 61.0, 1, 40, true);
     advance(&c, 26);
-    at(&c, &a, 62.0, 0, 20, false);
+    at(&c, &a, 62.5, 0, 30, false);
     advance(&c, 48);
     demo(&["price", "64.5"]);
     let a5 = follow(&c, &a, 600); // a new high: the caller's profit share is paid on this deposit
     let t_a5 = chain_now(&c);
+    at(&c, &a, 64.5, 1, 50, true);
     advance(&c, 44);
     at(&c, &a, 66.0, 1, 40, true);
     let t_trim = chain_now(&c);
@@ -203,12 +220,14 @@ fn main() {
     let half = u64_at(&c, &ata_address(&a3.pubkey(), &a.keys.share_mint), 64) / 2;
     send(&c, "follower withdraws half", vec![a.keys.withdraw(a3.pubkey(), half)], &a3);
     advance(&c, 44);
+    at(&c, &a, 63.5, 0, 60, false);
     at(&c, &cv, 63.0, 0, 20, false);
     advance(&c, 46);
     at(&c, &cv, 61.5, 1, 20, true); // Arjun stopped out again
     let t_stop2 = chain_now(&c);
+    at(&c, &a, 63.0, 0, 40, false);
     advance(&c, 44);
-    at(&c, &a, 64.0, 0, 10, false);
+    at(&c, &a, 64.0, 0, 30, false);
     advance(&c, 20);
     demo(&["price", "64.6"]);
     let _ = a4;
@@ -216,12 +235,12 @@ fn main() {
     notes.push((&a, &a1, "In with 2,500. What's the plan if SOL loses 56?", t_open + 3_600));
     notes.push((&a, &a.caller, "Half size under 56 and flat under 54.5. I'll post here before I add again.", t_open + 7_200));
     notes.push((&a, &a5, "Joined after the first leg. Nice to see the profit share only kicked in above the old high.", t_a5 + 1_800));
+    notes.push((&a, &a.caller, "Cut 40 at 59. I'll add back if 57.5 holds; the rest stays on.", t_cut + 900));
     notes.push((&a, &a2, "Trimming 40 into 66 was a good call.", t_trim + 3_600));
     notes.push((&b, &b1, "Two trades, both closed within two days, never above 1x. Exactly what I wanted from this one.", t_mei + 3_600));
     notes.push((&cv, &c1, "Stopped out at 59. Down on this one, but the size was small and the rules capped the damage.", t_stop + 1_800));
     notes.push((&cv, &c2, "Taking my money out after the stop. One transaction, my slice was closed for me.", t_leave + 600));
     notes.push((&cv, &cv.caller, "Second stop at 61.5. Sizing down until the trend is clearer. Everyone can still leave any time.", t_stop2 + 1_200));
-    let _ = t_d1;
 
     let profiles = serde_json::Map::from_iter([
         profile(&a, "Rahul", "SOL swing trades, a few days to a week. I size in steps and trim into strength.", t_open + 600),
@@ -238,5 +257,5 @@ fn main() {
 
     println!("wrote {out}");
     println!("{}", json!({ "vaults": [a.keys.vault.to_string(), b.keys.vault.to_string(), cv.keys.vault.to_string()],
-        "caller": a.caller.pubkey().to_string(), "follower": a1.pubkey().to_string() }));
+        "caller": a.caller.pubkey().to_string(), "follower": df.pubkey().to_string() }));
 }
