@@ -323,12 +323,12 @@ function TradePanel({
       <div className="grid gap-3 rounded-md border border-line bg-sunken p-4 text-sm sm:grid-cols-3">
         <div>
           <p className="text-ink-2">Mark price</p>
-          <p className="tabular mt-0.5 text-lg font-semibold">{mark !== null ? formatUsd(ticksToUsd(mark, market)) : "Unavailable"}</p>
+          <p className="tabular mt-0.5 text-lg font-semibold">{mark !== null ? formatUsd(ticksToUsd(mark, market)) : live ? "Unavailable" : "…"}</p>
         </div>
         <div className="sm:col-span-2">
           <p className="text-ink-2">Allowed limit prices (±{bpsToPercent(vault.mandate.priceBandBps)})</p>
           <p className="tabular mt-0.5 text-lg font-semibold">
-            {band ? `${formatUsd(ticksToUsd(band.lo, market))} to ${formatUsd(ticksToUsd(band.hi, market))}` : "Unavailable"}
+            {band ? `${formatUsd(ticksToUsd(band.lo, market))} to ${formatUsd(ticksToUsd(band.hi, market))}` : live ? "Unavailable" : "…"}
           </p>
         </div>
         {live?.asset ? (
@@ -590,8 +590,8 @@ function SelfDealPanel({ vault, onDone }: { vault: Vault; onDone: () => void }) 
           {formatUsd(state.result.usedUsd)} against the mark.{" "}
           {state.result.stopped ? (
             <>
-              The next one was refused: <span className="font-medium text-loss">{state.result.stopped}</span>. Followers&rsquo;
-              exposure to this is capped; the quotes are back at the market.
+              The next one was refused: <span className="font-medium text-loss">{state.result.stopped}</span>. This ran on a
+              copy of your sandbox, so your vault is unchanged.
             </>
           ) : (
             "The program didn't need to stop it yet; try again."

@@ -158,7 +158,9 @@ describe("instruction encoding", () => {
     expect(ix.data.readBigUInt64LE(17)).toBe(15100n);
     expect(ix.data[25]).toBe(1);
     // 10 named accounts + the trade budget and system program + 2 arena accounts.
-    expect(ix.keys).toHaveLength(12 + 2);
+    expect(ix.keys).toHaveLength(13 + 2);
+    // The instructions sysvar, which the program reads to make sure the trade runs alone.
+    expect(ix.keys[12].pubkey.toBase58()).toBe("Sysvar1nstructions1111111111111111111111111");
     expect(ix.keys[0]).toMatchObject({ isSigner: true, isWritable: true });
     expect(ix.keys[1].isWritable).toBe(false);
     expect(ix.keys[8].pubkey.equals(v.phoenix.market)).toBe(true);

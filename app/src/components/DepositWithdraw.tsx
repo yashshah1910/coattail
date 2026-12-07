@@ -9,13 +9,13 @@ import { PHOENIX_COMPUTE_UNITS } from "@/config";
 import { useTokenBalance } from "@/hooks/useTokenBalance";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 
-import { computeBudgetIx, createAtaIdempotentIx, depositIx, withdrawIx } from "@/lib/coattail";
+import { computeBudgetIx, createAtaIdempotentIx, depositIx, programErrorName, withdrawIx } from "@/lib/coattail";
 import { formatNav, formatNumber, formatShares, formatUnits, formatUsdc, parseUnits } from "@/lib/format";
 import type { EventRecord } from "@/lib/events";
 import type { LiveState } from "@/lib/phoenix";
 import { followerSharesFromEvents, holderFlows, holderPnl } from "@/lib/positions";
-import { DEFAULT_UNWIND_TOLERANCE, minPayout } from "@/lib/withdrawals";
-import { explainError, sendAndConfirm } from "@/lib/tx";
+import { DEFAULT_UNWIND_TOLERANCE, SPREAD, minPayout } from "@/lib/withdrawals";
+import { explainError, programErrorCode, sendAndConfirm } from "@/lib/tx";
 import { USDC_DECIMALS, navPerShareAfterFee, remainingCapacityShares, type Vault } from "@/lib/vault";
 import { Button, Field, Segmented, TxNotice, inputClass, type TxState } from "./ui";
 
@@ -103,7 +103,7 @@ export function DepositWithdraw({
   const estimate =
     raw && raw > 0n
       ? mode === "deposit"
-        ? `About ${formatNumber(Number(raw) / 1e6 / nps, 4)} shares at ${formatNav(nps)} USDC per share`
+        ? `About ${formatNumber(((Number(raw) / 1e6) * (live && live.totalShares > 0n ? 1 - SPREAD : 1)) / nps, 4)} shares at ${formatNav(nps)} USDC per share, after the 0.1% entry spread kept for the other holders`
         : `Redeems ${formatShares(withdrawShares ?? 0n)} shares at ${formatNav(nps)} USDC per share${live?.asset && live.asset.baseLots !== 0n ? ", less the cost of closing your slice of the open position and Phoenix's withdrawal fee" : ", less Phoenix's withdrawal fee"}`
       : null;
 
@@ -142,7 +142,14 @@ export function DepositWithdraw({
       setRefreshKey((k) => k + 1);
       onDone();
     } catch (err) {
-      setTx({ kind: "error", message: explainError(err) });
+      // Closing the slice would cost more than the default 0.5%: offer the full band and a retry.
+      if (mode === "withdraw" && !wide && programErrorName(programErrorCode(err)) === "UnwindTooCostly") {
+        setWide(true);
+        setTx({
+          kind: "error",
+          message: `Closing your share of the open position would cost more than 0.5% right now, so nothing happened. Press Withdraw again to allow up to the ±${(band * 100).toFixed(2).replace(/\.?0+$/, "")}% band.`,
+        });
+      } else setTx({ kind: "error", message: explainError(err) });
     }
   }
 
@@ -224,7 +231,8 @@ export function DepositWithdraw({
                     type="button"
                     className="font-medium text-accent-strong underline underline-offset-2"
                     onClick={() => {
-                      setAmount(formatUnits(maxAmount, USDC_DECIMALS));
+                      // Show cents; "max" still redeems every share exactly.
+                      setAmount(mode === "withdraw" ? (Math.floor(Number(maxAmount) / 1e4) / 100).toFixed(2) : formatUnits(maxAmount, USDC_DECIMALS));
                       setAllShares(mode === "withdraw");
                     }}
                   >

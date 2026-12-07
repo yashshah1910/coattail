@@ -415,7 +415,7 @@ export function sandboxAnswer(txs: string[], call: Call): SandboxAnswer {
     case "sandbox_selfDeal": {
       // The caller trades the vault against "their own" quotes: before each buy, the market makers
       // re-quote 0.9% above the mark (inside the 1% band), as a colluding maker would, and the vault
-      // buys at the band edge. Repeats until the program refuses, then the quotes go back.
+      // buys at the band edge. Repeats until the program refuses. Runs on a copy of the session.
       const vaultKey = String(params[0]);
       const fork: Session = { svm: LiteSVM.fromBytes(s.svm.toBytes()), records: [...s.records], slot: s.slot, time: s.time };
       const acct = fork.svm.getAccount(address(vaultKey));
@@ -455,10 +455,10 @@ export function sandboxAnswer(txs: string[], call: Call): SandboxAnswer {
       push(`quote:${start}`);
       const budget = fork.svm.getAccount(address(findTradeBudget(vault.address).toBase58()));
       const used = budget.exists ? Number(tradeBudgetUsed(budget.data as Uint8Array, fork.time)) / 1e6 : 0;
-      // The browser stores these exact entries, so its next call finds this state in the cache.
-      const stored = entries.map((e) => `${stamp}:${e}`);
-      cache.set(createHash("sha256").update([...txs, ...stored].join(",")).digest("hex"), fork);
-      return { result: { entries: stored, rounds, stopped, usedUsd: used } };
+      // A dry run: the visitor's sandbox is left as it was. (Keeping it would leave Phoenix's mark
+      // dragged up by the band-edge fills, which would make later withdrawals in the session fail.)
+      void entries;
+      return { result: { entries: [], rounds, stopped, usedUsd: used } };
     }
     case "sandbox_warp": {
       if (txs.length >= MAX_SESSION_TXS) {

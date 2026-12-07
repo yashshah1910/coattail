@@ -189,6 +189,7 @@ export function railsMetas(v: VaultKeys): AccountMeta[] {
 }
 
 const SYSTEM_PROGRAM_ID = new PublicKey("11111111111111111111111111111111");
+const INSTRUCTIONS_SYSVAR_ID = new PublicKey("Sysvar1nstructions1111111111111111111111111");
 
 export type CreateVaultArgs = {
   caller: PublicKey;
@@ -357,6 +358,8 @@ export function tradeIx(v: VaultKeys, t: TradeArgs, arenas = DEFAULT_ARENAS, pro
       w(v.phoenix.spline),
       w(findTradeBudget(v.address, programId)),
       ro(SYSTEM_PROGRAM_ID),
+      // Read by the program: nothing before the trade in this transaction may move the mark.
+      ro(INSTRUCTIONS_SYSVAR_ID),
       ...arenaMetas(arenas),
     ],
     data: counts(wr, arenas).toBuffer(),
@@ -400,9 +403,16 @@ export const PROGRAM_ERRORS: { name: string; message: string }[] = [
   { name: "UnwindIncomplete", message: "Phoenix couldn't close your whole share of the position inside the price band; nothing was changed" },
   { name: "SlippageExceeded", message: "The payout would be below the minimum you set; nothing was changed" },
   { name: "TradeBudgetExceeded", message: "This trade would push what fills away from the mark cost the vault in the last 24 hours past its limit" },
+  { name: "UnwindTooCostly", message: "Closing your share of the open position would cost more than the limit you allowed" },
+  { name: "TradeNotAlone", message: "A trade may only follow compute-budget instructions in its transaction" },
 ];
 
 /** Turn a custom program error code (e.g. 0x1773) into a readable message, if it is one of ours. */
+/** The Coattail error name for a program error code, e.g. 6019 -> "UnwindTooCostly". */
+export function programErrorName(code: number | null): string | null {
+  return code === null ? null : (PROGRAM_ERRORS[code - 6000]?.name ?? null);
+}
+
 export function describeProgramError(code: number): string | null {
   const e = PROGRAM_ERRORS[code - 6000];
   return e ? `${e.message} (${e.name})` : null;
