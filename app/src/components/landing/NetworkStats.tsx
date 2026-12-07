@@ -1,0 +1,52 @@
+"use client";
+
+import NumberFlow from "@number-flow/react";
+import { useConnection } from "@solana/wallet-adapter-react";
+import { useEffect, useState } from "react";
+
+import { fetchLiveState } from "@/lib/phoenix";
+import { fetchAllVaults } from "@/lib/vault";
+
+/** Live figures for this network, read from the program: proof the landing page isn't a mock. */
+export function NetworkStats() {
+  const { connection } = useConnection();
+  const [stats, setStats] = useState<{ vaults: number; value: number; active: number } | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const vaults = await fetchAllVaults(connection);
+        const lives = await Promise.all(vaults.map((v) => fetchLiveState(connection, v, { withPosition: false }).catch(() => null)));
+        const value = lives.reduce((s, l) => s + (l?.navKnown ? Number(l.nav) / 1e6 : 0), 0);
+        if (alive) setStats({ vaults: vaults.length, value, active: vaults.filter((v) => v.status === "Active").length });
+      } catch {
+        if (alive) setStats(null);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [connection]);
+
+  const items = [
+    { label: "Vaults on this network", value: stats ? <NumberFlow value={stats.vaults} /> : "–" },
+    { label: "Taking deposits", value: stats ? <NumberFlow value={stats.active} /> : "–" },
+    {
+      label: "Held in vaults",
+      value: stats ? <NumberFlow value={stats.value} format={{ style: "currency", currency: "USD", maximumFractionDigits: 0 }} /> : "–",
+    },
+    { label: "Admin keys", value: "0" },
+  ];
+
+  return (
+    <dl className="grid grid-cols-2 border-y border-line sm:grid-cols-4">
+      {items.map((it, i) => (
+        <div key={it.label} className={`px-4 py-5 sm:px-6 ${i > 0 ? "sm:border-l sm:border-line" : ""} ${i % 2 === 1 ? "border-l border-line sm:border-l" : ""} ${i > 1 ? "border-t border-line sm:border-t-0" : ""}`}>
+          <dt className="text-sm text-ink-2">{it.label}</dt>
+          <dd className="mt-1 text-2xl font-semibold tabular">{it.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
