@@ -28,6 +28,9 @@
 **Self-dealing is bounded, not eliminated.**
 A dishonest caller with resting orders on Phoenix could trade the vault against them at up to the band from the mark. The 30-day cap stops it once fills away from the mark have handed over **2% of the vault in 30 days** (the daily cap slows new risk further). Their own stake takes only its pro-rata share of the loss, so at a 10% stake a caller could still net about **1.8% of the vault a month**. Every such trade is public. Trading ahead of the vault from another account is bounded only to the extent it shows up as fills away from the pre-trade mark.
 
+**Fees are bounded by the daily cap, not the 30-day cap.**
+The 30-day cap counts the price paid away from the mark, which is what a counterparty receives. Phoenix's trading fees go to Phoenix and count toward the daily cap on opening trades (0.5% of the vault in 24 hours, fees included). Closing trades aren't capped daily, so a caller churning positions could cost the vault roughly twice that in fees a day. It gains the caller nothing unless Phoenix pays them a rebate or referral share on the vault's volume; a 30-day fee cap is on the mainnet list.
+
 **Withdrawals are bounded per withdrawal, not by the 30-day cap.**
 A withdrawal's unwind order is not a caller trade, so it doesn't count toward the caps. A caller with resting orders at the band edge could fill it there, but the withdrawer sets the limit: by default closing their slice may cost at most 0.5% of it, or the full band if they choose to allow it. If the book is worse, nothing happens and they can retry.
 

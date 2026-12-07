@@ -10,7 +10,8 @@ What has to be true before Coattail holds real money, in the order it would be d
 - [x] No admin instruction; nobody can move deposits or change a vault's rules through the program.
 - [x] Wind-down path: after an exit's notice period and with the position flat, `close_vault` ends trading and deposits for good; followers keep withdrawing and the caller's minimum stake is released.
 - [x] Exit notice of at least 24 hours.
-- [ ] Independent audit of the program, including the hand-encoded Phoenix, Ember and Hawkeye CPIs and every fixed byte offset read from Phoenix accounts (`programs/coattail/src/phoenix.rs`).
+- [ ] Independent audit of the program, including the hand-encoded Phoenix, Ember and Hawkeye CPIs and every fixed byte offset read from Phoenix accounts (`programs/coattail/src/phoenix.rs`). On the list: only the first trader-index and trader-buffer arena accounts are matched to Phoenix's global configuration; the rest are checked to be Phoenix-owned, relying on Phoenix to validate them.
+- [ ] A 30-day cap on Phoenix fees paid by the vault, sized from real trading data, so fee churn is bounded like price cost.
 - [ ] Beta limits for the first weeks: a maximum vault size and a maximum number of vaults, removed by an upgrade once the program has run without incident.
 - [ ] Verifiable build (`solana-verify build`), with the hash published next to the program address so anyone can check the deployed code is this repository.
 
