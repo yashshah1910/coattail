@@ -276,6 +276,51 @@ fn withdrawing_mid_trade_closes_only_your_slice() {
 }
 
 #[test]
+fn a_small_withdrawal_pays_only_for_its_own_slice() {
+    let Some(mut w) = setup() else { return };
+    let shares_ata = follower_share_account(&mut w);
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
+    // A large long: about 2.7x on 5,000 USDC.
+    let buy = usd_to_ticks(&w.ctx, SYMBOL, 151.5);
+    let six = units_to_lots(&w.ctx, SYMBOL, 6.0);
+    for _ in 0..15 {
+        ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, six, buy, false)], "caller"), "open");
+        w.ctx.maker().place_levels(SYMBOL).expect("liquidity");
+    }
+    let actor = phoenix_actor(&w);
+    let before = w.ctx.position(&actor, SYMBOL).expect("position");
+
+    // A thin book, so closing even a small slice walks several levels.
+    w.ctx.remove_spline_liquidity(SYMBOL).expect("pull spline");
+    w.ctx.maker().cancel_levels(SYMBOL).expect("pull maker levels");
+    w.ctx
+        .maker()
+        .place_levels_with(SYMBOL, MakerLiquidity::default().spread_bps(5).levels(4).base_size(1.0))
+        .expect("thin bids");
+
+    // The follower takes out 2% of their shares: a slice of about 1.4 SOL out of 90.
+    let usdc = ata_address(&w.follower, &w.keys.usdc_mint);
+    let got_before = token_balance(&w.ctx, &usdc);
+    let shares = token_balance(&w.ctx, &shares_ata) / 50;
+    ok(send(&mut w.ctx, vec![w.keys.withdraw(w.follower, shares)], "follower"), "small withdrawal at the default unwind limit");
+    let received = token_balance(&w.ctx, &usdc) - got_before;
+    let after = w.ctx.position(&actor, SYMBOL).expect("position");
+    eprintln!(
+        "position {} -> {} lots, mark {} -> {} ticks, received {:.6} USDC",
+        before.base_lots,
+        after.base_lots,
+        before.mark_price_ticks,
+        after.mark_price_ticks,
+        received as f64 / 1e6
+    );
+    // 2% of the follower's ~80 USDC-per-share stake is ~80 USDC; the withdrawer pays their slice's
+    // fill, the spread and Phoenix's fee, never the revaluation of the other 88 SOL.
+    assert!(received >= 75 * USDC, "received {received}");
+    assert!(after.base_lots < before.base_lots && after.base_lots > 0);
+}
+
+#[test]
 fn a_donation_cannot_trap_the_last_holder() {
     let Some(mut w) = setup() else { return };
     ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
