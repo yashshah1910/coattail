@@ -127,12 +127,12 @@ export function VaultView({ address }: { address: string }) {
             {!live ? "…" : live.navKnown ? <NumberFlow value={Number(live.nav) / 1e6} format={{ style: "currency", currency: "USD", maximumFractionDigits: 0 }} /> : <span className="text-ink-2">Unavailable</span>}
           </HeaderStat>
           <HeaderStat label="Followers">
-            <NumberFlow value={followers} />
+            {data.eventsLoaded ? <NumberFlow value={followers} /> : "…"}
           </HeaderStat>
         </dl>
       </header>
 
-      <InShort vault={vault} live={live} followers={followers} />
+      <InShort vault={vault} live={live} followers={data.eventsLoaded ? followers : null} />
 
       {/* Phones: the main action stays in reach while reading the tabs. */}
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur-md lg:hidden">
@@ -196,7 +196,7 @@ export function VaultView({ address }: { address: string }) {
                 <PositionPanel vault={vault} live={live} events={events} eventsLoaded={data.eventsLoaded} />
                 <WhatIf vault={vault} live={live} myShares={myShares} />
                 <Panel title="Track record" description="From this vault's own history on Solana: what a share has been worth, and how the caller has traded.">
-                  <TrackRecordStats events={events} points={points} live={live} />
+                  <TrackRecordStats events={events} points={points} live={live} loaded={data.eventsLoaded} />
                   <NavChart points={points} current={live && !live.phoenixError ? live.navPerShare : null} hwm={highWaterMark(vault)} />
                 </Panel>
                 <VaultAssistant address={address} />
@@ -224,7 +224,7 @@ export function VaultView({ address }: { address: string }) {
 }
 
 /** The vault in one or two plain sentences, built from live numbers. */
-function InShort({ vault, live, followers }: { vault: Vault; live: LiveState | null; followers: number }) {
+function InShort({ vault, live, followers }: { vault: Vault; live: LiveState | null; followers: number | null }) {
   if (!live?.navKnown) return null;
   const m = marketParamsFor(vault.phoenix.market);
   const cap = bpsToMultiple(vault.mandate.maxLeverageBps);
@@ -237,7 +237,8 @@ function InShort({ vault, live, followers }: { vault: Vault; live: LiveState | n
       position = `It is ${size > 0 ? "long" : "short"} ${formatNumber(Math.abs(size), 2)} ${m.symbol} at ${formatNumber(lev, 1)}x leverage (the cap is ${cap}), and every holder owns a slice of that one position.`;
     }
   }
-  const people = followers === 0 ? "No followers yet." : `${followers} ${followers === 1 ? "follower" : "followers"} so far.`;
+  // Followers come from the event history, which loads after the vault itself.
+  const people = followers === null ? "" : followers === 0 ? "No followers yet." : `${followers} ${followers === 1 ? "follower" : "followers"} so far.`;
   return (
     <p className="mt-5 max-w-[72ch] text-[1.0625rem] leading-relaxed text-ink-2">
       <span className="font-medium text-ink">In short:</span> {position} {people}
@@ -346,7 +347,7 @@ function HeaderStat({ label, children }: { label: string; children: React.ReactN
   );
 }
 
-function TrackRecordStats({ events, points, live }: { events: EventRecord[]; points: NavPoint[]; live: LiveState | null }) {
+function TrackRecordStats({ events, points, live, loaded }: { events: EventRecord[]; points: NavPoint[]; live: LiveState | null; loaded: boolean }) {
   const now = useNow();
   const series = [...points.map((p) => p.navPerShare), ...(live?.navKnown ? [live.navPerShare] : [])];
   const r = trackRecord(events, series);
@@ -365,8 +366,8 @@ function TrackRecordStats({ events, points, live }: { events: EventRecord[]; poi
       {items.map((it) => (
         <div key={it.label} className="bg-sunken px-3 py-2.5">
           <dt className="text-xs text-ink-2">{it.label}</dt>
-          <dd className="mt-0.5 tabular text-lg font-semibold text-ink">{it.value}</dd>
-          <dd className="text-xs text-ink-2">{it.hint}</dd>
+          <dd className="mt-0.5 tabular text-lg font-semibold text-ink">{loaded ? it.value : "…"}</dd>
+          <dd className="text-xs text-ink-2">{loaded ? it.hint : "Reading the history"}</dd>
         </div>
       ))}
     </dl>

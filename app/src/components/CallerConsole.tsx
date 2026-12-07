@@ -762,7 +762,7 @@ function StakePanel({ vault, live, onDone }: { vault: Vault; live: LiveState | n
   return (
     <Panel
       title="Your stake"
-      description={`${formatShares(vault.callerShares)} shares, about ${formatUsdc(BigInt(Math.floor(Number(vault.callerShares) * nps)))}.`}
+      description={live ? `${formatShares(vault.callerShares)} shares, about ${formatUsdc(BigInt(Math.floor(Number(vault.callerShares) * nps)))}.` : `${formatShares(vault.callerShares)} shares.`}
     >
       <Segmented<"add" | "withdraw">
         label="Add or withdraw stake"
