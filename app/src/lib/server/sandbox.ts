@@ -24,12 +24,14 @@ import { PROGRAM_ID } from "@/config";
 import { HAWKEYE_DISCRIMINATORS, decodeAssetView, hawkeyeIx } from "@/lib/phoenix";
 import { decodeVault, type Vault } from "@/lib/vault";
 
-import { priceMoveInstructions } from "./sandboxPrice";
+import { computeBudgetIx, findTradeBudget, tradeBudgetUsed, tradeIx } from "@/lib/coattail";
+
+import { priceMoveInstructions, splineShiftInstructions } from "./sandboxPrice";
 
 export const MAX_SESSION_TXS = 40;
 
 /** Calls the sandbox answers even before the session has any transactions. */
-export const SANDBOX_ALWAYS = new Set(["sendTransaction", "requestAirdrop", "getLatestBlockhash", "sandbox_movePrice", "sandbox_warp", "getSlot", "getBlockTime"]);
+export const SANDBOX_ALWAYS = new Set(["sendTransaction", "requestAirdrop", "getLatestBlockhash", "sandbox_movePrice", "sandbox_warp", "sandbox_selfDeal", "getSlot", "getBlockTime"]);
 
 type Record = {
   signature: string;
@@ -114,8 +116,16 @@ function execute(s: Session, entry: string): Record {
   s.svm.expireBlockhash();
   const move = /^move:(-?\d+)$/.exec(parsed.raw);
   const warp = /^warp:(\d+)$/.exec(parsed.raw);
+  const quote = /^quote:(\d+)$/.exec(parsed.raw);
   let raw = parsed.raw;
-  if (move || warp) {
+  if (quote) {
+    // Every market maker re-centres its quotes on this price (ticks), without any oracle report.
+    const { vault } = markTicks(s);
+    const tx = new Transaction().add(...splineShiftInstructions(s.svm, vault.phoenix.spline, () => BigInt(quote[1])));
+    tx.feePayer = vault.caller;
+    tx.recentBlockhash = s.svm.latestBlockhash();
+    raw = tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64");
+  } else if (move || warp) {
     let txs: string[];
     if (warp) {
       // Time passes: read the mark, move the clock, then the oracles report the same price again so
@@ -401,6 +411,54 @@ export function sandboxAnswer(txs: string[], call: Call): SandboxAnswer {
       fork.records.push(rec);
       cache.set(createHash("sha256").update([...txs, entry].join(",")).digest("hex"), fork);
       return { result: { signature: rec.signature, entry: `move:${bps}` } };
+    }
+    case "sandbox_selfDeal": {
+      // The caller trades the vault against "their own" quotes: before each buy, the market makers
+      // re-quote 0.9% above the mark (inside the 1% band), as a colluding maker would, and the vault
+      // buys at the band edge. Repeats until the program refuses, then the quotes go back.
+      const vaultKey = String(params[0]);
+      const fork: Session = { svm: LiteSVM.fromBytes(s.svm.toBytes()), records: [...s.records], slot: s.slot, time: s.time };
+      const acct = fork.svm.getAccount(address(vaultKey));
+      if (!acct.exists) return { error: { code: -32602, message: "No such vault in the sandbox." } };
+      const vault = decodeVault(new PublicKey(vaultKey), Buffer.from(acct.data));
+      const entries: string[] = [];
+      const stamp = Math.floor(Date.now() / 1000);
+      const push = (entry: string) => {
+        const rec = execute(fork, `${stamp}:${entry}`);
+        if (rec.ok) {
+          fork.records.push(rec);
+          entries.push(entry);
+        }
+        return rec;
+      };
+      const start = markTicks(fork).ticks;
+      let rounds = 0;
+      let stopped: string | null = null;
+      const band = BigInt(vault.mandate.priceBandBps);
+      for (let i = 0; i < 12 && txs.length + entries.length < MAX_SESSION_TXS - 2; i++) {
+        const m = markTicks(fork).ticks;
+        push(`quote:${(m * 10_090n) / 10_000n}`);
+        const m2 = markTicks(fork).ticks;
+        const buy = new Transaction().add(
+          computeBudgetIx(1_400_000),
+          tradeIx(vault, { signer: vault.caller, side: 0, baseLots: 1_000n, limitPriceTicks: (m2 * (10_000n + band)) / 10_000n, reduceOnly: false }),
+        );
+        buy.feePayer = vault.caller;
+        buy.recentBlockhash = fork.svm.latestBlockhash();
+        const rec = push(buy.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64"));
+        if (!rec.ok) {
+          stopped = /Error Code: (\w+)/.exec(rec.logs.join("\n"))?.[1] ?? rec.logs.filter((l) => /log:|failed/.test(l)).slice(-1)[0] ?? "refused";
+          break;
+        }
+        rounds++;
+      }
+      push(`quote:${start}`);
+      const budget = fork.svm.getAccount(address(findTradeBudget(vault.address).toBase58()));
+      const used = budget.exists ? Number(tradeBudgetUsed(budget.data as Uint8Array, fork.time)) / 1e6 : 0;
+      // The browser stores these exact entries, so its next call finds this state in the cache.
+      const stored = entries.map((e) => `${stamp}:${e}`);
+      cache.set(createHash("sha256").update([...txs, ...stored].join(",")).digest("hex"), fork);
+      return { result: { entries: stored, rounds, stopped, usedUsd: used } };
     }
     case "sandbox_warp": {
       if (txs.length >= MAX_SESSION_TXS) {

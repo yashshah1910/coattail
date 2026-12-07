@@ -98,19 +98,24 @@ export function priceMoveInstructions(
       data: d,
     });
   });
-  const splineIxs = splineMakers(svm, market.spline).flatMap(({ trader, mid }) => {
+  const splineIxs = splineShiftInstructions(svm, market.spline, (mid) => mid + (toTicks - fromTicks));
+  // Several transactions: nine instructions don't fit in one.
+  return [oracleIxs.slice(0, 3), oracleIxs.slice(3), splineIxs].filter((g) => g.length > 0);
+}
+
+/** Re-centre every active maker spline on a new mid price (absolute ticks), as each maker would. */
+export function splineShiftInstructions(svm: LiteSVM, spline: PublicKey, nextMid: (mid: bigint) => bigint): TransactionInstruction[] {
+  return splineMakers(svm, spline).flatMap(({ trader, mid }) => {
     const ta = data(svm, trader);
     if (!ta) return [];
     const authority = new PublicKey(ta.subarray(TRADER_AUTHORITY_OFFSET, TRADER_AUTHORITY_OFFSET + 32));
-    const next = mid + (toTicks - fromTicks);
+    const next = nextMid(mid);
     if (next <= 0n) return [];
     const d = Buffer.alloc(18);
     UPDATE_SPLINE_PRICE.copy(d, 0);
     d.writeBigUInt64LE(next, 8);
     d[16] = 0; // user_update_slot: None
     d[17] = 1; // refresh_regions
-    return [new TransactionInstruction({ programId: PHOENIX, keys: [ro(PHOENIX), ro(LOG_AUTHORITY), ro(authority, true), ro(trader), w(market.spline)], data: d })];
+    return [new TransactionInstruction({ programId: PHOENIX, keys: [ro(PHOENIX), ro(LOG_AUTHORITY), ro(authority, true), ro(trader), w(spline)], data: d })];
   });
-  // Several transactions: nine instructions don't fit in one.
-  return [oracleIxs.slice(0, 3), oracleIxs.slice(3), splineIxs].filter((g) => g.length > 0);
 }

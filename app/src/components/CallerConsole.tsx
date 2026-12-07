@@ -47,6 +47,8 @@ import {
   type LiveState,
 } from "@/lib/phoenix";
 import { toFormFill, type FormFill, type OrderContext, type ParsedOrder } from "@/lib/orderText";
+import { selfDeal, type SelfDealResult } from "@/lib/sandboxClient";
+import { SNAPSHOT } from "@/lib/snapshot";
 import { explainError, programErrorCode, sendAndConfirm } from "@/lib/tx";
 import { minPayout } from "@/lib/withdrawals";
 import { ConstraintRail, type RailState, type RailStep } from "./ConstraintRail";
@@ -117,6 +119,7 @@ export function CallerConsole({ address }: { address: string }) {
         <legend className="sr-only">Caller controls</legend>
         <div className="min-w-0 space-y-6">
           <TradePanel vault={vault} live={live} market={market} onDone={data.refresh} />
+          {SNAPSHOT && vault.status === "Active" ? <SelfDealPanel vault={vault} onDone={data.refresh} /> : null}
           {market.verified === false ? <MarketParamsEditor value={market} onChange={setParams} /> : null}
         </div>
         <div className="space-y-6">
@@ -547,6 +550,57 @@ function MarketParamsEditor({ value, onChange }: { value: MarketParams; onChange
         </Field>
       </div>
     </details>
+  );
+}
+
+// ---------- Sandbox: try to self-deal ----------
+
+/**
+ * Hosted sandbox only: play the dishonest caller. Before each buy the market makers re-quote 0.9%
+ * above the mark, as a caller's own resting orders would, and the vault buys from them at the band
+ * edge. Each buy passes the price band; the program's 24-hour cost cap is what stops it.
+ */
+function SelfDealPanel({ vault, onDone }: { vault: Vault; onDone: () => void }) {
+  const [state, setState] = useState<{ kind: "idle" | "running" } | { kind: "done"; result: SelfDealResult } | { kind: "error"; message: string }>({ kind: "idle" });
+  async function go() {
+    setState({ kind: "running" });
+    const r = await selfDeal(vault.address.toBase58());
+    if (typeof r === "string") setState({ kind: "error", message: r });
+    else {
+      setState({ kind: "done", result: r });
+      onDone();
+    }
+  }
+  return (
+    <Panel
+      title="Try to drain the vault"
+      description="Sandbox only. Play a dishonest caller whose own quotes sit 0.9% above the mark, and buy from them for the vault again and again."
+    >
+      <p className="text-sm leading-relaxed text-ink-2">
+        Each buy is inside the ±{bpsToPercent(vault.mandate.priceBandBps)} band, so the band alone can&rsquo;t stop it. The
+        program adds up what fills away from the mark cost the vault and refuses new risk once that passes 0.5% of the vault
+        in 24 hours.
+      </p>
+      <Button type="button" variant="danger" className="mt-4" busy={state.kind === "running"} onClick={go}>
+        Trade against my own quotes
+      </Button>
+      {state.kind === "done" ? (
+        <p className="mt-3 rounded-md bg-sunken px-3 py-2 text-sm leading-relaxed">
+          {state.result.rounds} buy{state.result.rounds === 1 ? "" : "s"} of 10 SOL went through, costing the vault{" "}
+          {formatUsd(state.result.usedUsd)} against the mark.{" "}
+          {state.result.stopped ? (
+            <>
+              The next one was refused: <span className="font-medium text-loss">{state.result.stopped}</span>. Followers&rsquo;
+              exposure to this is capped; the quotes are back at the market.
+            </>
+          ) : (
+            "The program didn't need to stop it yet; try again."
+          )}
+        </p>
+      ) : state.kind === "error" ? (
+        <p className="mt-3 text-sm text-loss">{state.message}</p>
+      ) : null}
+    </Panel>
   );
 }
 

@@ -62,6 +62,27 @@ async function action(method: string, params: unknown[]): Promise<string | null>
   return null;
 }
 
+export type SelfDealResult = { rounds: number; stopped: string | null; usedUsd: number };
+
+/**
+ * Play the dishonest caller on `vault`: makers re-quote 0.9% above the mark before each buy and the
+ * vault buys at the band edge, until the program refuses. Returns what happened, or an error.
+ */
+export async function selfDeal(vault: string): Promise<SelfDealResult | string> {
+  const res = await fetch("/api/rpc", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ sandbox: sandboxTxs(), call: { jsonrpc: "2.0", id: 1, method: "sandbox_selfDeal", params: [vault] } }),
+  });
+  const body = (await res.json().catch(() => null)) as
+    | { result?: SelfDealResult & { entries: string[] }; error?: { message?: string } }
+    | null;
+  if (!body?.result) return body?.error?.message ?? "That didn't work. Try again.";
+  save([...sandboxTxs(), ...body.result.entries]);
+  const { rounds, stopped, usedUsd } = body.result;
+  return { rounds, stopped, usedUsd };
+}
+
 /** Start over from the recorded vaults. */
 export function resetSandbox() {
   save([]);
