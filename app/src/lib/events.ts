@@ -234,6 +234,9 @@ export function navHistory(records: EventRecord[]): NavPoint[] {
           navPerShare: Number(e.navBefore) / Number(before),
           source: e.name,
         });
+      } else if (e.name === "Deposited" && points.length === 0) {
+        // The first deposit opens the vault at exactly 1 USDC per share: the start of the record.
+        points.push({ time: r.blockTime, slot: r.slot, nav: Number(e.amount) / 1e6, navPerShare: 1, source: e.name });
       }
       lastTotal = e.totalSharesAfter;
     } else if (e.name === "ProfitSharePaid") {
