@@ -24,9 +24,9 @@ impl Mandate {
     pub fn is_valid(&self) -> bool {
         (10_000..=100_000).contains(&self.max_leverage_bps)
             && (1..=100).contains(&self.price_band_bps)
-            && (100..=5_000).contains(&self.min_caller_stake_bps)
+            && (500..=5_000).contains(&self.min_caller_stake_bps)
             && self.profit_share_bps <= 5_000
-            && self.caller_notice_secs >= 60
+            && self.caller_notice_secs >= 3_600
     }
 }
 

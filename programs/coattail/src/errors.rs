@@ -34,4 +34,8 @@ pub enum CoattailError {
     WithdrawalQueued,
     #[msg("Deposits must be at least 1 USDC")]
     BelowMinimumDeposit,
+    #[msg("Phoenix couldn't close your whole share of the position inside the price band; nothing was changed")]
+    UnwindIncomplete,
+    #[msg("The payout would be below the minimum you set; nothing was changed")]
+    SlippageExceeded,
 }

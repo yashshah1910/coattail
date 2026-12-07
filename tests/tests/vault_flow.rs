@@ -249,6 +249,8 @@ fn withdrawing_mid_trade_closes_only_your_slice() {
 
     // The follower owns 80% and withdraws half their shares (40% of the vault) while the vault is long.
     let half = token_balance(&w.ctx, &shares_ata) / 2;
+    // Asking for more than the slice is worth is refused, and nothing changes.
+    expect_err(send(&mut w.ctx, vec![w.keys.withdraw_min(w.follower, half, 10_000 * USDC)], "follower"), "SlippageExceeded");
     ok(send(&mut w.ctx, vec![w.keys.withdraw(w.follower, half)], "follower"), "follower withdraws half");
 
     // The program closed exactly the follower's slice (40% of 40 SOL = 16 SOL); 24 SOL stays open,
@@ -278,4 +280,39 @@ fn a_donation_cannot_trap_the_last_holder() {
 fn dust_deposits_are_refused() {
     let Some(mut w) = setup() else { return };
     expect_err(send(&mut w.ctx, vec![w.keys.caller_deposit(USDC / 2)], "caller"), "BelowMinimumDeposit");
+}
+
+#[test]
+fn an_exit_that_cannot_fully_close_is_refused() {
+    let Some(mut w) = setup() else { return };
+    let shares_ata = follower_share_account(&mut w);
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
+    let forty_sol = units_to_lots(&w.ctx, SYMBOL, 40.0);
+    let limit = usd_to_ticks(&w.ctx, SYMBOL, 151.0);
+    ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, forty_sol, limit, false)], "caller"), "open long 40 SOL");
+
+    // Liquidity disappears: the follower's slice can't be sold inside the band. Paying out anyway
+    // would leave the unsold part on the holders who stay, so the withdrawal reverts.
+    w.ctx.remove_spline_liquidity(SYMBOL).expect("pull spline");
+    w.ctx.maker().cancel_levels(SYMBOL).expect("pull maker levels");
+    let half = token_balance(&w.ctx, &shares_ata) / 2;
+    expect_err(send(&mut w.ctx, vec![w.keys.withdraw(w.follower, half)], "follower"), "UnwindIncomplete");
+
+    // Nothing changed: the position is still 40 SOL and the follower still holds every share.
+    // (With liquidity, the same withdrawal closes exactly the slice: see the test above.)
+    let pos = w.ctx.position(&phoenix_actor(&w), SYMBOL).expect("position");
+    assert_eq!(pos.base_lots, forty_sol as i64);
+    assert_eq!(token_balance(&w.ctx, &shares_ata), half * 2);
+}
+
+#[test]
+fn weak_mandates_are_refused() {
+    let Some(mut w) = setup() else { return };
+    // A 1% stake would let a vault grow to 100x the caller's own money.
+    let keys = VaultKeys::new(&w.ctx, w.caller, 4, SYMBOL);
+    expect_err(send(&mut w.ctx, vec![keys.create_vault(4, Mandate { min_caller_stake_bps: 100, ..MANDATE })], "caller"), "InvalidMandate");
+    // A one-minute exit notice gives followers no time to react.
+    let keys = VaultKeys::new(&w.ctx, w.caller, 5, SYMBOL);
+    expect_err(send(&mut w.ctx, vec![keys.create_vault(5, Mandate { caller_notice_secs: 60, ..MANDATE })], "caller"), "InvalidMandate");
 }

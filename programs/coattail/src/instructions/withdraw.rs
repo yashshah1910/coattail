@@ -108,6 +108,10 @@ fn prepare_exit<'info>(
             Clock::get()?.slot as u128,
             &[seeds],
         )?;
+        // The whole slice must close, or the holders who stay would carry the rest at higher leverage.
+        let after = phoenix::view_asset(&p, vault.phoenix.asset_id)?;
+        let closed = asset.base_lots.unsigned_abs().saturating_sub(after.base_lots.unsigned_abs());
+        require!(closed >= slice, CoattailError::UnwindIncomplete);
         nav_after = vault_nav(&phoenix::view_margin(&p)?, 0, 0)?;
     }
 
@@ -170,6 +174,7 @@ fn pay_out<'info>(
 pub fn withdraw_handler<'info>(
     ctx: Context<'info, Withdraw<'info>>,
     shares: u64,
+    min_usdc_out: u64,
     gti_count: u8,
     atb_count: u8,
 ) -> Result<()> {
@@ -194,6 +199,7 @@ pub fn withdraw_handler<'info>(
         shares,
     )?;
     let paid = pay_out(&a.vault, &mut a.rails, gti, atb, exit.amount, a.owner_usdc.to_account_info())?;
+    require!(paid >= min_usdc_out, CoattailError::SlippageExceeded);
 
     emit!(Withdrawn {
         vault: a.vault.key(),
@@ -210,6 +216,7 @@ pub fn withdraw_handler<'info>(
 pub fn caller_withdraw_handler<'info>(
     ctx: Context<'info, CallerWithdraw<'info>>,
     shares: u64,
+    min_usdc_out: u64,
     gti_count: u8,
     atb_count: u8,
 ) -> Result<()> {
@@ -239,6 +246,7 @@ pub fn caller_withdraw_handler<'info>(
     // Profit share paid inside prepare_exit only adds caller shares, so the stake check above still holds.
     a.vault.caller_shares = a.vault.caller_shares.checked_sub(shares).ok_or(error!(CoattailError::MathError))?;
     let paid = pay_out(&a.vault, &mut a.rails, gti, atb, exit.amount, a.caller_usdc.to_account_info())?;
+    require!(paid >= min_usdc_out, CoattailError::SlippageExceeded);
 
     emit!(Withdrawn {
         vault: a.vault.key(),

@@ -282,8 +282,13 @@ impl VaultKeys {
     }
 
     pub fn withdraw(&self, owner: Pubkey, shares: u64) -> Instruction {
+        self.withdraw_min(owner, shares, 0)
+    }
+
+    pub fn withdraw_min(&self, owner: Pubkey, shares: u64, min_usdc_out: u64) -> Instruction {
         let mut data = disc("withdraw").to_vec();
         data.extend_from_slice(&shares.to_le_bytes());
+        data.extend_from_slice(&min_usdc_out.to_le_bytes());
         data.extend_from_slice(&self.counts());
         let mut accounts = vec![
             AccountMeta::new_readonly(owner, true),
@@ -305,6 +310,7 @@ impl VaultKeys {
     pub fn caller_withdraw(&self, shares: u64) -> Instruction {
         let mut data = disc("caller_withdraw").to_vec();
         data.extend_from_slice(&shares.to_le_bytes());
+        data.extend_from_slice(&0u64.to_le_bytes()); // min_usdc_out
         data.extend_from_slice(&self.counts());
         let mut accounts = vec![
             AccountMeta::new_readonly(self.caller, true),
