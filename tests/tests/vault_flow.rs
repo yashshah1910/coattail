@@ -222,3 +222,60 @@ fn caller_exits_after_notice_but_keeps_minimum_stake() {
     assert!(token_balance(&w.ctx, &usdc) > before);
     assert_eq!(w.keys.caller_shares(&w.ctx), 500 * USDC);
 }
+
+#[test]
+fn vault_must_name_the_market_it_trades() {
+    let Some(mut w) = setup() else { return };
+    // A second vault that claims a different asset id than its orderbook holds is refused, so the
+    // price band and leverage cap always read the market that orders actually go to.
+    let mut keys = VaultKeys::new(&w.ctx, w.caller, 2, SYMBOL);
+    keys.asset_id = keys.asset_id.wrapping_add(1);
+    expect_err(send(&mut w.ctx, vec![keys.create_vault(2, MANDATE)], "caller"), "MarketNotAllowed");
+    // A spline that is not the market's own spline is refused too.
+    let mut keys = VaultKeys::new(&w.ctx, w.caller, 3, SYMBOL);
+    keys.spline = keys.perp_asset_map;
+    expect_err(send(&mut w.ctx, vec![keys.create_vault(3, MANDATE)], "caller"), "MarketNotAllowed");
+}
+
+#[test]
+fn withdrawing_mid_trade_closes_only_your_slice() {
+    let Some(mut w) = setup() else { return };
+    let shares_ata = follower_share_account(&mut w);
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
+    let forty_sol = units_to_lots(&w.ctx, SYMBOL, 40.0);
+    let limit = usd_to_ticks(&w.ctx, SYMBOL, 151.0);
+    ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, forty_sol, limit, false)], "caller"), "open long 40 SOL");
+
+    // The follower owns 80% and withdraws half their shares (40% of the vault) while the vault is long.
+    let half = token_balance(&w.ctx, &shares_ata) / 2;
+    ok(send(&mut w.ctx, vec![w.keys.withdraw(w.follower, half)], "follower"), "follower withdraws half");
+
+    // The program closed exactly the follower's slice (40% of 40 SOL = 16 SOL); 24 SOL stays open,
+    // so the remaining holders keep the same exposure per share instead of absorbing extra leverage.
+    let pos = w.ctx.position(&phoenix_actor(&w), SYMBOL).expect("position");
+    assert_eq!(pos.base_lots, units_to_lots(&w.ctx, SYMBOL, 24.0) as i64);
+}
+
+#[test]
+fn a_donation_cannot_trap_the_last_holder() {
+    let Some(mut w) = setup() else { return };
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    // Someone sends 1 micro-USDC straight to the vault's USDC account.
+    w.ctx.mint_fake_usdc_to_token_account(w.keys.vault_usdc, 1);
+    // The caller (only holder) can still take everything out after the notice period.
+    ok(send(&mut w.ctx, vec![w.keys.request_exit()], "caller"), "request exit");
+    let mut clock: solana_clock::Clock = w.ctx.svm.get_sysvar();
+    clock.unix_timestamp += MANDATE.caller_notice_secs + 1;
+    w.ctx.svm.set_sysvar(&clock);
+    w.ctx.refresh_all_prices().expect("refresh prices");
+    let all = w.keys.caller_shares(&w.ctx);
+    ok(send(&mut w.ctx, vec![w.keys.caller_withdraw(all)], "caller"), "caller withdraws everything");
+    assert_eq!(w.keys.caller_shares(&w.ctx), 0);
+}
+
+#[test]
+fn dust_deposits_are_refused() {
+    let Some(mut w) = setup() else { return };
+    expect_err(send(&mut w.ctx, vec![w.keys.caller_deposit(USDC / 2)], "caller"), "BelowMinimumDeposit");
+}

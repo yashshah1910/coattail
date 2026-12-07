@@ -241,6 +241,8 @@ impl VaultKeys {
                 AccountMeta::new_readonly(self.phusd_mint, false),
                 AccountMeta::new(self.vault_usdc, false),
                 AccountMeta::new(self.vault_phusd, false),
+                AccountMeta::new_readonly(self.market, false),
+                AccountMeta::new_readonly(self.spline, false),
                 AccountMeta::new_readonly(pk(SYSTEM), false),
                 AccountMeta::new_readonly(pk(TOKEN), false),
             ],
@@ -291,8 +293,13 @@ impl VaultKeys {
             AccountMeta::new(ata_address(&owner, &self.share_mint), false),
         ];
         accounts.extend(self.rails());
+        accounts.extend(self.market_metas());
         accounts.extend(self.arenas());
         Instruction { program_id: self.program, accounts, data }
+    }
+
+    fn market_metas(&self) -> Vec<AccountMeta> {
+        vec![AccountMeta::new(self.market, false), AccountMeta::new(self.spline, false)]
     }
 
     pub fn caller_withdraw(&self, shares: u64) -> Instruction {
@@ -306,6 +313,7 @@ impl VaultKeys {
             AccountMeta::new(ata_address(&self.caller, &self.usdc_mint), false),
         ];
         accounts.extend(self.rails());
+        accounts.extend(self.market_metas());
         accounts.extend(self.arenas());
         Instruction { program_id: self.program, accounts, data }
     }
