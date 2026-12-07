@@ -12,6 +12,7 @@ import {
   SIDE_BID,
   callerDepositIx,
   callerWithdrawIx,
+  findTradeBudget,
   cancelExitIx,
   computeBudgetIx,
   createAtaIdempotentIx,
@@ -147,6 +148,32 @@ function TradePanel({
   const [tx, setTx] = useState<TxState>({ kind: "idle" });
   const [rail, setRail] = useState<RailState>({ phase: "idle" });
   const [lastFill, setLastFill] = useState<{ side: "buy" | "sell"; units: number; limit: number; reduceOnly: boolean } | null>(null);
+  // Today's allowance for fills away from the mark, read from the vault's trade-budget account.
+  const [budgetRaw, setBudgetRaw] = useState<{ windowStart: number; used: bigint } | null>(null);
+  const budgetKey = `${vault.address.toBase58()}:${live?.margin?.equity ?? ""}:${rail.phase}`;
+  useEffect(() => {
+    let alive = true;
+    connection
+      .getAccountInfo(findTradeBudget(vault.address))
+      .then((info) => {
+        if (!alive) return;
+        if (!info || info.data.length < 56) return setBudgetRaw({ windowStart: 0, used: 0n });
+        setBudgetRaw({ windowStart: Number(info.data.readBigInt64LE(40)), used: info.data.readBigUInt64LE(48) });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connection, budgetKey]);
+  const now = useNow();
+  const budget =
+    budgetRaw && live?.margin
+      ? {
+          used: now >= budgetRaw.windowStart + 86_400 ? 0 : Number(budgetRaw.used) / 1e6,
+          cap: (Math.max(0, Number(live.margin.equity)) / 1e6) * 0.005,
+        }
+      : null;
 
   const winding = vault.status === "WindingDown";
   const reduceOnly = reduceOnlyChoice || winding;
@@ -268,6 +295,13 @@ function TradePanel({
         ? "Leverage cap does not apply: the order can only reduce risk"
         : `Leverage after the fill is at most ${bpsToMultiple(vault.mandate.maxLeverageBps)}`,
       detail: rail.phase !== "passed" && !reduceOnly && leverageNote ? leverageNote.replace(/ It will fail with LeverageTooHigh\.$/, "") : undefined,
+    },
+    {
+      key: "budget",
+      label: reduceOnly
+        ? "Counts toward today's allowance for fills away from the mark; reducing is never blocked"
+        : "Fills away from the mark stay within today's allowance (0.5% of the vault)",
+      detail: budget ? `Used ${formatUsd(budget.used)} of ${formatUsd(budget.cap)} in the last 24 hours` : undefined,
     },
   ];
 
@@ -470,6 +504,7 @@ const STEP_FOR_ERROR: Record<string, number> = {
   MarketNotAllowed: 1,
   OutsidePriceBand: 2,
   LeverageTooHigh: 4,
+  TradeBudgetExceeded: 5,
 };
 
 function MarketParamsEditor({ value, onChange }: { value: MarketParams; onChange: (m: MarketParams) => void }) {

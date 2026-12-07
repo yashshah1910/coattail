@@ -13,6 +13,7 @@ import {
   encodePhoenixConfig,
   findShareMint,
   findTraderAccount,
+  findTradeBudget,
   findVaultAddress,
   findVaultPhusd,
   findVaultUsdc,
@@ -151,9 +152,12 @@ describe("instruction encoding", () => {
     expect(ix.data.readBigUInt64LE(9)).toBe(1000n);
     expect(ix.data.readBigUInt64LE(17)).toBe(15100n);
     expect(ix.data[25]).toBe(1);
-    expect(ix.keys).toHaveLength(10 + 2);
+    // 10 named accounts + the trade budget and system program + 2 arena accounts.
+    expect(ix.keys).toHaveLength(12 + 2);
+    expect(ix.keys[0]).toMatchObject({ isSigner: true, isWritable: true });
     expect(ix.keys[1].isWritable).toBe(false);
     expect(ix.keys[8].pubkey.equals(v.phoenix.market)).toBe(true);
+    expect(ix.keys[10].pubkey.equals(findTradeBudget(v.address))).toBe(true);
   });
 
   it("request_exit: discriminator only", () => {

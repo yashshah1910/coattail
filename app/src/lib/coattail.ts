@@ -72,6 +72,11 @@ export function findVaultPhusd(vault: PublicKey, programId = PROGRAM_ID): Public
 }
 
 /** Phoenix trader account for an authority: PDA ["trader", authority, [0, 0]] under Phoenix. */
+/** The vault's trade-budget account: the daily cap on fills away from the mark. */
+export function findTradeBudget(vault: PublicKey, programId = PROGRAM_ID): PublicKey {
+  return PublicKey.findProgramAddressSync([Buffer.from("budget"), vault.toBuffer()], programId)[0];
+}
+
 export function findTraderAccount(authority: PublicKey): PublicKey {
   return PublicKey.findProgramAddressSync(
     [Buffer.from("trader"), authority.toBuffer(), Buffer.from([0, 0])],
@@ -307,7 +312,8 @@ export function tradeIx(v: VaultKeys, t: TradeArgs, arenas = DEFAULT_ARENAS, pro
   return new TransactionInstruction({
     programId,
     keys: [
-      signer(t.signer),
+      // Writable: the caller pays for the trade-budget account on the vault's first trade.
+      signer(t.signer, true),
       ro(v.address),
       ro(PHOENIX_PROGRAM_ID),
       ro(PHOENIX_LOG_AUTHORITY),
@@ -317,6 +323,8 @@ export function tradeIx(v: VaultKeys, t: TradeArgs, arenas = DEFAULT_ARENAS, pro
       w(v.phoenix.perpAssetMap),
       w(v.phoenix.market),
       w(v.phoenix.spline),
+      w(findTradeBudget(v.address, programId)),
+      ro(SYSTEM_PROGRAM_ID),
       ...arenaMetas(arenas),
     ],
     data: counts(wr, arenas).toBuffer(),
@@ -359,6 +367,7 @@ export const PROGRAM_ERRORS: { name: string; message: string }[] = [
   { name: "BelowMinimumDeposit", message: "Deposits must be at least 1 USDC" },
   { name: "UnwindIncomplete", message: "Phoenix couldn't close your whole share of the position inside the price band; nothing was changed" },
   { name: "SlippageExceeded", message: "The payout would be below the minimum you set; nothing was changed" },
+  { name: "TradeBudgetExceeded", message: "This trade would exceed the vault's daily limit on fills away from the mark" },
 ];
 
 /** Turn a custom program error code (e.g. 0x1773) into a readable message, if it is one of ours. */
