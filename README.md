@@ -6,7 +6,7 @@ Coattail is a vault program for [Phoenix](https://phoenix.trade) perpetuals on S
 
 **Who it's for:** people who follow trade calls in Telegram and Discord groups. Today they copy by hand, get worse prices than the caller, and can't verify the caller's results. Handing a copy-trading service a "trade-only" key doesn't fix it: a key that can't withdraw can still drain an account by trading it against the key holder's own orders, which is how trade-only API keys were abused in the past. Coattail replaces the key with a program whose rules nobody can bend.
 
-![Vault page: rules enforced on-chain](docs/vault-page.jpg)
+![Home: one order, split to every holder at the same price](docs/home.jpg)
 
 The rules live in an on-chain program, not in anyone's goodwill:
 
@@ -78,7 +78,9 @@ cargo run -p coattail-tests --bin demo -- price 66               # move SOL-PERP
 
 A recorded run through the web app: caller stakes 500 USDC, a follower deposits 2,000, the caller buys 20 SOL at $62, an attempt to add 120 SOL is reverted on-chain with `LeverageTooHigh` (Phoenix filled it inside the transaction; the vault's post-trade check undid the whole thing), SOL moves to $66, the caller closes, and the follower withdraws 2,050.49 USDC.
 
-![The program rejects a trade above the leverage cap](docs/leverage-cap-rejected.jpg)
+![Vault page: the rules as on-chain clauses](docs/vault-page.jpg)
+
+![Caller console: the program's checks for a trade; this one is reverted at the leverage cap](docs/constraint-rail-rejected.jpg)
 
 ## Build and test
 
