@@ -257,3 +257,19 @@ describe("navPerShareAfterFee", () => {
     expect(navPerShareAfterFee(v, 90_000_000n, 100_000_000n)).toBeCloseTo(0.9, 9);
   });
 });
+
+describe("decodeOrderbookHeader", () => {
+  it("reads symbol, tick size and lot decimals from a Phoenix orderbook header", async () => {
+    const { decodeOrderbookHeader } = await import("./markets");
+    const d = new Uint8Array(128);
+    d.set([65, 1, 40, 241, 166, 14, 86, 188], 0);
+    d[9] = 3; // base lot decimals
+    d.set(new TextEncoder().encode("ETH"), 40);
+    new DataView(d.buffer).setBigUint64(56, 100n, true);
+    expect(decodeOrderbookHeader(d)).toEqual({ symbol: "ETH", tickSize: 100, baseLotDecimals: 3, verified: true });
+  });
+  it("rejects accounts that are not orderbooks", async () => {
+    const { decodeOrderbookHeader } = await import("./markets");
+    expect(decodeOrderbookHeader(new Uint8Array(128))).toBeNull();
+  });
+});

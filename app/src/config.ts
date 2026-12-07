@@ -41,6 +41,8 @@ export type MarketParams = {
   /** Tick size in quote lots per base lot. */
   tickSize: number;
   baseLotDecimals: number;
+  /** True when these numbers are known for this exact orderbook (listed below or read on-chain). */
+  verified?: boolean;
 };
 
 export const MARKET_PROFILES = {
@@ -56,16 +58,27 @@ export const MARKET_PROFILES = {
  */
 export const KNOWN_MARKETS: Record<string, MarketParams> = {
   // SOL-PERP on Phoenix mainnet (also on a local mainnet fork).
-  "71Si24E4uc3oCaPbPZTozC1ptSNNqygjjebxSmErSsC2": MARKET_PROFILES["SOL-mainnet"],
+  "71Si24E4uc3oCaPbPZTozC1ptSNNqygjjebxSmErSsC2": { ...MARKET_PROFILES["SOL-mainnet"], verified: true },
   // SOL-PERP on the local test exchange used by the integration tests.
-  CByKdU5zCv8Z6Wf99nv7AbfXiLk1fCptyhAkq7cTJgAD: MARKET_PROFILES["SOL-local"],
+  CByKdU5zCv8Z6Wf99nv7AbfXiLk1fCptyhAkq7cTJgAD: { ...MARKET_PROFILES["SOL-local"], verified: true },
 };
 
-/** Fallback market params when a vault's market is not in KNOWN_MARKETS. */
-export const DEFAULT_MARKET: MarketParams = MARKET_PROFILES["SOL-mainnet"];
+/** Placeholder for a market whose parameters have not been read yet. Trading stays disabled. */
+export const UNKNOWN_MARKET: MarketParams = { symbol: "Unknown", tickSize: 100, baseLotDecimals: 2, verified: false };
 
 export function marketParamsFor(market: PublicKey): MarketParams {
-  return KNOWN_MARKETS[market.toBase58()] ?? DEFAULT_MARKET;
+  return KNOWN_MARKETS[market.toBase58()] ?? UNKNOWN_MARKET;
+}
+
+/** "SOL-PERP", or "Unknown market" until the orderbook has been read. */
+export function marketLabel(market: PublicKey): string {
+  const m = marketParamsFor(market);
+  return m.verified ? `${m.symbol}-PERP` : "Unknown market";
+}
+
+/** Record parameters read from a market's orderbook account. */
+export function registerMarket(market: PublicKey, params: MarketParams) {
+  KNOWN_MARKETS[market.toBase58()] = { ...params, verified: true };
 }
 
 /**
