@@ -3,30 +3,62 @@
 import NumberFlow from "@number-flow/react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
 import { marketLabel, marketParamsFor } from "@/config";
+import { useTokenBalance } from "@/hooks/useTokenBalance";
 import { useNow, useVaultData } from "@/hooks/useVaultData";
 import { navHistory, type EventRecord } from "@/lib/events";
-import { formatCountdown, formatNumber, formatUsd, shortAddress } from "@/lib/format";
+import { bpsToMultiple, formatCountdown, formatNumber, formatUsd, shortAddress } from "@/lib/format";
 import { lotsToUnits, ticksToUsd, type LiveState } from "@/lib/phoenix";
-import { explorerAddressUrl } from "@/lib/tx";
 import { followerCount } from "@/lib/positions";
 import { highWaterMark, type Vault } from "@/lib/vault";
 import { Activity } from "./Activity";
+import { CallerCard, useCallerProfile } from "./CallerProfile";
 import { DepositWithdraw } from "./DepositWithdraw";
+import { Discussion, useComments } from "./Discussion";
 import { HoldersPanel } from "./HoldersPanel";
 import { NavChart } from "./NavChart";
 import { RulesPanel } from "./RulesPanel";
 import { ShareFollowLink } from "./ShareFollowLink";
 import { StakeCapacity } from "./StakeCapacity";
-import { Panel, StatusBadge } from "./ui";
+import { VaultAssistant } from "./VaultAssistant";
+import { WhatIf } from "./WhatIf";
+import { Panel, StatusBadge, cx } from "./ui";
+
+const TABS = [
+  { id: "overview", label: "Overview" },
+  { id: "rules", label: "Rules" },
+  { id: "holders", label: "Holders" },
+  { id: "activity", label: "Activity" },
+  { id: "discussion", label: "Discussion" },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
+
+/** The open tab lives in the URL hash (#tab-rules), so tabs can be linked and Back works. */
+function useHashTab(): [TabId, (t: TabId) => void] {
+  const hash = useSyncExternalStore(
+    (cb) => {
+      window.addEventListener("hashchange", cb);
+      return () => window.removeEventListener("hashchange", cb);
+    },
+    () => window.location.hash,
+    () => "",
+  );
+  const fromHash = hash.replace(/^#tab-/, "");
+  const tab = (TABS.find((t) => t.id === fromHash)?.id ?? "overview") as TabId;
+  return [tab, (t) => (window.location.hash = t === "overview" ? "" : `tab-${t}`)];
+}
 
 export function VaultView({ address }: { address: string }) {
   const data = useVaultData(address);
   const { publicKey } = useWallet();
   const { vault, live, events } = data;
   const points = useMemo(() => navHistory(events), [events]);
+  const tokenShares = useTokenBalance(publicKey, vault?.shareMint ?? null, events.length);
+  const { profile } = useCallerProfile(address);
+  const { comments, refresh: refreshComments } = useComments(address);
+  const [tab, setTab] = useHashTab();
 
   if (data.loading && !vault) return <PageMessage>Loading vault…</PageMessage>;
   if (!vault)
@@ -40,10 +72,12 @@ export function VaultView({ address }: { address: string }) {
     );
 
   const market = marketLabel(vault.phoenix.market);
+  const isCaller = !!publicKey && publicKey.equals(vault.caller);
   // Shares start at 1 USDC, so NAV per share minus one is the return since the first deposit.
   const sinceLaunch = live?.navKnown && live.totalShares > 0n ? live.navPerShare - 1 : null;
   const followers = followerCount(events, vault.caller);
-  const isCaller = !!publicKey && publicKey.equals(vault.caller);
+  const myShares = tokenShares === null ? null : tokenShares + (isCaller ? vault.callerShares : 0n);
+  const title = profile?.name ? `${profile.name}'s ${market} vault` : `${market} vault`;
 
   return (
     <div className="pt-6 sm:pt-10">
@@ -57,37 +91,25 @@ export function VaultView({ address }: { address: string }) {
         <span className="text-ink">{shortAddress(vault.address)}</span>
       </nav>
 
-      <header className="mt-3 flex flex-col gap-6 border-b border-line pb-6 sm:flex-row sm:items-end sm:justify-between">
+      <header className="mt-3 flex flex-col gap-6 border-b border-line pb-6 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-3xl font-semibold sm:text-4xl">{market} vault</h1>
+            <h1 className="text-3xl font-semibold sm:text-4xl">{title}</h1>
             <StatusBadge status={vault.status} />
           </div>
-          <p className="mt-2 text-sm text-ink-2">
-            Run by caller{" "}
-            <a
-              className="chain text-ink underline decoration-line underline-offset-4 hover:decoration-ink-2"
-              href={explorerAddressUrl(vault.caller)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {shortAddress(vault.caller, 6)}
-            </a>
-            {isCaller ? (
-              <>
-                {" "}
-                (you).{" "}
-                <Link className="font-medium text-accent-strong underline underline-offset-2" href={`/vault/${address}/caller`}>
-                  Caller console
-                </Link>
-              </>
-            ) : null}
-          </p>
-          <div className="mt-3">
+          <div className="mt-4">
+            <CallerCard caller={vault.caller.toBase58()} profile={profile} />
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
             <ShareFollowLink address={address} />
+            {isCaller ? (
+              <Link className="text-sm font-medium text-accent-strong underline underline-offset-2" href={`/vault/${address}/caller`}>
+                You run this vault: open the caller console
+              </Link>
+            ) : null}
           </div>
         </div>
-        <dl className="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-4 sm:text-right">
+        <dl className="grid shrink-0 grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-4 lg:text-right">
           <HeaderStat label="NAV per share">
             {!live ? "…" : live.navKnown ? <NumberFlow value={live.navPerShare} format={{ minimumFractionDigits: 4, maximumFractionDigits: 4 }} /> : <span className="text-ink-2">Unavailable</span>}
           </HeaderStat>
@@ -109,6 +131,8 @@ export function VaultView({ address }: { address: string }) {
         </dl>
       </header>
 
+      <InShort vault={vault} live={live} followers={followers} />
+
       <a
         href="#follow"
         className="mt-4 flex h-11 items-center justify-center rounded-md bg-accent-fill text-sm font-medium text-on-accent hover:bg-accent-fill-hover lg:hidden"
@@ -119,35 +143,87 @@ export function VaultView({ address }: { address: string }) {
       {vault.status === "WindingDown" ? <WindingDownNotice vault={vault} /> : null}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <div className="lg:col-start-1">
-          <RulesPanel vault={vault} />
+        <div className="min-w-0 space-y-6 lg:col-start-1">
+          <div role="tablist" aria-label="Vault sections" className="-mx-1 flex gap-1 overflow-x-auto border-b border-line px-1">
+            {TABS.map((t, i) => (
+              <button
+                key={t.id}
+                id={`vault-tab-${t.id}`}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id}
+                aria-controls={`vault-panel-${t.id}`}
+                tabIndex={tab === t.id ? 0 : -1}
+                onClick={() => setTab(t.id)}
+                onKeyDown={(e) => {
+                  if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+                  const next = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
+                  setTab(next.id);
+                  document.getElementById(`vault-tab-${next.id}`)?.focus();
+                }}
+                className={cx(
+                  "relative shrink-0 px-3 pb-3 pt-1 text-sm font-medium transition-colors",
+                  tab === t.id ? "text-ink" : "text-ink-2 hover:text-ink",
+                )}
+              >
+                {t.label}
+                {t.id === "discussion" && comments && comments.length > 0 ? <span className="ml-1.5 text-xs text-ink-2">{comments.length}</span> : null}
+                {tab === t.id ? <span aria-hidden className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent" /> : null}
+              </button>
+            ))}
+          </div>
+
+          <div role="tabpanel" id={`vault-panel-${tab}`} aria-labelledby={`vault-tab-${tab}`} className="space-y-6">
+            {tab === "overview" ? (
+              <>
+                <PositionPanel vault={vault} live={live} events={events} />
+                <WhatIf vault={vault} live={live} myShares={myShares} />
+                <Panel title="NAV per share" description="What one share has been worth over time.">
+                  <NavChart points={points} current={live && !live.phoenixError ? live.navPerShare : null} hwm={highWaterMark(vault)} />
+                </Panel>
+                <VaultAssistant address={address} />
+              </>
+            ) : tab === "rules" ? (
+              <RulesPanel vault={vault} />
+            ) : tab === "holders" ? (
+              <HoldersPanel vault={vault} live={live} events={events} />
+            ) : tab === "activity" ? (
+              <Panel title="Activity" description="Latest deposits, withdrawals, trades and exit notices.">
+                {data.eventsError ? <p className="text-sm text-loss">Could not load events: {data.eventsError}</p> : <Activity events={events} vault={vault} />}
+              </Panel>
+            ) : (
+              <Discussion address={address} comments={comments} onPosted={refreshComments} />
+            )}
+          </div>
         </div>
-        <aside className="space-y-6 self-start lg:sticky lg:top-24 lg:col-start-2 lg:row-span-4 lg:row-start-1">
+        <aside className="space-y-6 self-start lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1">
           <DepositWithdraw vault={vault} live={live} events={events} onDone={data.refresh} />
           <StakeCapacity vault={vault} live={live} />
         </aside>
-        <div className="lg:col-start-1">
-          <PositionPanel vault={vault} live={live} events={events} />
-        </div>
-        <div className="lg:col-start-1">
-          <HoldersPanel vault={vault} live={live} events={events} />
-        </div>
-        <div className="lg:col-start-1">
-          <Panel title="NAV per share" description="What one share has been worth over time.">
-            <NavChart points={points} current={live && !live.phoenixError ? live.navPerShare : null} hwm={highWaterMark(vault)} />
-          </Panel>
-        </div>
-        <div className="lg:col-start-1">
-          <Panel title="Activity" description="Latest deposits, withdrawals, trades and exit notices.">
-            {data.eventsError ? (
-              <p className="text-sm text-loss">Could not load events: {data.eventsError}</p>
-            ) : (
-              <Activity events={events} vault={vault} />
-            )}
-          </Panel>
-        </div>
       </div>
     </div>
+  );
+}
+
+/** The vault in one or two plain sentences, built from live numbers. */
+function InShort({ vault, live, followers }: { vault: Vault; live: LiveState | null; followers: number }) {
+  if (!live?.navKnown) return null;
+  const m = marketParamsFor(vault.phoenix.market);
+  const cap = bpsToMultiple(vault.mandate.maxLeverageBps);
+  let position = "It has no open position right now.";
+  if (live.asset && live.margin) {
+    const size = lotsToUnits(live.asset.baseLots, m);
+    if (size !== 0) {
+      const equity = Number(live.margin.equity) / 1e6;
+      const lev = equity > 0 ? (Math.abs(size) * ticksToUsd(live.asset.markPriceTicks, m)) / equity : 0;
+      position = `It is ${size > 0 ? "long" : "short"} ${formatNumber(Math.abs(size), 2)} ${m.symbol} at ${formatNumber(lev, 1)}x leverage (the cap is ${cap}), and every holder owns a slice of that one position.`;
+    }
+  }
+  const people = followers === 0 ? "No followers yet." : `${followers} ${followers === 1 ? "follower" : "followers"} so far.`;
+  return (
+    <p className="mt-5 max-w-[72ch] text-[1.0625rem] leading-relaxed text-ink-2">
+      <span className="font-medium text-ink">In short:</span> {position} {people}
+    </p>
   );
 }
 
