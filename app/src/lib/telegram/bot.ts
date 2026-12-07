@@ -113,9 +113,10 @@ async function send(chatId: number, text: string, rows: Button[][] = []): Promis
   });
 }
 
-async function replyVault(chatId: number, address: string, privateChat: boolean): Promise<void> {
+async function replyVault(chatId: number, address: string, privateChat: boolean, quietIfNone = false): Promise<void> {
   const v = await oneVault(address);
-  if (!v) return send(chatId, "No Coattail vault at that address.");
+  // In groups, addresses that aren't vaults (token mints, wallets) get no reply at all.
+  if (!v) return quietIfNone ? undefined : send(chatId, "No Coattail vault at that address.");
   const share = `https://t.me/share/url?url=${encodeURIComponent(`${SITE_URL}/vault/${v.address}`)}&text=${encodeURIComponent(`${v.market} vault on Coattail: same fill as the caller, rules enforced on-chain.`)}`;
   await send(chatId, vaultCard(v), [
     [open("Open the vault", `/vault/${v.address}`, privateChat)],
@@ -149,7 +150,7 @@ export async function handleUpdate(update: Update): Promise<void> {
   if (!command) {
     // Pasted links and addresses get the vault card; other chatter in groups is ignored.
     const address = findAddress(msg.text);
-    if (address) return replyVault(chatId, address, privateChat);
+    if (address) return replyVault(chatId, address, privateChat, !privateChat);
     if (privateChat) return send(chatId, HELP);
     return;
   }
@@ -183,9 +184,12 @@ export async function handleUpdate(update: Update): Promise<void> {
 }
 
 /** Point Telegram at this deployment and set the bot's commands, description and menu button. */
-export async function configureBot(): Promise<{ username: string; webhook: string }> {
+export async function configureBot(): Promise<{ username: string; webhook: string; changed: boolean }> {
   const me = await tg<{ username: string }>("getMe", {});
   const webhook = `${SITE_URL}/api/telegram`;
+  // Already pointed here: nothing to do, so repeated calls cost one cheap read.
+  const info = await tg<{ url?: string }>("getWebhookInfo", {});
+  if (info.url === webhook) return { username: me.username, webhook, changed: false };
   await tg("setWebhook", { url: webhook, secret_token: webhookSecret(), allowed_updates: ["message"] });
   await tg("setMyCommands", {
     commands: [
@@ -203,5 +207,5 @@ export async function configureBot(): Promise<{ username: string; webhook: strin
       "Coattail vaults let you follow a perps trader without handing them your money. One Phoenix order for the whole vault gives every follower the caller's exact fill, and a Solana program enforces leverage, price and exit rules. Browse vaults, read their rules, and ask questions here.",
   });
   await tg("setChatMenuButton", { menu_button: { type: "web_app", text: "Open Coattail", web_app: { url: `${SITE_URL}/vaults` } } });
-  return { username: me.username, webhook };
+  return { username: me.username, webhook, changed: true };
 }

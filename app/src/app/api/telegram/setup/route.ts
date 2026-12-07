@@ -9,8 +9,8 @@ export const runtime = "nodejs";
 export async function GET() {
   if (!telegramEnabled()) return Response.json({ enabled: false, error: "Set TELEGRAM_BOT_TOKEN to turn the bot on." }, { status: 503 });
   try {
-    const { username, webhook } = await configureBot();
-    return Response.json({ enabled: true, bot: `https://t.me/${username}`, webhook });
+    const { username, webhook, changed } = await configureBot();
+    return Response.json({ enabled: true, bot: `https://t.me/${username}`, webhook, changed });
   } catch (err) {
     return Response.json({ enabled: true, error: err instanceof Error ? err.message : String(err) }, { status: 502 });
   }
