@@ -6,6 +6,7 @@ import { ACTIONS_CORS_HEADERS, MIN_DEPOSIT_MICRO, PRESET_DEPOSITS, actionError, 
 import { computeBudgetIx, createAtaIdempotentIx, depositIx } from "@/lib/coattail";
 import { bpsToMultiple, bpsToPercent, formatDuration } from "@/lib/format";
 import { getProfile } from "@/lib/server/store";
+import { READ_ONLY_MESSAGE, SNAPSHOT } from "@/lib/snapshot";
 import { fetchVault, type Vault } from "@/lib/vault";
 
 type Params = { params: Promise<{ vault: string }> };
@@ -55,8 +56,13 @@ export async function GET(req: Request, { params }: Params) {
       `caller keeps ≥${bpsToPercent(m.minCallerStakeBps)}, ${bpsToPercent(m.profitShareBps)} of gains above the ` +
       `high-water mark, ${formatDuration(Number(m.callerNoticeSecs))} exit notice. Withdraw your share whenever you like; your slice of any open trade is closed first.`,
     label: "Deposit",
-    disabled: winding,
-    ...(winding ? { error: { message: "The caller announced an exit; this vault takes no new deposits." } } : {}),
+    // The hosted read-only demo can't take deposits, so it says so instead of offering buttons that fail.
+    disabled: winding || SNAPSHOT,
+    ...(SNAPSHOT
+      ? { error: { message: READ_ONLY_MESSAGE } }
+      : winding
+        ? { error: { message: "The caller announced an exit; this vault takes no new deposits." } }
+        : {}),
     links: {
       actions: [
         ...PRESET_DEPOSITS.map((a) => ({ type: "transaction", label: `Deposit ${a} USDC`, href: href(String(a)) })),
@@ -73,6 +79,7 @@ export async function GET(req: Request, { params }: Params) {
 
 /** Build the deposit transaction for the wallet that clicked. The program still enforces every rule. */
 export async function POST(req: Request, { params }: Params) {
+  if (SNAPSHOT) return actionError(READ_ONLY_MESSAGE, 403);
   const { vault: raw } = await params;
   const loaded = await load(raw);
   if (loaded instanceof Response) return loaded;
