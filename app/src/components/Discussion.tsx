@@ -149,7 +149,7 @@ export function Discussion({ address, comments, onPosted }: { address: string; c
                   ) : c.role === "holder" ? (
                     <span className="rounded bg-gain-soft px-1.5 py-0.5 text-xs font-medium text-gain">Holder, {(c.share * 100).toFixed(c.share < 0.1 ? 1 : 0)}%</span>
                   ) : null}
-                  <span className="text-xs text-ink-2">{timeAgo(Math.floor(Date.parse(c.signedAt) / 1000))}</span>
+                  <span className="text-xs text-ink-2" suppressHydrationWarning>{timeAgo(Math.floor(Date.parse(c.signedAt) / 1000))}</span>
                 </p>
                 <p className="mt-1 whitespace-pre-wrap break-words text-[0.9375rem] leading-relaxed text-ink">{c.text}</p>
               </div>

@@ -2,11 +2,12 @@
 
 import { useConnection } from "@solana/wallet-adapter-react";
 import { PublicKey } from "@solana/web3.js";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { fetchVaultEvents, type EventRecord } from "@/lib/events";
 import { fetchLiveState, type LiveState } from "@/lib/phoenix";
 import { loadMarket } from "@/lib/markets";
+import { serverNowSeconds } from "@/lib/clock";
 import { sandboxChainTime } from "@/lib/sandboxClient";
 import { SNAPSHOT } from "@/lib/snapshot";
 import { fetchVault, type Vault } from "@/lib/vault";
@@ -113,11 +114,12 @@ export function useVaultData(addressStr: string, opts: { events?: boolean } = {}
 /** Current unix time in seconds, updated every second. In the hosted sandbox, its chain clock. */
 const readNow = () => (SNAPSHOT ? sandboxChainTime() : Math.floor(Date.now() / 1000));
 
+const subscribeNow = (tick: () => void) => {
+  const id = setInterval(tick, 1000);
+  return () => clearInterval(id);
+};
+
+/** Hydrates with the time the server rendered, then follows the browser's clock (or sandbox session). */
 export function useNow(): number {
-  const [now, setNow] = useState(readNow);
-  useEffect(() => {
-    const id = setInterval(() => setNow(readNow()), 1000);
-    return () => clearInterval(id);
-  }, []);
-  return now;
+  return useSyncExternalStore(subscribeNow, readNow, serverNowSeconds);
 }

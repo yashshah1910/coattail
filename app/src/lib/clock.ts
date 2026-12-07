@@ -9,6 +9,11 @@ import { SNAPSHOT } from "./snapshot";
 
 const KEY = "coattail.sandbox.v1";
 
+/** What the server renders: the recorded start time in the sandbox (it can't see the browser's session). */
+export function serverNowSeconds(): number {
+  return SNAPSHOT ? base.time : Math.floor(Date.now() / 1000);
+}
+
 export function nowSeconds(): number {
   if (!SNAPSHOT) return Math.floor(Date.now() / 1000);
   let t = base.time;
