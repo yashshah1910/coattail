@@ -284,12 +284,17 @@ export function depositIx(
   });
 }
 
-/** Withdraw `shares`; the program reverts unless the payout is at least `minUsdcOut` (micro-USDC). */
+/**
+ * Withdraw `shares`; the program reverts unless the payout is at least `minUsdcOut` (micro-USDC) and
+ * closing the withdrawer's slice costs at most `maxUnwindBps` of its value (0 = the program's 0.5%
+ * default; it never allows more than the mandate's band).
+ */
 export function withdrawIx(
   v: VaultKeys,
   owner: PublicKey,
   shares: bigint,
   minUsdcOut: bigint,
+  maxUnwindBps = 0,
   arenas = DEFAULT_ARENAS,
   programId = PROGRAM_ID,
 ) {
@@ -305,11 +310,11 @@ export function withdrawIx(
       ...marketMetas(v),
       ...arenaMetas(arenas),
     ],
-    data: counts(disc("withdraw").u64(shares).u64(minUsdcOut), arenas).toBuffer(),
+    data: counts(disc("withdraw").u64(shares).u64(minUsdcOut).u16(maxUnwindBps), arenas).toBuffer(),
   });
 }
 
-export function callerWithdrawIx(v: VaultKeys, shares: bigint, minUsdcOut: bigint, arenas = DEFAULT_ARENAS, programId = PROGRAM_ID) {
+export function callerWithdrawIx(v: VaultKeys, shares: bigint, minUsdcOut: bigint, maxUnwindBps = 0, arenas = DEFAULT_ARENAS, programId = PROGRAM_ID) {
   return new TransactionInstruction({
     programId,
     keys: [
@@ -321,7 +326,7 @@ export function callerWithdrawIx(v: VaultKeys, shares: bigint, minUsdcOut: bigin
       ...marketMetas(v),
       ...arenaMetas(arenas),
     ],
-    data: counts(disc("caller_withdraw").u64(shares).u64(minUsdcOut), arenas).toBuffer(),
+    data: counts(disc("caller_withdraw").u64(shares).u64(minUsdcOut).u16(maxUnwindBps), arenas).toBuffer(),
   });
 }
 

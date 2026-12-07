@@ -7,6 +7,8 @@ import { useState } from "react";
 
 import { PHOENIX_COMPUTE_UNITS } from "@/config";
 import { useTokenBalance } from "@/hooks/useTokenBalance";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+
 import { computeBudgetIx, createAtaIdempotentIx, depositIx, withdrawIx } from "@/lib/coattail";
 import { formatNav, formatNumber, formatShares, formatUnits, formatUsdc, parseUnits } from "@/lib/format";
 import type { EventRecord } from "@/lib/events";
@@ -38,6 +40,8 @@ export function DepositWithdraw({
   const [refreshKey, setRefreshKey] = useState(0);
   // Withdrawals: how much the sale of your slice of the position may cost. Widened on request.
   const [wide, setWide] = useState(false);
+  // Withdrawals are entered in USDC; "Use max" redeems every share exactly, with no dust left behind.
+  const [allShares, setAllShares] = useState(false);
 
   const owner = wallet.publicKey;
   const usdcBal = useTokenBalance(owner, vault.usdcMint, refreshKey);
@@ -56,6 +60,16 @@ export function DepositWithdraw({
   const myFraction = myShares !== null && live && live.totalShares > 0n ? Number(myShares) / Number(live.totalShares) : 0;
 
   const raw = parseUnits(amount, USDC_DECIMALS);
+  // Withdrawals: shares to redeem for the USDC amount entered, at the current value per share.
+  const withdrawShares =
+    mode !== "withdraw" || raw === null || raw <= 0n
+      ? null
+      : allShares && shareBal !== null
+        ? shareBal
+        : nps > 0
+          ? BigInt(Math.floor(Number(raw) / nps))
+          : null;
+  const shareValue = shareBal === null ? null : BigInt(Math.floor(Number(shareBal) * nps));
   const roomShares = live ? remainingCapacityShares(vault, live.followerSupply) : 0n;
   const roomUsdc = BigInt(Math.floor(Number(roomShares) * nps));
 
@@ -69,14 +83,16 @@ export function DepositWithdraw({
       else if (raw < 1_000_000n) problem = "Deposits must be at least 1 USDC.";
       else if (usdcBal !== null && raw > usdcBal) problem = `You have ${formatUsdc(usdcBal)} USDC.`;
       else if (live && raw > roomUsdc) problem = `The vault has room for about ${formatUsdc(roomUsdc)} more.`;
-    } else if (shareBal !== null && raw > shareBal) problem = `You have ${formatShares(shareBal)} shares.`;
+    } else if (shareBal !== null && withdrawShares !== null && withdrawShares > shareBal)
+      problem = `Your shares are worth about ${formatUsdc(shareValue ?? 0n)}.`;
+    else if (withdrawShares === 0n) problem = "That's less than one share's worth.";
   }
 
   const band = vault.mandate.priceBandBps / 10_000;
   const floor =
-    mode === "withdraw" && raw && raw > 0n && live?.navKnown
+    mode === "withdraw" && withdrawShares && withdrawShares > 0n && live?.navKnown
       ? minPayout({
-          shares: raw,
+          shares: withdrawShares,
           totalShares: live.totalShares,
           navPerShare: nps,
           positionValueMicro: live.asset?.positionValue ?? 0n,
@@ -88,12 +104,19 @@ export function DepositWithdraw({
     raw && raw > 0n
       ? mode === "deposit"
         ? `About ${formatNumber(Number(raw) / 1e6 / nps, 4)} shares at ${formatNav(nps)} USDC per share`
-        : `About ${formatUsdc(BigInt(Math.floor(Number(raw) * nps)))} at ${formatNav(nps)} USDC per share${live?.asset && live.asset.baseLots !== 0n ? ", less the cost of closing your slice of the open position and Phoenix's withdrawal fee" : ", less Phoenix's withdrawal fee"}`
+        : `Redeems ${formatShares(withdrawShares ?? 0n)} shares at ${formatNav(nps)} USDC per share${live?.asset && live.asset.baseLots !== 0n ? ", less the cost of closing your slice of the open position and Phoenix's withdrawal fee" : ", less Phoenix's withdrawal fee"}`
       : null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!owner || raw === null || raw <= 0n || problem) return;
+    if (mode === "withdraw" && (!withdrawShares || withdrawShares <= 0n)) return;
+    const usdcAta = getAssociatedTokenAddressSync(vault.usdcMint, owner, true);
+    const readUsdc = async () => {
+      const info = await connection.getAccountInfo(usdcAta).catch(() => null);
+      return info && info.data.length >= 72 ? Buffer.from(info.data).readBigUInt64LE(64) : 0n;
+    };
+    const usdcBefore = mode === "withdraw" ? await readUsdc() : 0n;
     const verb = mode === "deposit" ? "Deposit" : "Withdrawal";
     setTx({ kind: "pending", message: "Approve the transaction in your wallet." });
     try {
@@ -108,11 +131,14 @@ export function DepositWithdraw({
               computeBudgetIx(PHOENIX_COMPUTE_UNITS),
               createAtaIdempotentIx(owner, owner, vault.usdcMint),
               createAtaIdempotentIx(owner, owner, vault.shareMint),
-              withdrawIx(vault, owner, raw, floor?.minMicro ?? 0n),
+              // Closing your slice may cost 0.25% of it, or the full band if you allow it.
+              withdrawIx(vault, owner, withdrawShares!, floor?.minMicro ?? 0n, wide ? vault.mandate.priceBandBps : 25),
             ];
       const signature = await sendAndConfirm(connection, wallet, ixs);
-      setTx({ kind: "done", message: `${verb} confirmed.`, signature });
+      const paid = mode === "withdraw" ? (await readUsdc()) - usdcBefore : 0n;
+      setTx({ kind: "done", message: paid > 0n ? `${verb} confirmed: you received ${formatUsdc(paid)} USDC.` : `${verb} confirmed.`, signature });
       setAmount("");
+      setAllShares(false);
       setRefreshKey((k) => k + 1);
       onDone();
     } catch (err) {
@@ -120,9 +146,9 @@ export function DepositWithdraw({
     }
   }
 
-  const unit = mode === "deposit" ? "USDC" : "shares";
-  const balance = mode === "deposit" ? usdcBal : shareBal;
-  // The most this wallet can actually deposit or redeem right now.
+  const unit = "USDC";
+  const balance = mode === "deposit" ? usdcBal : shareValue;
+  // The most this wallet can actually deposit or withdraw right now.
   const maxAmount =
     balance === null ? null : mode === "deposit" && live && !winding ? (balance < roomUsdc ? balance : roomUsdc) : balance;
 
@@ -187,17 +213,20 @@ export function DepositWithdraw({
       </div>
       <form onSubmit={submit} className="mt-4 space-y-4">
         <Field
-          label={mode === "deposit" ? "Amount" : "Shares to redeem"}
+          label="Amount"
           error={problem}
           hint={
             owner && balance !== null ? (
               <>
-                Balance: {mode === "deposit" ? formatUsdc(balance) : `${formatShares(balance)} shares`}{" "}
+                {mode === "deposit" ? `Balance: ${formatUsdc(balance)}` : `Your shares are worth about ${formatUsdc(balance)}`}{" "}
                 {maxAmount !== null && maxAmount > 0n ? (
                   <button
                     type="button"
                     className="font-medium text-accent-strong underline underline-offset-2"
-                    onClick={() => setAmount(formatUnits(maxAmount, USDC_DECIMALS))}
+                    onClick={() => {
+                      setAmount(formatUnits(maxAmount, USDC_DECIMALS));
+                      setAllShares(mode === "withdraw");
+                    }}
                   >
                     {mode === "deposit" && maxAmount < balance ? `Use the room left (${formatUsdc(maxAmount)})` : "Use max"}
                   </button>
@@ -217,7 +246,10 @@ export function DepositWithdraw({
               placeholder="0.00"
               className={`${inputClass} pr-20`}
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) => {
+                setAmount(e.target.value);
+                setAllShares(false);
+              }}
             />
           )}
         </Field>

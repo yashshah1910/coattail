@@ -13,7 +13,7 @@ import { bpsToMultiple, formatCountdown, formatDuration, formatNumber, formatUsd
 import { lotsToUnits, ticksToUsd, type LiveState } from "@/lib/phoenix";
 import { followerCount } from "@/lib/positions";
 import { trackRecord } from "@/lib/trackRecord";
-import { highWaterMark, type Vault } from "@/lib/vault";
+import { highWaterMark, navPerShareAfterFee, type Vault } from "@/lib/vault";
 import { Activity } from "./Activity";
 import { CallerCard, useCallerProfile } from "./CallerProfile";
 import { DepositWithdraw } from "./DepositWithdraw";
@@ -141,7 +141,8 @@ export function VaultView({ address }: { address: string }) {
             <p className="text-ink-2">{myShares && myShares > 0n ? "Your position" : "Since launch"}</p>
             <p className="tabular font-semibold text-ink">
               {myShares && myShares > 0n && live?.navKnown
-                ? formatUsd((Number(myShares) / 1e6) * live.navPerShare)
+                ? // Same pricing as a withdrawal: after any profit share that is due.
+                  formatUsd((Number(myShares) / 1e6) * navPerShareAfterFee(vault, live.nav, live.totalShares))
                 : sinceLaunch === null
                   ? "…"
                   : `${sinceLaunch >= 0 ? "+" : ""}${(sinceLaunch * 100).toFixed(2)}%`}

@@ -41,8 +41,8 @@ export function StakeCapacity({ vault, live }: { vault: Vault; live: LiveState |
             />
           </div>
           <dd className="mt-1.5 text-xs text-ink-2">
-            Minimum {bpsToPercent(vault.mandate.minCallerStakeBps)} (marked). Caller stake{" "}
-            {formatUsdc(value(vault.callerShares, nps))}.
+            Minimum {bpsToPercent(vault.mandate.minCallerStakeBps)} (marked).
+            {pending ? null : <> Caller stake {formatUsdc(value(vault.callerShares, nps))}.</>}
           </dd>
         </div>
         <div>
@@ -56,6 +56,8 @@ export function StakeCapacity({ vault, live }: { vault: Vault; live: LiveState |
           <dd className="mt-1.5 text-xs text-ink-2">
             {empty
               ? "Followers can deposit once the caller adds their stake."
+              : pending
+                ? "Reading the vault's room for deposits…"
               : vault.status === "WindingDown"
                 ? "Closed to new deposits while the caller exits."
                 : `Room for about ${formatUsdc(value(room, nps))} more of deposits, out of ${formatUsdc(value(cap, nps))}.`}

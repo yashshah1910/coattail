@@ -667,6 +667,8 @@ function StakePanel({ vault, live, onDone }: { vault: Vault; live: LiveState | n
                       tolerance: vault.mandate.priceBandBps / 10_000,
                     }).minMicro
                   : 0n,
+                // The caller's own exit may use the full band; the payout floor above still applies.
+                vault.mandate.priceBandBps,
               ),
             ];
       const signature = await sendAndConfirm(connection, wallet, ixs);
