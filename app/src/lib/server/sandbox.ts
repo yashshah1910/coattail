@@ -16,14 +16,20 @@ import path from "node:path";
 import { gunzipSync } from "node:zlib";
 
 import { address, getTransactionDecoder } from "@solana/kit";
-import { PublicKey, VersionedTransaction } from "@solana/web3.js";
+import { PublicKey, Transaction, VersionedTransaction } from "@solana/web3.js";
 import bs58 from "bs58";
 import { Clock, FailedTransactionMetadata, LiteSVM, type TransactionMetadata } from "litesvm";
+
+import { PROGRAM_ID } from "@/config";
+import { HAWKEYE_DISCRIMINATORS, decodeAssetView, hawkeyeIx } from "@/lib/phoenix";
+import { decodeVault, type Vault } from "@/lib/vault";
+
+import { priceMoveInstructions } from "./sandboxPrice";
 
 export const MAX_SESSION_TXS = 40;
 
 /** Calls the sandbox answers even before the session has any transactions. */
-export const SANDBOX_ALWAYS = new Set(["sendTransaction", "requestAirdrop", "getLatestBlockhash"]);
+export const SANDBOX_ALWAYS = new Set(["sendTransaction", "requestAirdrop", "getLatestBlockhash", "sandbox_movePrice"]);
 
 type Record = {
   signature: string;
@@ -60,10 +66,45 @@ function parseEntry(entry: string): { sentAt: number | null; raw: string } {
   return { sentAt: Number.isFinite(t) ? t : null, raw: entry.slice(i + 1) };
 }
 
+/** The SOL mark (ticks) as Phoenix computes it, read through the first vault's margin view. */
+function markTicks(s: Session): { ticks: bigint; vault: Vault } {
+  const acct = s.svm.getProgramAccounts(address(PROGRAM_ID.toBase58()))
+    .map((a) => { try { return decodeVault(new PublicKey(a.address), Buffer.from(a.data)); } catch { return null; } })
+    .find((v): v is Vault => v !== null);
+  if (!acct) throw new Error("No vault in the sandbox");
+  const data = Buffer.alloc(16);
+  Buffer.from(HAWKEYE_DISCRIMINATORS.view_margin_for_asset).copy(data, 0);
+  data.writeUInt32LE(acct.phoenix.assetId, 8);
+  const tx = new Transaction().add(hawkeyeIx(acct, data));
+  tx.feePayer = acct.caller;
+  tx.recentBlockhash = s.svm.latestBlockhash();
+  const r = s.svm.simulateTransaction(getTransactionDecoder().decode(tx.serialize({ requireAllSignatures: false, verifySignatures: false })));
+  if (r instanceof FailedTransactionMetadata) throw new Error("Couldn't read the mark price");
+  return { ticks: decodeAssetView(r.meta().returnData().data(), acct.phoenix.assetId).markPriceTicks, vault: acct };
+}
+
+/** A "move:<bps>" entry: every SOL oracle reports the new price and makers' splines follow it. */
+function priceMoveTxs(s: Session, bps: number): string[] {
+  const { ticks, vault } = markTicks(s);
+  const to = (ticks * BigInt(10_000 + bps)) / 10_000n;
+  const ixs = priceMoveInstructions(
+    s.svm,
+    { perpAssetMap: vault.phoenix.perpAssetMap, spline: vault.phoenix.spline, symbol: "SOL", usdPerTick: 0.01 },
+    ticks,
+    to,
+    BigInt(s.time) * 1000n,
+  );
+  return ixs.map((group) => {
+    const tx = new Transaction().add(...group);
+    tx.feePayer = vault.caller;
+    tx.recentBlockhash = s.svm.latestBlockhash();
+    return tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64");
+  });
+}
+
 function execute(s: Session, entry: string): Record {
-  const { sentAt, raw } = parseEntry(entry);
-  const bytes = Buffer.from(raw, "base64");
-  const vtx = VersionedTransaction.deserialize(bytes);
+  const parsed = parseEntry(entry);
+  const sentAt = parsed.sentAt;
   const index = s.records.length;
   // Each transaction lands a little later than the last, as it would on a real network.
   s.slot += 3;
@@ -71,6 +112,22 @@ function execute(s: Session, entry: string): Record {
   const c = s.svm.getClock();
   s.svm.setClock(new Clock(BigInt(s.slot), c.epochStartTimestamp, c.epoch, c.leaderScheduleEpoch, BigInt(s.time)));
   s.svm.expireBlockhash();
+  const move = /^move:(-?\d+)$/.exec(parsed.raw);
+  let raw = parsed.raw;
+  if (move) {
+    // The oracle report lands first, then the makers' quotes follow; only the last is recorded.
+    const txs = priceMoveTxs(s, Math.max(-2_000, Math.min(2_000, Number(move[1]))));
+    for (const t of txs.slice(0, -1)) {
+      const r = s.svm.sendTransaction(getTransactionDecoder().decode(Buffer.from(t, "base64")));
+      if (r instanceof FailedTransactionMetadata) {
+        return { signature: "", raw: t, keys: [], ok: false, logs: r.meta().logs(), err: json(r.err()), slot: s.slot, blockTime: s.time, unitsConsumed: 0 };
+      }
+      s.svm.expireBlockhash();
+    }
+    raw = txs[txs.length - 1];
+  }
+  const bytes = Buffer.from(raw, "base64");
+  const vtx = VersionedTransaction.deserialize(bytes);
   const result = s.svm.sendTransaction(getTransactionDecoder().decode(bytes));
   const failed = result instanceof FailedTransactionMetadata;
   const meta: TransactionMetadata = failed ? result.meta() : result;
@@ -315,6 +372,20 @@ export function sandboxAnswer(txs: string[], call: Call): SandboxAnswer {
           }),
         },
       };
+    }
+    case "sandbox_movePrice": {
+      if (txs.length >= MAX_SESSION_TXS) {
+        return { error: { code: -32003, message: `This demo session has ${MAX_SESSION_TXS} transactions. Reset the sandbox to keep going.` } };
+      }
+      const bps = Math.trunc(Number(params[0]));
+      if (!Number.isFinite(bps) || bps === 0 || Math.abs(bps) > 2_000) return { error: { code: -32602, message: "Move by -20% to +20%." } };
+      const fork: Session = { svm: LiteSVM.fromBytes(s.svm.toBytes()), records: [...s.records], slot: s.slot, time: s.time };
+      const entry = `${Math.floor(Date.now() / 1000)}:move:${bps}`;
+      const rec = execute(fork, entry);
+      if (!rec.ok) return { error: { code: -32002, message: "The price move failed.", data: { logs: rec.logs } } };
+      fork.records.push(rec);
+      cache.set(createHash("sha256").update([...txs, entry].join(",")).digest("hex"), fork);
+      return { result: { signature: rec.signature, entry: `move:${bps}` } };
     }
     case "getLatestBlockhash":
       return { result: { ...ctx, value: { blockhash: s.svm.latestBlockhash(), lastValidBlockHeight: s.slot + 150 } } };

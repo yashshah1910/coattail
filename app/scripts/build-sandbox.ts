@@ -27,6 +27,7 @@ import { hawkeyeIx } from "../src/lib/phoenix";
 import { fetchVault } from "../src/lib/vault";
 import meta from "../src/snapshot/meta.json";
 import { SANDBOX_PROGRAMS } from "../src/lib/sandboxPrograms";
+import { addPriceAccounts } from "./sandboxPriceAccounts";
 
 const RPC = process.env.RPC_URL ?? "http://127.0.0.1:8999";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -101,6 +102,10 @@ async function main() {
       copied++;
     });
   }
+
+  // Oracle permissions and market makers' accounts, so the sandbox can move SOL's price.
+  const first = await fetchVault(connection, vaults[0]);
+  if (first) console.log(`price-move accounts: ${await addPriceAccounts(svm, connection, first.phoenix.spline)}`);
 
   // The fork's own Clock sysvar: slot, epoch start, epoch, leader schedule epoch, unix time.
   const clockInfo = await connection.getAccountInfo(new PublicKey("SysvarC1ock11111111111111111111111111111111"));
