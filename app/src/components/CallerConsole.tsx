@@ -15,7 +15,9 @@ import {
   closeVaultIx,
   findTradeBudget,
   OPENING_BUDGET_BPS,
-  TOTAL_BUDGET_BPS,
+  MONTHLY_BUDGET_BPS,
+  findMonthlyBudget,
+  monthlyBudgetUsed,
   tradeBudgetUsed,
   cancelExitIx,
   computeBudgetIx,
@@ -156,15 +158,15 @@ function TradePanel({
   const [rail, setRail] = useState<RailState>({ phase: "idle" });
   const [lastFill, setLastFill] = useState<{ side: "buy" | "sell"; units: number; limit: number; reduceOnly: boolean } | null>(null);
   // Today's allowance for fills away from the mark, read from the vault's trade-budget account.
-  const [budgetRaw, setBudgetRaw] = useState<{ data: Uint8Array | null } | null>(null);
+  const [budgetRaw, setBudgetRaw] = useState<{ data: Uint8Array | null; monthly: Uint8Array | null } | null>(null);
   const budgetKey = `${vault.address.toBase58()}:${live?.margin?.equity ?? ""}:${rail.phase}`;
   useEffect(() => {
     let alive = true;
     connection
-      .getAccountInfo(findTradeBudget(vault.address))
-      .then((info) => {
+      .getMultipleAccountsInfo([findTradeBudget(vault.address), findMonthlyBudget(vault.address)])
+      .then(([info, monthly]) => {
         if (!alive) return;
-        setBudgetRaw({ data: info ? new Uint8Array(info.data) : null });
+        setBudgetRaw({ data: info ? new Uint8Array(info.data) : null, monthly: monthly ? new Uint8Array(monthly.data) : null });
       })
       .catch(() => {});
     return () => {
@@ -173,11 +175,14 @@ function TradePanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection, budgetKey]);
   const now = useNow();
+  const equityUsd = live?.margin ? Math.max(0, Number(live.margin.equity)) / 1e6 : null;
   const budget =
-    budgetRaw && live?.margin
+    budgetRaw && equityUsd !== null
       ? {
           used: Number(tradeBudgetUsed(budgetRaw.data, now)) / 1e6,
-          cap: ((Math.max(0, Number(live.margin.equity)) / 1e6) * (reduceOnlyChoice || vault.status === "WindingDown" ? TOTAL_BUDGET_BPS : OPENING_BUDGET_BPS)) / 10_000,
+          cap: (equityUsd * OPENING_BUDGET_BPS) / 10_000,
+          month: Number(monthlyBudgetUsed(budgetRaw.monthly, now)) / 1e6,
+          monthCap: (equityUsd * MONTHLY_BUDGET_BPS) / 10_000,
         }
       : null;
 
@@ -305,9 +310,14 @@ function TradePanel({
     {
       key: "budget",
       label: reduceOnly
-        ? "Fills away from the mark stay within 1% of the vault over 24 hours (closing trades get a reserve above the 0.5% opening limit)"
-        : "Fills away from the mark stay within 0.5% of the vault over 24 hours",
-      detail: budget ? `Used ${formatUsd(budget.used)} of ${formatUsd(budget.cap)} in the last 24 hours` : undefined,
+        ? "Daily limit does not apply: closing trades can always cut risk"
+        : "New risk: fills away from the mark cost at most 0.5% of the vault over 24 hours",
+      detail: budget && !reduceOnly ? `Used ${formatUsd(budget.used)} of ${formatUsd(budget.cap)} in the last 24 hours` : undefined,
+    },
+    {
+      key: "month",
+      label: "Fills away from the mark hand others at most 2% of the vault over 30 days",
+      detail: budget ? `${formatUsd(budget.month)} of ${formatUsd(budget.monthCap)} in the last 30 days` : undefined,
     },
   ];
 
@@ -511,6 +521,7 @@ const STEP_FOR_ERROR: Record<string, number> = {
   OutsidePriceBand: 2,
   LeverageTooHigh: 4,
   TradeBudgetExceeded: 5,
+  MonthlyBudgetExceeded: 6,
 };
 
 function MarketParamsEditor({ value, onChange }: { value: MarketParams; onChange: (m: MarketParams) => void }) {
@@ -580,7 +591,7 @@ function SelfDealPanel({ vault, onDone }: { vault: Vault; onDone: () => void }) 
       <p className="text-sm leading-relaxed text-ink-2">
         Each buy is inside the ±{bpsToPercent(vault.mandate.priceBandBps)} band, so the band alone can&rsquo;t stop it. The
         program adds up what fills away from the mark cost the vault and refuses new risk once that passes 0.5% of the vault
-        in 24 hours.
+        in 24 hours. Doing it again every day is stopped once those fills have handed over 2% of the vault in 30 days.
       </p>
       <Button type="button" variant="danger" className="mt-4" busy={state.kind === "running"} onClick={go}>
         Trade against my own quotes

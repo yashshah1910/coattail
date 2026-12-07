@@ -17,7 +17,8 @@ const STEPS: RailStep[] = [
   { key: "band", label: "Limit price within 1% of the mark, read before the order", detail: "Mark $62.00, allowed $61.38 to $62.62" },
   { key: "fill", label: "Phoenix fills one order for the whole vault, or cancels it" },
   { key: "leverage", label: "Leverage after the fill is at most 3x", detail: "Vault equity $5,000" },
-  { key: "budget", label: "Fills away from the mark stay within 0.5% of the vault over 24 hours", detail: "Used $6 of $25 in the last 24 hours" },
+  { key: "budget", label: "New risk: fills away from the mark cost at most 0.5% of the vault over 24 hours", detail: "Used $6 of $25 in the last 24 hours" },
+  { key: "month", label: "Every trade: fills away from the mark hand others at most 2% of the vault over 30 days", detail: "$31 of $100 in the last 30 days" },
 ];
 
 type Attempt = {
@@ -56,6 +57,12 @@ const ATTEMPTS: Attempt[] = [
     label: "Trade against your own orders all day",
     order: "Caller's 8th round trip at the band edge today",
     fail: { at: 5, errorName: "TradeBudgetExceeded", message: "This trade would push what fills away from the mark cost the vault in the last 24 hours past its limit" },
+  },
+  {
+    key: "month",
+    label: "Do it a little every day",
+    order: "Caller closes against their own bids, 3rd day running",
+    fail: { at: 6, errorName: "MonthlyBudgetExceeded", message: "This trade would push what fills away from the mark handed to counterparties in the last 30 days past 2% of the vault" },
   },
   {
     key: "signer",
