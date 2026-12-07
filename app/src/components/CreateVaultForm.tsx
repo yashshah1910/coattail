@@ -3,7 +3,7 @@
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { PublicKey } from "@solana/web3.js";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { CREATE_DEFAULTS, marketLabel } from "@/config";
 import { createVaultIx, findTraderAccount, findVaultAddress } from "@/lib/coattail";
@@ -102,6 +102,31 @@ export function CreateVaultForm() {
     }
   }
 
+  // Start from an id this wallet hasn't used, so a second vault doesn't fail on "already exists".
+  const callerKey = wallet.publicKey?.toBase58();
+  useEffect(() => {
+    if (!callerKey) return;
+    const owner = new PublicKey(callerKey);
+    let alive = true;
+    (async () => {
+      for (let id = 1n; id < 64n && alive; id++) {
+        let info;
+        try {
+          info = await connection.getAccountInfo(findVaultAddress(owner, id));
+        } catch {
+          return; // Can't tell which ids are free; leave the field as it is.
+        }
+        if (!info) {
+          if (alive) setVaultId(id.toString());
+          return;
+        }
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [callerKey, connection]);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!wallet.publicKey || mandateErrors.length || badAccounts.length || !idOk) return;
@@ -194,15 +219,29 @@ export function CreateVaultForm() {
             ) : null}
           </Panel>
 
-          <Panel
-            title="Phoenix accounts"
-            description="The market and Phoenix plumbing this vault is bound to. Also fixed forever."
-            action={
-              <Button type="button" variant="secondary" onClick={copyFromExisting} className="shrink-0">
-                Copy from a vault
-              </Button>
-            }
-          >
+          <Panel title="Market" description="The one market this vault may ever trade. Fixed forever, like the rules.">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-sunken px-4 py-3">
+              <div>
+                <p className="font-semibold">{marketLabel(toKey(accounts.market) ?? PublicKey.default)} on Phoenix</p>
+                <p className="mt-0.5 text-sm text-ink-2">Perpetual futures, settled in USDC. Followers deposit USDC.</p>
+              </div>
+              {badAccounts.length ? (
+                <span className="text-sm text-loss">Check the account addresses below</span>
+              ) : (
+                <span className="text-sm text-gain">Ready</span>
+              )}
+            </div>
+            <details className="group mt-4" open={badAccounts.length > 0 || undefined}>
+              <summary className="cursor-pointer text-sm font-medium text-ink-2 hover:text-ink">
+                Phoenix account addresses{" "}
+                <span className="font-normal">(filled in for this market; change only for a different deployment)</span>
+              </summary>
+              <div className="mt-4">
+                <div className="mb-4">
+                  <Button type="button" variant="secondary" onClick={copyFromExisting}>
+                    Copy from an existing vault
+                  </Button>
+                </div>
             {copyNote ? (
               <p role="status" className="mb-4 rounded-md bg-sunken px-3 py-2 text-sm text-ink-2">
                 {copyNote}
@@ -230,6 +269,8 @@ export function CreateVaultForm() {
                 );
               })}
             </div>
+              </div>
+            </details>
           </Panel>
         </div>
 
