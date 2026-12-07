@@ -188,7 +188,7 @@ fn caller_cannot_leave_without_notice() {
 
     // No exit announced: caller funds are locked.
     expect_err(send(&mut w.ctx, vec![w.keys.caller_withdraw(100 * USDC)], "caller"), "NoPendingWithdrawal");
-    // Announced, but the 1-hour notice has not passed.
+    // Announced, but the 24-hour notice has not passed.
     ok(send(&mut w.ctx, vec![w.keys.request_exit()], "caller"), "request exit");
     expect_err(send(&mut w.ctx, vec![w.keys.caller_withdraw(100 * USDC)], "caller"), "NoticePeriodActive");
     // A winding-down vault takes no new followers.
@@ -479,8 +479,8 @@ fn a_trade_must_not_follow_other_programs() {
     ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
     let size = units_to_lots(&w.ctx, SYMBOL, 1.0);
     let limit = usd_to_ticks(&w.ctx, SYMBOL, 151.0);
-    // Anything but compute-budget, System or Coattail before the trade could reach Phoenix and move
-    // the mark the cost cap measures against, so the trade is refused.
+    // Anything but compute-budget instructions before the trade could reach Phoenix and move the
+    // mark the cost cap measures against, so the trade is refused.
     let payer = w.ctx.signer_pubkey("payer");
     let usdc = w.ctx.fake_usdc_mint();
     let before = create_ata_ix(payer, w.caller, usdc);
@@ -531,6 +531,8 @@ fn a_flat_vault_can_be_wound_down_for_good() {
     // Closed for good: no trading, no new deposits, the exit can't be cancelled.
     expect_err(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, size, buy, false)], "caller"), "VaultClosed");
     expect_err(send(&mut w.ctx, vec![w.keys.cancel_exit()], "caller"), "NoPendingWithdrawal");
+    expect_err(send(&mut w.ctx, vec![w.keys.caller_deposit(10 * USDC)], "caller"), "VaultClosed");
+    expect_err(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 10 * USDC)], "follower"), "VaultClosed");
     // The caller can take out the whole stake even though a follower remains...
     let all = w.keys.caller_shares(&w.ctx);
     ok(send(&mut w.ctx, vec![w.keys.caller_withdraw(all)], "caller"), "caller takes the whole stake");
