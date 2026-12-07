@@ -51,7 +51,7 @@ Or follow the guided [**five-minute tour**](https://coattail-seven.vercel.app/to
 <table>
 <tr>
 <td width="50%"><img src="docs/images/trade-refused.jpg" alt="A 400 SOL buy is refused at the leverage check"><br><sub><b>Every rule, live.</b> The checklist shows which rule a trade passes or breaks. This one fills on Phoenix, then the leverage check reverts the whole transaction.</sub></td>
-<td width="50%"><img src="docs/images/drain-refused.jpg" alt="The drain demo is stopped with TradeBudgetExceeded"><br><sub><b>Draining is capped.</b> A caller buying from their own quotes at the band edge is stopped once bad fills cost the vault 0.5% in a day, and at most 2% can go that way in 30 days.</sub><br><br><img src="docs/images/withdraw-after-move.jpg" alt="Withdrawal after a price move, with the amount received" width="70%"><br><sub><b>Get out any time the market can take your slice.</b> Your share of the open trade is closed first, and you see exactly what arrived.</sub></td>
+<td width="50%"><img src="docs/images/drain-refused.jpg" alt="The drain demo is stopped with TradeBudgetExceeded"><br><sub><b>Draining is capped.</b> A caller buying from their own quotes at the band edge is stopped once bad fills cost the vault 0.5% in a day, and at most 1% can go that way in 30 days.</sub><br><br><img src="docs/images/withdraw-after-move.jpg" alt="Withdrawal after a price move, with the amount received" width="70%"><br><sub><b>Get out any time the market can take your slice.</b> Your share of the open trade is closed first, and you see exactly what arrived.</sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/telegram-alert.jpg" alt="Telegram alert: the caller bought 1 SOL, with the fill and the new position"><br><sub><b>Alerts where followers already are.</b> Turn on alerts from the vault page; every trade, exit notice and closing arrives in Telegram, built from the program's own events.</sub></td>
@@ -64,8 +64,8 @@ Or follow the guided [**five-minute tour**](https://coattail-seven.vercel.app/to
 | The rule | What it stops |
 |---|---|
 | Every order is within the vault's price band (at most 1% from the mark), and leverage stays under its cap | Bad fills and over-leveraging followers' money |
-| New risk stops once bad fills cost the vault 0.5% in 24 hours; what the caller's trades pay away from the mark is capped at 2% of the vault in 30 days | A caller draining the vault by trading against their own orders, quickly or a little every day |
-| Closing trades never face the daily limit | A vault stuck in a position it can't cut |
+| New risk stops once bad fills cost the vault 0.5% in 24 hours; what the caller's trades pay away from the mark is capped at 1% of the vault in 30 days | A caller draining the vault by trading against their own orders, quickly or a little every day |
+| Closing trades never face the daily limit (they still count toward the 30-day cap) | A vault stuck in a position it can't cut |
 | The caller keeps at least the vault's minimum stake in it (5–50%, set per vault) | Risking only other people's money |
 | The caller needs 24 hours' notice to take their stake out | Leaving before followers can react |
 | The caller is paid only on gains above the previous high | Being paid for churn, or twice for the same gain |
@@ -111,7 +111,7 @@ More: [**docs/HOW-IT-WORKS.md**](docs/HOW-IT-WORKS.md), covering trade checks, w
 
 - 🧪 **Unaudited prototype.** Don't use it with money you can't lose.
 - 🔧 **Upgradeable while in testing.** No admin instruction, but the upgrade authority could ship new code. It moves to a timelocked multisig, then is removed ([plan](docs/MAINNET.md)).
-- 🎯 **Self-dealing is bounded, not zero.** The caller's trades can pay others at most 2% of the vault in 30 days away from the mark, so a caller with a 10% stake could net about 1.8% a month that way. A withdrawal's own unwind is bounded separately, by the withdrawer's limit (0.5% of their slice by default). Every trade is public.
+- 🎯 **Self-dealing is bounded, not zero.** The caller's trades can pay others at most 1% of the vault in 30 days away from the mark, so a caller with a 10% stake could net about 0.9% a month that way. A withdrawal's own unwind is bounded separately, by the withdrawer's limit (0.5% of their slice by default). Every trade is public.
 - 🪞 **A stake can be hedged.** The caller's stake is locked, but they could take the opposite position in another account. Their results are still public; their incentives just aren't guaranteed.
 - 🏛️ **Mainnet needs Phoenix.** Every vault's trader account needs Phoenix's onboarding approval.
 - 👥 **No users yet.** It hasn't been put in front of real callers.
