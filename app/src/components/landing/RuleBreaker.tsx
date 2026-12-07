@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useInView, useReducedMotion } from "motion/react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ConstraintRail, type RailState, type RailStep } from "../ConstraintRail";
 import { cx } from "../ui";
@@ -58,71 +59,129 @@ const ATTEMPTS: Attempt[] = [
 ];
 
 export function RuleBreaker() {
+  const reduce = useReducedMotion();
   const [picked, setPicked] = useState<Attempt | null>(null);
   const [state, setState] = useState<RailState>({ phase: "idle" });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const section = useRef<HTMLElement>(null);
+  const rail = useRef<HTMLDivElement>(null);
+  const inView = useInView(section, { once: true, margin: "-200px" });
+  const touched = useRef(false);
 
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
   }, []);
 
-  const run = (a: Attempt) => {
+  const run = useCallback((a: Attempt) => {
     if (timer.current) clearTimeout(timer.current);
     setPicked(a);
     setState({ phase: "running" });
     timer.current = setTimeout(() => {
       setState(a.fail ? { phase: "failed", ...a.fail } : { phase: "passed" });
     }, 900);
+  }, []);
+
+  // Show what the rows do: the first time the section is on screen, run the leverage attempt once.
+  useEffect(() => {
+    if (!inView || touched.current) return;
+    const t = setTimeout(() => {
+      if (!touched.current) run(ATTEMPTS[1]);
+    }, 500);
+    return () => clearTimeout(t);
+  }, [inView, run]);
+
+  const pick = (a: Attempt) => {
+    touched.current = true;
+    run(a);
+    // On narrow screens the checks sit below the list; bring them into view so the result is seen.
+    // Wait two frames so the row's new label has laid out; a layout change mid-scroll cancels it.
+    if (!window.matchMedia("(max-width: 1023px)").matches) return;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const el = rail.current;
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        if (r.top < 0 || r.bottom > window.innerHeight) el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+      }),
+    );
   };
 
   return (
-    <section aria-labelledby="break-title" className="mt-24 grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] lg:items-start">
+    <section
+      ref={section}
+      aria-labelledby="break-title"
+      className="mt-24 grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] lg:items-start"
+    >
       <div>
         <h2 id="break-title" className="text-3xl font-semibold sm:text-4xl">
           Try to break the rules.
         </h2>
         <p className="mt-4 max-w-[46ch] text-[1.0625rem] leading-relaxed text-ink-2">
           Every trade runs through the same checks inside one Solana transaction. If any check fails, the whole
-          transaction is undone, including a Phoenix fill that already happened. Pick something a bad caller might try.
+          transaction is undone, including a Phoenix fill that already happened.
         </p>
-        <ul className="mt-8 grid gap-2" aria-label="Attempts">
+        <p className="mt-8 text-sm text-ink-2">Run one of these and see where the program stops it.</p>
+        <ul className="mt-3 grid gap-2" aria-label="Attempts">
           {ATTEMPTS.map((a) => {
             const on = picked?.key === a.key;
+            const outcome = on && state.phase !== "idle" ? state : null;
             return (
               <li key={a.key}>
                 <button
                   type="button"
-                  onClick={() => run(a)}
+                  onClick={() => pick(a)}
                   aria-pressed={on}
                   className={cx(
-                    "flex w-full items-center justify-between gap-4 rounded-md border px-4 py-3 text-left transition-colors",
+                    "group flex w-full cursor-pointer items-center justify-between gap-4 rounded-md border px-4 py-3 text-left transition-[background-color,border-color,transform] duration-150 active:scale-[0.99]",
                     on ? "border-accent bg-accent-soft" : "border-line hover:border-line-strong hover:bg-surface",
                   )}
                 >
-                  <span>
+                  <span className="min-w-0">
                     <span className="block font-medium text-ink">{a.label}</span>
                     <span className="block text-sm text-ink-2">{a.order}</span>
                   </span>
-                  <span className={cx("shrink-0 text-xs", a.fail ? "text-ink-3" : "text-gain")}>
-                    {a.fail ? "Try it" : "Should pass"}
-                  </span>
+                  <Outcome state={outcome} />
                 </button>
               </li>
             );
           })}
         </ul>
       </div>
-      <div className="lg:sticky lg:top-24">
+      <div ref={rail} className="scroll-mt-24 lg:sticky lg:top-24">
         <ConstraintRail
           steps={STEPS}
           state={state}
-          title={picked ? `Simulated: ${picked.order.charAt(0).toLowerCase()}${picked.order.slice(1)}` : "Pick an attempt to run the checks"}
+          title={picked ? `Simulated: ${picked.order.charAt(0).toLowerCase()}${picked.order.slice(1)}` : "Run an attempt to see the checks"}
         />
-        <p className="mt-3 text-xs leading-relaxed text-ink-3">
+        <p className="mt-3 text-xs leading-relaxed text-ink-2">
           A simulation of the program&rsquo;s checks with example numbers. The same rail runs against real
           transactions in the caller console.
         </p>
       </div>
     </section>
+  );
+}
+
+/** Right side of a row: a Run control, then the result of that run. */
+function Outcome({ state }: { state: RailState | null }) {
+  if (state?.phase === "running") {
+    return (
+      <span className="flex shrink-0 items-center gap-2 text-xs text-ink-2">
+        <span aria-hidden className="size-3 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+        Checking
+      </span>
+    );
+  }
+  if (state?.phase === "passed") return <span className="shrink-0 rounded-full bg-gain-soft px-2.5 py-1 text-xs font-medium text-gain">Passed</span>;
+  if (state?.phase === "failed") {
+    return <span className="shrink-0 rounded-full bg-loss-soft px-2.5 py-1 text-xs font-medium text-loss">Stopped at check {state.at + 1}</span>;
+  }
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-line-strong py-1 pl-2 pr-3 text-xs font-medium text-ink transition-colors duration-150 group-hover:border-accent group-hover:bg-accent-fill group-hover:text-on-accent">
+      <svg aria-hidden viewBox="0 0 12 12" className="size-3">
+        <path d="M3.5 2.2v7.6L9.6 6z" fill="currentColor" />
+      </svg>
+      Run
+    </span>
   );
 }
