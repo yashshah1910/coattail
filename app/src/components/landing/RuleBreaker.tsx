@@ -81,11 +81,11 @@ export function RuleBreaker() {
     }, 900);
   }, []);
 
-  // Show what the rows do: the first time the section is on screen, run the leverage attempt once.
+  // Show what the rows do: the first time the section is on screen, run the fair trade once (a pass, not an error).
   useEffect(() => {
     if (!inView || touched.current) return;
     const t = setTimeout(() => {
-      if (!touched.current) run(ATTEMPTS[1]);
+      if (!touched.current) run(ATTEMPTS[0]);
     }, 500);
     return () => clearTimeout(t);
   }, [inView, run]);
