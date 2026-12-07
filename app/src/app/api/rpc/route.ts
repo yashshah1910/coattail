@@ -78,6 +78,15 @@ async function answer(call: Call, sandbox: string[] | null): Promise<Record<stri
   }
   const rec = recordedResult(call);
   if (rec.found) return { ...base, result: rec.result };
+  // A read the recording missed: answer it from the sandbox's starting state.
+  if (sandbox && STATE_METHODS.has(call.method)) {
+    try {
+      const a = sandboxAnswer(sandbox, call as Parameters<typeof sandboxAnswer>[1]);
+      if (a && "result" in a) return { ...base, result: a.result };
+    } catch (err) {
+      console.error("sandbox fallback", call.method, err);
+    }
+  }
   return { ...base, error: { code: -32601, message: `Not in the demo recording: ${call.method}` } };
 }
 

@@ -20,6 +20,7 @@ import {
   createAtaIdempotentIx,
   depositIx,
   findTradeBudget,
+  findMonthlyBudget,
   tradeIx,
   withdrawIx,
 } from "../src/lib/coattail";
@@ -46,6 +47,7 @@ async function main() {
     if (!v) throw new Error(`vault ${a.toBase58()} missing on ${RPC}`);
     keys.add(a.toBase58());
     keys.add(findTradeBudget(a).toBase58());
+    keys.add(findMonthlyBudget(a).toBase58());
     for (const owner of [caller, follower]) {
       keys.add(getAssociatedTokenAddressSync(v.shareMint, owner, true).toBase58());
       keys.add(getAssociatedTokenAddressSync(v.usdcMint, owner, true).toBase58());

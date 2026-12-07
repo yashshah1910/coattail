@@ -78,28 +78,42 @@ export function findTradeBudget(vault: PublicKey, programId = PROGRAM_ID): Publi
   return PublicKey.findProgramAddressSync([Buffer.from("trade_budget"), vault.toBuffer()], programId)[0];
 }
 
-/** Opening trades stop at 0.5% of the vault; closing trades may use up to 1% (same as the program). */
+/** The vault's 30-day account: the cap on what fills away from the mark hand to counterparties. */
+export function findMonthlyBudget(vault: PublicKey, programId = PROGRAM_ID): PublicKey {
+  return PublicKey.findProgramAddressSync([Buffer.from("monthly_budget"), vault.toBuffer()], programId)[0];
+}
+
+/** Opening trades stop at 0.5% of the vault a day; every trade stops at 2% handed away in 30 days (same as the program). */
 export const OPENING_BUDGET_BPS = 50;
-export const TOTAL_BUDGET_BPS = 100;
+export const MONTHLY_BUDGET_BPS = 200;
 const BUDGET_HOURS = 25;
+const BUDGET_DAYS = 31;
 
 /**
- * Cost (micro-USD) of fills away from the mark that the program still counts at `nowSec`: hourly
- * buckets for the current hour and the 24 before it. Layout: 8 discriminator, 32 vault, i64 hour,
- * 25 x u64 buckets, u8 bump.
+ * Sum of the ring buckets the program still counts at `now` (in the ring's unit: hours or days).
+ * Layout: 8 discriminator, 32 vault, i64 newest unit, n x u64 buckets, u8 bump.
  */
-export function tradeBudgetUsed(data: Uint8Array | null, nowSec: number): bigint {
-  if (!data || data.length < 48 + BUDGET_HOURS * 8) return 0n;
+function ringUsed(data: Uint8Array | null, now: number, n: number): bigint {
+  if (!data || data.length < 48 + n * 8) return 0n;
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  const lastHour = Number(view.getBigInt64(40, true));
-  const nowHour = Math.floor(nowSec / 3600);
+  const last = Number(view.getBigInt64(40, true));
   let used = 0n;
-  for (let i = 0; i < BUDGET_HOURS; i++) {
-    // Bucket i holds the most recent hour h <= lastHour with h % 25 == i.
-    const h = lastHour - (((lastHour - i) % BUDGET_HOURS) + BUDGET_HOURS) % BUDGET_HOURS;
-    if (nowHour - h < BUDGET_HOURS) used += view.getBigUint64(48 + i * 8, true);
+  for (let i = 0; i < n; i++) {
+    // Bucket i holds the most recent unit u <= last with u % n == i.
+    const u = last - (((last - i) % n) + n) % n;
+    if (now - u < n) used += view.getBigUint64(48 + i * 8, true);
   }
   return used;
+}
+
+/** Cost (micro-USD) of fills away from the mark in the current hour and the 24 before it. */
+export function tradeBudgetUsed(data: Uint8Array | null, nowSec: number): bigint {
+  return ringUsed(data, Math.floor(nowSec / 3600), BUDGET_HOURS);
+}
+
+/** Price paid away from the mark (micro-USD) in the current day and the 30 before it. */
+export function monthlyBudgetUsed(data: Uint8Array | null, nowSec: number): bigint {
+  return ringUsed(data, Math.floor(nowSec / 86_400), BUDGET_DAYS);
 }
 
 export function findTraderAccount(authority: PublicKey): PublicKey {
@@ -380,6 +394,7 @@ export function tradeIx(v: VaultKeys, t: TradeArgs, arenas = DEFAULT_ARENAS, pro
       ro(SYSTEM_PROGRAM_ID),
       // Read by the program: nothing before the trade in this transaction may move the mark.
       ro(INSTRUCTIONS_SYSVAR_ID),
+      w(findMonthlyBudget(v.address, programId)),
       ...arenaMetas(arenas),
     ],
     data: counts(wr, arenas).toBuffer(),
@@ -427,6 +442,7 @@ export const PROGRAM_ERRORS: { name: string; message: string }[] = [
   { name: "TradeNotAlone", message: "A trade may only follow compute-budget instructions in its transaction" },
   { name: "VaultClosed", message: "This vault is closed: no more trades or deposits" },
   { name: "PositionOpen", message: "Close the vault's position first; it can only be closed while flat" },
+  { name: "MonthlyBudgetExceeded", message: "This trade would push what fills away from the mark handed to counterparties in the last 30 days past 2% of the vault" },
 ];
 
 /** Turn a custom program error code (e.g. 0x1773) into a readable message, if it is one of ours. */

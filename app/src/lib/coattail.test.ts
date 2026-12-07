@@ -22,6 +22,8 @@ import {
   withdrawIx,
   type InstructionName,
   tradeBudgetUsed,
+  monthlyBudgetUsed,
+  findMonthlyBudget,
 } from "./coattail";
 import { EVENT_DISCRIMINATORS, decodeEvent, navHistory, parseEventsFromLogs, type EventName } from "./events";
 import { HAWKEYE_DISCRIMINATORS, priceBandTicks, usdToTicks, withinBand } from "./phoenix";
@@ -157,14 +159,15 @@ describe("instruction encoding", () => {
     expect(ix.data.readBigUInt64LE(9)).toBe(1000n);
     expect(ix.data.readBigUInt64LE(17)).toBe(15100n);
     expect(ix.data[25]).toBe(1);
-    // 10 named accounts + the trade budget and system program + 2 arena accounts.
-    expect(ix.keys).toHaveLength(13 + 2);
+    // 10 named accounts + the trade budget, system program, instructions sysvar, 30-day budget + 2 arena accounts.
+    expect(ix.keys).toHaveLength(14 + 2);
     // The instructions sysvar, which the program reads to make sure the trade runs alone.
     expect(ix.keys[12].pubkey.toBase58()).toBe("Sysvar1nstructions1111111111111111111111111");
     expect(ix.keys[0]).toMatchObject({ isSigner: true, isWritable: true });
     expect(ix.keys[1].isWritable).toBe(false);
     expect(ix.keys[8].pubkey.equals(v.phoenix.market)).toBe(true);
     expect(ix.keys[10].pubkey.equals(findTradeBudget(v.address))).toBe(true);
+    expect(ix.keys[13]).toMatchObject({ pubkey: findMonthlyBudget(v.address), isWritable: true });
   });
 
   it("request_exit: discriminator only", () => {
@@ -304,5 +307,18 @@ describe("tradeBudgetUsed", () => {
   });
   it("treats a missing account as nothing used", () => {
     expect(tradeBudgetUsed(null, 1)).toBe(0n);
+  });
+});
+
+describe("monthlyBudgetUsed", () => {
+  it("counts the current day and the 30 before it", () => {
+    const d = new Uint8Array(8 + 32 + 8 + 31 * 8 + 1);
+    const v = new DataView(d.buffer);
+    v.setBigInt64(40, 500n, true);
+    v.setBigUint64(48 + (470 % 31) * 8, 4n, true);
+    v.setBigUint64(48 + (500 % 31) * 8, 6n, true);
+    expect(monthlyBudgetUsed(d, 500 * 86_400 + 5)).toBe(10n);
+    expect(monthlyBudgetUsed(d, 501 * 86_400)).toBe(6n);
+    expect(monthlyBudgetUsed(d, 531 * 86_400)).toBe(0n);
   });
 });
