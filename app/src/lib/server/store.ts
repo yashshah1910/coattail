@@ -1,0 +1,76 @@
+/**
+ * A tiny JSON store for profiles and comments. Good enough for a single server and the local demo;
+ * a real deployment would swap this for a database. Every record is wallet-signed, so the store
+ * is a cache of signed messages, not a source of trust.
+ */
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import type { Comment, StoredProfile } from "@/lib/social";
+
+const DIR = process.env.COATTAIL_DATA_DIR || path.join(process.cwd(), ".data");
+
+type Db = { profiles: Record<string, StoredProfile>; comments: Record<string, Comment[]> };
+
+let cache: Db | null = null;
+let queue: Promise<unknown> = Promise.resolve();
+
+async function load(): Promise<Db> {
+  if (cache) return cache;
+  try {
+    cache = JSON.parse(await readFile(path.join(DIR, "social.json"), "utf8")) as Db;
+  } catch {
+    cache = { profiles: {}, comments: {} };
+  }
+  return cache;
+}
+
+async function save(db: Db) {
+  await mkdir(DIR, { recursive: true });
+  const tmp = path.join(DIR, `social.${process.pid}.tmp`);
+  await writeFile(tmp, JSON.stringify(db));
+  await rename(tmp, path.join(DIR, "social.json"));
+}
+
+/** Serialize writes so two requests can't overwrite each other's changes. */
+function mutate<T>(fn: (db: Db) => T): Promise<T> {
+  const run = queue.then(async () => {
+    const db = await load();
+    const out = fn(db);
+    await save(db);
+    return out;
+  });
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+export async function getProfile(vault: string): Promise<StoredProfile | null> {
+  return (await load()).profiles[vault] ?? null;
+}
+
+export function putProfile(p: StoredProfile): Promise<void> {
+  return mutate((db) => {
+    db.profiles[p.vault] = p;
+  });
+}
+
+export function markVerified(vault: string, kind: "x" | "telegram", proofUrl: string): Promise<StoredProfile | null> {
+  return mutate((db) => {
+    const p = db.profiles[vault];
+    if (!p) return null;
+    p.verified = { ...p.verified, [kind]: proofUrl };
+    return p;
+  });
+}
+
+export async function listComments(vault: string): Promise<Comment[]> {
+  return (await load()).comments[vault] ?? [];
+}
+
+export function addComment(c: Comment): Promise<void> {
+  return mutate((db) => {
+    const list = (db.comments[c.vault] ??= []);
+    list.push(c);
+    if (list.length > 500) list.splice(0, list.length - 500);
+  });
+}
