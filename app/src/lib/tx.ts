@@ -63,3 +63,20 @@ export function explorerAddressUrl(address: PublicKey | string): string {
       : "";
   return `https://explorer.solana.com/address/${typeof address === "string" ? address : address.toBase58()}${cluster}`;
 }
+
+/** The Coattail program error code in a failed transaction, if the program threw one. */
+export function programErrorCode(e: unknown): number | null {
+  const parts: string[] = [];
+  let cur: unknown = e;
+  for (let i = 0; i < 3 && cur; i++) {
+    if (cur instanceof Error) parts.push(cur.message);
+    const logs = (cur as { logs?: unknown }).logs;
+    if (Array.isArray(logs)) parts.push(...logs.map(String));
+    cur = (cur as { error?: unknown }).error;
+  }
+  const text = parts.join("\n");
+  const anchor = /Error Number: (\d+)/.exec(text);
+  if (anchor) return Number(anchor[1]);
+  const custom = /custom program error: 0x([0-9a-f]+)/i.exec(text);
+  return custom ? parseInt(custom[1], 16) : null;
+}
