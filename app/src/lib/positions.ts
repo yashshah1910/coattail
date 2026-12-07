@@ -35,6 +35,8 @@ export function holderFlows(events: EventRecord[], owner: PublicKey): HolderFlow
 export type HolderPnl = {
   /** Current value of the holder's shares, in USD. */
   value: number;
+  /** USD deposited in total. */
+  deposited: number;
   /** Net USD still in: deposited minus withdrawn. */
   netIn: number;
   /** value + withdrawn - deposited, in USD. */
@@ -48,7 +50,7 @@ export function holderPnl(flows: HolderFlows, shares: bigint, navPerShare: numbe
   const deposited = Number(flows.deposited) / 1e6;
   const withdrawn = Number(flows.withdrawn) / 1e6;
   const pnl = value + withdrawn - deposited;
-  return { value, netIn: deposited - withdrawn, pnl, pnlFraction: deposited > 0 ? pnl / deposited : null };
+  return { value, deposited, netIn: deposited - withdrawn, pnl, pnlFraction: deposited > 0 ? pnl / deposited : null };
 }
 
 /** Distinct followers (not the caller) who still hold shares, from net share flows in events. */

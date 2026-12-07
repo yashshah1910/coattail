@@ -80,6 +80,7 @@ export function Header() {
         <nav aria-label="Main" className="ml-auto flex items-center gap-1">
           <span className="hidden sm:contents">
             {link("/vaults", "Vaults")}
+            {link("/portfolio", "Portfolio")}
             {link("/create", "Create a vault")}
           </span>
           <WalletButton />
@@ -87,6 +88,7 @@ export function Header() {
       </div>
       <nav aria-label="Main (mobile)" className="flex gap-1 border-t border-line px-3 py-1.5 sm:hidden">
         {link("/vaults", "Vaults")}
+        {link("/portfolio", "Portfolio")}
         {link("/create", "Create a vault")}
       </nav>
     </header>
