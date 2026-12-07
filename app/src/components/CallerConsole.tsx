@@ -73,12 +73,12 @@ export function CallerConsole({ address }: { address: string }) {
         <span className="text-ink">Caller console</span>
       </nav>
       <header className="mt-3 flex flex-wrap items-center gap-3 border-b border-line pb-6">
-        <h1 className="font-serif text-3xl font-semibold tracking-tight sm:text-4xl">Caller console</h1>
+        <h1 className="text-3xl font-semibold sm:text-4xl">Caller console</h1>
         <StatusBadge status={vault.status} />
       </header>
 
       {!isCaller ? (
-        <div role="status" className="mt-6 rounded-xl border border-line bg-surface px-5 py-4 text-sm leading-relaxed">
+        <div role="status" className="mt-6 rounded-lg border border-line bg-surface px-5 py-4 text-sm leading-relaxed">
           <p className="font-medium">Only this vault&rsquo;s caller can use these controls.</p>
           <p className="mt-1 text-ink-2">
             Connect the caller wallet <span className="tabular text-ink">{shortAddress(vault.caller, 6)}</span>. Anyone
@@ -371,7 +371,7 @@ const STEP_FOR_ERROR: Record<string, number> = {
 
 function MarketParamsEditor({ value, onChange }: { value: MarketParams; onChange: (m: MarketParams) => void }) {
   return (
-    <details className="rounded-xl border border-line bg-surface px-5 py-4 sm:px-6">
+    <details className="rounded-lg border border-line bg-surface px-5 py-4 sm:px-6">
       <summary className="cursor-pointer text-sm font-medium">
         Market units: tick size {value.tickSize}, base lot decimals {value.baseLotDecimals}
       </summary>
@@ -566,7 +566,7 @@ function StakePanel({ vault, live, onDone }: { vault: Vault; live: LiveState | n
                   {maxWithdraw > 0n ? (
                     <button
                       type="button"
-                      className="font-medium text-accent underline underline-offset-2"
+                      className="font-medium text-accent-strong underline underline-offset-2"
                       onClick={() => setAmount(formatUnits(maxWithdraw, USDC_DECIMALS))}
                     >
                       Use max
