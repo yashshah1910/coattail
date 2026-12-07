@@ -26,6 +26,9 @@ export function actionError(message: string, status = 400): Response {
 /** Preset deposit sizes shown as buttons on the Blink, in USDC. */
 export const PRESET_DEPOSITS = [50, 100, 250];
 
+/** Smallest deposit the program accepts (1 USDC, in micro-USDC). */
+export const MIN_DEPOSIT_MICRO = 1_000_000n;
+
 /** Parse a USDC amount like "50" or "12.5" into micro-USDC; null if invalid or not positive. */
 export function parseUsdcAmount(raw: string | null): bigint | null {
   if (!raw || !/^\d+(\.\d{1,6})?$/.test(raw.trim())) return null;

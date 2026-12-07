@@ -48,6 +48,7 @@ export function DepositWithdraw({
   else if (raw !== null && raw > 0n) {
     if (mode === "deposit") {
       if (winding) problem = "This vault is winding down and takes no new deposits.";
+      else if (raw < 1_000_000n) problem = "Deposits must be at least 1 USDC.";
       else if (usdcBal !== null && raw > usdcBal) problem = `You have ${formatUsdc(usdcBal)} USDC.`;
       else if (live && raw > roomUsdc) problem = `The vault has room for about ${formatUsdc(roomUsdc)} more.`;
     } else if (shareBal !== null && raw > shareBal) problem = `You have ${formatShares(shareBal)} shares.`;

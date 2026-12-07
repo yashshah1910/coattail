@@ -1,7 +1,7 @@
 import { Connection, PublicKey, Transaction } from "@solana/web3.js";
 
 import { PHOENIX_COMPUTE_UNITS, RPC_URL, marketParamsFor } from "@/config";
-import { ACTIONS_CORS_HEADERS, PRESET_DEPOSITS, actionError, actionsJson, parseUsdcAmount } from "@/lib/actions";
+import { ACTIONS_CORS_HEADERS, MIN_DEPOSIT_MICRO, PRESET_DEPOSITS, actionError, actionsJson, parseUsdcAmount } from "@/lib/actions";
 import { computeBudgetIx, createAtaIdempotentIx, depositIx } from "@/lib/coattail";
 import { bpsToMultiple, bpsToPercent, formatDuration } from "@/lib/format";
 import { fetchVault, type Vault } from "@/lib/vault";
@@ -60,7 +60,7 @@ export async function GET(req: Request, { params }: Params) {
           type: "transaction",
           label: "Deposit",
           href: href("{amount}"),
-          parameters: [{ name: "amount", label: "USDC amount", type: "number", required: true, min: 1 }],
+          parameters: [{ name: "amount", label: "USDC amount (at least 1)", type: "number", required: true, min: 1 }],
         },
       ],
     },
@@ -76,6 +76,7 @@ export async function POST(req: Request, { params }: Params) {
 
   const amount = parseUsdcAmount(new URL(req.url).searchParams.get("amount"));
   if (amount === null) return actionError("Enter a USDC amount greater than zero, with up to 6 decimals.");
+  if (amount < MIN_DEPOSIT_MICRO) return actionError("Deposits must be at least 1 USDC.");
   if (vault.status === "WindingDown") return actionError("The caller announced an exit; this vault takes no new deposits.");
 
   let account: PublicKey;
