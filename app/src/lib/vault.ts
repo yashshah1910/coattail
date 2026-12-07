@@ -64,7 +64,7 @@ export type Vault = {
 /** Mandate limits from `Mandate::is_valid` in state.rs. */
 export const MANDATE_LIMITS = {
   maxLeverageBps: { min: 10_000, max: 100_000 },
-  priceBandBps: { min: 1, max: 500 },
+  priceBandBps: { min: 1, max: 100 },
   minCallerStakeBps: { min: 100, max: 5_000 },
   profitShareBps: { min: 0, max: 5_000 },
   callerNoticeSecs: { min: 60 },
@@ -78,7 +78,7 @@ export function mandateProblems(m: Mandate): string[] {
   if (!inRange(m.maxLeverageBps, L.maxLeverageBps.min, L.maxLeverageBps.max))
     p.push("Max leverage must be between 1x and 10x.");
   if (!inRange(m.priceBandBps, L.priceBandBps.min, L.priceBandBps.max))
-    p.push("Price band must be between 0.01% and 5%.");
+    p.push("Price band must be between 0.01% and 1%.");
   if (!inRange(m.minCallerStakeBps, L.minCallerStakeBps.min, L.minCallerStakeBps.max))
     p.push("Minimum caller stake must be between 1% and 50%.");
   if (!inRange(m.profitShareBps, L.profitShareBps.min, L.profitShareBps.max)) p.push("Profit share must be between 0% and 50%.");

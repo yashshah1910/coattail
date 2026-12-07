@@ -150,7 +150,7 @@ export function CreateVaultForm() {
           <Panel title="Mandate" description="The limits the program enforces on every trade and withdrawal.">
             <div className="grid gap-5 sm:grid-cols-2">
               <NumberField label="Max leverage" suffix="x" value={leverage} onChange={setLeverage} hint="Position value / vault equity. 1x to 10x." />
-              <NumberField label="Price band" suffix="%" value={band} onChange={setBand} hint="Max distance of a limit price from the mark. Up to 5%." />
+              <NumberField label="Price band" suffix="%" value={band} onChange={setBand} hint="Max distance of a limit price from the mark. Up to 1%." />
               <NumberField
                 label="Minimum caller stake"
                 suffix="%"
