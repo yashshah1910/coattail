@@ -16,7 +16,7 @@
 | **Leverage cap** | Checked **after** the fill. Reduce-only orders skip it, but still face the price band and the cost cap. |
 | **Bounded self-dealing** | Trades that add risk stop once what trades cost the vault (distance from the mark, or the drop in equity including fees, whichever is larger) passes 0.5% of the vault in 24 hours. Every trade, closing ones included, stops once fills away from the mark have handed counterparties 2% of the vault in 30 days. |
 | **Risk can always be cut** | Closing trades never face the daily cap. |
-| **Nothing moves the mark first** | A trade must be the transaction's own instruction (not called from another program), and may only follow compute-budget instructions. |
+| **Nothing moves the mark first** | Trades, deposits and withdrawals must be the transaction's own instruction (not called from another program). A trade may only follow compute-budget instructions; a deposit or withdrawal, compute-budget and token-account setup. |
 | **Fair withdrawals** | You close only your slice, pay only your slice's cost, and set a minimum payout and a maximum unwind cost (0.5% by default). If the slice can't close, nothing changes. |
 | **Fair pricing** | A 0.1% spread on deposits and withdrawals stays with the other holders. Stray tokens sent to the vault are swept in before pricing, so donations can't block withdrawals. A 1 USDC minimum deposit prevents dust share tricks. |
 | **Skin in the game** | The caller keeps 5–50% of the vault (set per vault); vault size is capped by the caller's stake. |
@@ -27,6 +27,9 @@
 
 **Self-dealing is bounded, not eliminated.**
 A dishonest caller with resting orders on Phoenix could trade the vault against them at up to the band from the mark. The 30-day cap stops it once fills away from the mark have handed over **2% of the vault in 30 days** (the daily cap slows new risk further). Their own stake takes only its pro-rata share of the loss, so at a 10% stake a caller could still net about **1.8% of the vault a month**. Every such trade is public. Trading ahead of the vault from another account is bounded only to the extent it shows up as fills away from the pre-trade mark.
+
+**Withdrawals are bounded per withdrawal, not by the 30-day cap.**
+A withdrawal's unwind order is not a caller trade, so it doesn't count toward the caps. A caller with resting orders at the band edge could fill it there, but the withdrawer sets the limit: by default closing their slice may cost at most 0.5% of it, or the full band if they choose to allow it. If the book is worse, nothing happens and they can retry.
 
 **The 30-day cap can block closing trades too.** Once a vault has handed 2% away in 30 days, closing trades must fill at or better than the mark. Followers can still withdraw (their slice is closed under the withdrawal's own cost limit), and Phoenix's liquidation rules still apply.
 

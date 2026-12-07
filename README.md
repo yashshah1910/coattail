@@ -9,7 +9,7 @@ Copy-trading vaults for [Phoenix](https://phoenix.trade) perpetuals on Solana. O
 [**Live demo**](https://coattail-seven.vercel.app) · [**5-minute tour**](https://coattail-seven.vercel.app/tour) · [**Telegram bot**](https://t.me/CoattailVaultsBot) · [How it works](docs/HOW-IT-WORKS.md) · [Security](docs/SECURITY.md)
 
 [![CI](https://github.com/yashshah1910/coattail/actions/workflows/ci.yml/badge.svg)](https://github.com/yashshah1910/coattail/actions/workflows/ci.yml)
-![Program tests](https://img.shields.io/badge/program_tests-21_unit_%2B_23_on_Phoenix_mainnet_programs-2ea043)
+![Program tests](https://img.shields.io/badge/program_tests-21_unit_%2B_24_on_Phoenix_mainnet_programs-2ea043)
 ![Status](https://img.shields.io/badge/status-unaudited_prototype-orange)
 
 </div>
@@ -64,7 +64,7 @@ Or follow the guided [**five-minute tour**](https://coattail-seven.vercel.app/to
 | The rule | What it stops |
 |---|---|
 | Every order is within the vault's price band (at most 1% from the mark), and leverage stays under its cap | Bad fills and over-leveraging followers' money |
-| New risk stops once bad fills cost the vault 0.5% in 24 hours; all fills away from the mark together can hand others at most 2% of the vault in 30 days | A caller draining the vault by trading against their own orders, quickly or a little every day |
+| New risk stops once bad fills cost the vault 0.5% in 24 hours; all the caller's trades together can hand others at most 2% of the vault in 30 days | A caller draining the vault by trading against their own orders, quickly or a little every day |
 | Closing trades never face the daily limit | A vault stuck in a position it can't cut |
 | The caller keeps at least the vault's minimum stake in it (5–50%, set per vault) | Risking only other people's money |
 | The caller needs 24 hours' notice to take their stake out | Leaving before followers can react |
@@ -111,7 +111,7 @@ More: [**docs/HOW-IT-WORKS.md**](docs/HOW-IT-WORKS.md), covering trade checks, w
 
 - 🧪 **Unaudited prototype.** Don't use it with money you can't lose.
 - 🔧 **Upgradeable while in testing.** No admin instruction, but the upgrade authority could ship new code. It moves to a timelocked multisig, then is removed ([plan](docs/MAINNET.md)).
-- 🎯 **Self-dealing is bounded, not zero.** Bad fills can hand others at most 2% of the vault in 30 days, so a caller with a 10% stake could net about 1.8% a month that way. Every trade is public.
+- 🎯 **Self-dealing is bounded, not zero.** The caller's trades can hand others at most 2% of the vault in 30 days, so a caller with a 10% stake could net about 1.8% a month that way. A withdrawal's own unwind is bounded separately, by the withdrawer's limit (0.5% of their slice by default). Every trade is public.
 - 🪞 **A stake can be hedged.** The caller's stake is locked, but they could take the opposite position in another account. Their results are still public; their incentives just aren't guaranteed.
 - 🏛️ **Mainnet needs Phoenix.** Every vault's trader account needs Phoenix's onboarding approval.
 - 👥 **No users yet.** It hasn't been put in front of real callers.
@@ -121,7 +121,7 @@ More: [**docs/HOW-IT-WORKS.md**](docs/HOW-IT-WORKS.md), covering trade checks, w
 ## Built with
 
 - **Program:** Anchor 1.2 (Rust), calling Phoenix directly. Program ID `7JZsEEpHFbjE6RpmwcWzoucuL6vuhP9h72VfM5WAJ4Cc` (on a mainnet fork; not on mainnet yet).
-- **Tests:** 21 unit and 23 integration tests that load Phoenix's real mainnet programs, run in CI ([what's tested](docs/TESTING.md)).
+- **Tests:** 21 unit and 24 integration tests that load Phoenix's real mainnet programs, run in CI ([what's tested](docs/TESTING.md)).
 - **App:** Next.js 16, React 19, Tailwind 4, Solana wallet adapter.
 - **Demo:** LiteSVM running inside Vercel, replaying each visitor's transactions.
 - **AI:** Claude Sonnet 5.5 answers questions about a vault; Haiku 5.5 turns plain-English orders into the order form.

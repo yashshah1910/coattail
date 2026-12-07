@@ -63,6 +63,8 @@ The band limits each order. Two caps limit what bad fills can cost **in total**:
 2. Close **your slice** of the open position (reduce-only, inside the band), so the people who stay keep the same leverage.
 3. Pay you your share, less what closing your slice cost and Phoenix's withdrawal fee.
 
+Deposits and withdrawals are priced at Phoenix's mark, so like trades they must be the transaction's own instruction, after nothing but compute-budget and token-account setup (`NotAlone`). Nothing earlier in the transaction can move the mark they're priced at.
+
 What closing your slice cost is measured at the mark read **before** the order: your slice's fill and fees, not the revaluation of everyone else's position if your order moves Phoenix's mark. Trades are measured the same way for the cost caps.
 
 You choose two limits, and if either is missed nothing happens:

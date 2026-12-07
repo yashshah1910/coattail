@@ -5,7 +5,7 @@
 | Suite | Count | Runs | Command |
 |---|---|---|---|
 | Program unit tests (share, NAV, profit share, cost cap math) | 21 | CI | `cargo test -p coattail --lib` |
-| **Integration tests on Phoenix's mainnet programs** | 23 | CI | `scripts/test.sh` |
+| **Integration tests on Phoenix's mainnet programs** | 24 | CI | `scripts/test.sh` |
 | App tests (instruction encoding, payout math, parsing, alert tokens) | 57 | CI | `cd app && npx vitest run` |
 
 The integration tests download Phoenix's real **Eternal, Ember and Hawkeye** binaries from mainnet, load them into [LiteSVM](https://github.com/LiteSVM/litesvm) with an exchange and market makers, and drive the Coattail program through them.
@@ -24,6 +24,7 @@ The integration tests download Phoenix's real **Eternal, Ember and Hawkeye** bin
 - Closing a position against the caller's own bids at the band edge goes through even after the daily cap is spent (new risk that day is refused), and doing it again day after day is stopped by the 30-day cap (`MonthlyBudgetExceeded`) on day 3.
 - A trade after any instruction other than compute-budget, including another Coattail instruction, is refused (`TradeNotAlone`).
 - A trade called through another program (a test-only forwarding program, `programs/cpi-probe`) is refused (`TradeNotAlone`); the same trade sent directly fills.
+- A deposit after share-account setup goes through; a deposit and withdrawal in one transaction, or a withdrawal called through another program, are refused (`NotAlone`).
 
 **Withdrawals**
 - A follower who deposits 4,000 USDC and stays through a 10% SOL rally on a 10 SOL long gets back more than they put in, after Phoenix's fees, the spread and the caller's 20% profit share (4,089.11 USDC in the current run), and the caller's share count grows only by that profit share.
