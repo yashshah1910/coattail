@@ -117,6 +117,41 @@ impl<'info> InfoRef<'info> for Box<Account<'info, TokenAccount>> {
     }
 }
 
+/// Smallest deposit the program accepts (1 USDC). Stops dust deposits from inflating the share
+/// price or re-arming Phoenix's deposit cooldown for everyone in the vault.
+pub const MIN_DEPOSIT: u64 = 1_000_000;
+
+/// Move any USDC or PhUSD sitting in the vault's token accounts (for example a donation, or a
+/// withdrawal fee kept back) into its Phoenix trader account, so every unit of value can be paid out.
+pub fn sweep_idle<'info>(
+    vault: &Account<'info, Vault>,
+    rails: &mut Rails<'info>,
+    gti: &[AccountInfo<'info>],
+    atb: &[AccountInfo<'info>],
+) -> Result<()> {
+    let authority = vault.to_account_info();
+    let seeds: &[&[u8]] = crate::vault_seeds!(vault);
+    let usdc = rails.vault_usdc.amount;
+    if usdc > 0 {
+        phoenix::ember_deposit(&rails.ember(), &authority, usdc, &[seeds])?;
+        rails.vault_usdc.reload()?;
+        rails.vault_phusd.reload()?;
+    }
+    let phusd = rails.vault_phusd.amount;
+    if phusd > 0 {
+        phoenix::deposit_funds(
+            &rails.phoenix(&authority, gti, atb),
+            rails.vault_phusd.to_account_info_ref(),
+            rails.global_vault.as_ref(),
+            rails.token_program.as_ref(),
+            phusd,
+            &[seeds],
+        )?;
+        rails.vault_phusd.reload()?;
+    }
+    Ok(())
+}
+
 /// Vault value in micro-USDC: Phoenix equity plus any idle USDC/PhUSD held by the vault.
 pub fn vault_nav(margin: &phoenix::Margin, idle_usdc: u64, idle_phusd: u64) -> Result<u64> {
     let total = margin.equity() + idle_usdc as i128 + idle_phusd as i128;

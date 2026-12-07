@@ -77,10 +77,11 @@ pub fn caller_deposit_handler<'info>(
     gti_count: u8,
     atb_count: u8,
 ) -> Result<()> {
-    require!(amount > 0, CoattailError::ZeroAmount);
+    require!(amount >= MIN_DEPOSIT, CoattailError::BelowMinimumDeposit);
     let a = ctx.accounts;
     a.rails.check(&a.vault)?;
     let (gti, atb) = split_arenas(ctx.remaining_accounts, gti_count, atb_count)?;
+    sweep_idle(&a.vault, &mut a.rails, gti, atb)?;
 
     let supply = a.share_mint.supply;
     let (nav, total) = price_vault(&mut a.vault, &a.rails, supply, gti, atb)?;
@@ -119,11 +120,12 @@ pub fn deposit_handler<'info>(
     gti_count: u8,
     atb_count: u8,
 ) -> Result<()> {
-    require!(amount > 0, CoattailError::ZeroAmount);
+    require!(amount >= MIN_DEPOSIT, CoattailError::BelowMinimumDeposit);
     let a = ctx.accounts;
     a.rails.check(&a.vault)?;
     require!(a.vault.status == VaultStatus::Active, CoattailError::WindingDown);
     let (gti, atb) = split_arenas(ctx.remaining_accounts, gti_count, atb_count)?;
+    sweep_idle(&a.vault, &mut a.rails, gti, atb)?;
 
     let supply = a.share_mint.supply;
     let (nav, total) = price_vault(&mut a.vault, &a.rails, supply, gti, atb)?;
