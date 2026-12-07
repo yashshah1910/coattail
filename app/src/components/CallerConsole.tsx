@@ -15,6 +15,7 @@ import {
   cancelExitIx,
   computeBudgetIx,
   createAtaIdempotentIx,
+  PROGRAM_ERRORS,
   requestExitIx,
   tradeIx,
 } from "@/lib/coattail";
@@ -41,7 +42,8 @@ import {
   withinBand,
   type LiveState,
 } from "@/lib/phoenix";
-import { explainError, sendAndConfirm } from "@/lib/tx";
+import { explainError, programErrorCode, sendAndConfirm } from "@/lib/tx";
+import { ConstraintRail, type RailState, type RailStep } from "./ConstraintRail";
 import { BPS, USDC_DECIMALS, type Vault } from "@/lib/vault";
 import { Button, Field, Panel, Segmented, StatusBadge, TxNotice, cx, inputClass, type TxState } from "./ui";
 
@@ -120,6 +122,7 @@ function TradePanel({
   const [price, setPrice] = useState("");
   const [reduceOnlyChoice, setReduceOnly] = useState(false);
   const [tx, setTx] = useState<TxState>({ kind: "idle" });
+  const [rail, setRail] = useState<RailState>({ phase: "idle" });
 
   const winding = vault.status === "WindingDown";
   const reduceOnly = reduceOnlyChoice || winding;
@@ -164,6 +167,7 @@ function TradePanel({
     e.preventDefault();
     if (!wallet.publicKey || !ready || lots === null || ticks === null) return;
     setTx({ kind: "pending", message: "Approve the order in your wallet." });
+    setRail({ phase: "running" });
     try {
       const signature = await sendAndConfirm(connection, wallet, [
         computeBudgetIx(PHOENIX_COMPUTE_UNITS),
@@ -175,12 +179,53 @@ function TradePanel({
           reduceOnly,
         }),
       ]);
-      setTx({ kind: "done", message: "Order sent. It fills immediately up to your limit or is cancelled.", signature });
+      setTx({ kind: "idle" });
+      setRail({ phase: "passed", signature });
       onDone();
     } catch (err) {
-      setTx({ kind: "error", message: explainError(err) });
+      const code = programErrorCode(err);
+      const ours = code !== null && code >= 6000 ? PROGRAM_ERRORS[code - 6000] : undefined;
+      const at = ours ? STEP_FOR_ERROR[ours.name] : code !== null ? 3 : undefined;
+      if (at !== undefined) {
+        setTx({ kind: "idle" });
+        setRail({
+          phase: "failed",
+          at,
+          errorName: ours?.name ?? `Phoenix error ${code}`,
+          message: ours?.message ?? "Phoenix did not accept the order.",
+        });
+      } else {
+        setRail({ phase: "idle" });
+        setTx({ kind: "error", message: explainError(err) });
+      }
     }
   }
+
+  const steps: RailStep[] = [
+    {
+      key: "caller",
+      label: "You sign as this vault's caller",
+      detail: <span className="chain">{shortAddress(vault.caller)}</span>,
+    },
+    { key: "market", label: `The market is ${market.symbol}-PERP, the only one this vault may trade` },
+    {
+      key: "band",
+      label: `Limit price is within ±${bpsToPercent(vault.mandate.priceBandBps)} of the mark, read before the order`,
+      detail: band ? `${formatUsd(ticksToUsd(band.lo, market))} to ${formatUsd(ticksToUsd(band.hi, market))}` : undefined,
+    },
+    {
+      key: "fill",
+      label: "Phoenix fills one order for the whole vault, or cancels it",
+      detail: lots && ticks ? `${side === "buy" ? "Buy" : "Sell"} ${formatNumber(lotsToUnits(lots, market), 2)} ${market.symbol}, limit ${formatUsd(ticksToUsd(ticks, market))}` : undefined,
+    },
+    {
+      key: "leverage",
+      label: reduceOnly
+        ? "Leverage cap does not apply: the order can only reduce risk"
+        : `Leverage after the fill is at most ${bpsToMultiple(vault.mandate.maxLeverageBps)}`,
+      detail: !reduceOnly && leverageNote ? leverageNote.replace(/ It will fail with LeverageTooHigh\.$/, "") : undefined,
+    },
+  ];
 
   return (
     <Panel
@@ -192,7 +237,7 @@ function TradePanel({
         </Button>
       }
     >
-      <div className="grid gap-3 rounded-lg bg-sunken p-4 text-sm sm:grid-cols-3">
+      <div className="grid gap-3 rounded-md border border-line bg-sunken p-4 text-sm sm:grid-cols-3">
         <div>
           <p className="text-ink-2">Mark price</p>
           <p className="tabular mt-0.5 text-lg font-semibold">{mark !== null ? formatUsd(ticksToUsd(mark, market)) : "Unavailable"}</p>
@@ -242,7 +287,10 @@ function TradePanel({
                 placeholder="0.00"
                 className={`${inputClass} pr-16`}
                 value={size}
-                onChange={(e) => setSize(e.target.value)}
+                onChange={(e) => {
+                  setSize(e.target.value);
+                  setRail({ phase: "idle" });
+                }}
               />
             )}
           </Field>
@@ -256,7 +304,7 @@ function TradePanel({
                 {band ? (
                   <button
                     type="button"
-                    className="font-medium text-accent underline underline-offset-2"
+                    className="font-medium text-accent-strong underline underline-offset-2"
                     onClick={() => setPrice(String(ticksToUsd(side === "buy" ? band.hi : band.lo, market)))}
                   >
                     Use band edge
@@ -275,7 +323,10 @@ function TradePanel({
                 placeholder={mark !== null ? ticksToUsd(mark, market).toFixed(2) : "0.00"}
                 className={`${inputClass} pr-16`}
                 value={price}
-                onChange={(e) => setPrice(e.target.value)}
+                onChange={(e) => {
+                  setPrice(e.target.value);
+                  setRail({ phase: "idle" });
+                }}
               />
             )}
           </Field>
@@ -304,10 +355,19 @@ function TradePanel({
           {side === "buy" ? "Place buy order" : "Place sell order"}
         </Button>
         <TxNotice state={tx} />
+        <ConstraintRail steps={steps} state={rail} />
       </form>
     </Panel>
   );
 }
+
+/** Which rail step each program error belongs to (order of checks in trade.rs). */
+const STEP_FOR_ERROR: Record<string, number> = {
+  NotCaller: 0,
+  MarketNotAllowed: 1,
+  OutsidePriceBand: 2,
+  LeverageTooHigh: 4,
+};
 
 function MarketParamsEditor({ value, onChange }: { value: MarketParams; onChange: (m: MarketParams) => void }) {
   return (
