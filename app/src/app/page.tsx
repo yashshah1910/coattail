@@ -1,5 +1,6 @@
 import { OneFill } from "@/components/OneFill";
 import { Audience } from "@/components/landing/Audience";
+import { Compare } from "@/components/landing/Compare";
 import { PrimaryCta, SecondaryCta } from "@/components/landing/Cta";
 import { Faq } from "@/components/landing/Faq";
 import { FinalCta } from "@/components/landing/FinalCta";
@@ -72,6 +73,7 @@ export default function Home() {
 
       <FollowLinkPreview />
       <Audience />
+      <Compare />
       <Faq />
       <FinalCta />
     </>

@@ -44,7 +44,7 @@ function LiveSlot() {
   return (
     <span className="hidden items-center gap-2 text-xs text-ink-2 md:flex" title="Latest confirmed slot">
       <span className={cx("size-1.5 rounded-full", slot ? "bg-gain" : "bg-ink-3")} aria-hidden />
-      {SNAPSHOT ? "Demo recording" : IS_LOCAL_RPC ? "Local network" : "Solana"}
+      {SNAPSHOT ? "Sandbox" : IS_LOCAL_RPC ? "Local network" : "Solana"}
       {slot ? (
         <span className="chain text-ink">
           <NumberFlow value={slot} format={{ useGrouping: true }} />

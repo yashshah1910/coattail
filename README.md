@@ -31,6 +31,23 @@ The landing page lets visitors try the same checks the program runs on every tra
 
 ![A follow link unfurls into the vault's rules and deposit buttons in a group chat](docs/follow-link.jpg)
 
+## How it compares
+
+Hyperliquid and Drift vaults already give followers the leader's fill. Coattail adds limits the trader can't change after you deposit, and brings the vault to Telegram and X, where callers already have followers.
+
+| | Coattail | Telegram copy bots | Hyperliquid vaults | Drift vaults |
+|---|---|---|---|---|
+| Who holds the money | A Solana program; the caller can only trade | Each follower's wallet, usually with a key the bot holds | The vault; the leader trades it | The Drift vault program; the manager trades it |
+| Follower's fill | The caller's own order | A separate, later order | Same account, same fill | Same account, same fill |
+| What can be traded | One market, fixed at creation | Whatever the bot copies | Any Hyperliquid market | Markets the manager picks |
+| Checked on every trade | Price band, leverage cap, 24-hour cost cap, fixed on-chain | Nothing | Exchange margin rules | Exchange margin rules |
+| Trader's own money | 5% to 50%, enforced; caps vault size | None | At least 5% | Not required |
+| Getting out | Any time; your slice of an open trade is closed first | Any time; close each copy yourself | After a 1-day lockup | After the redeem period (7 days by default) |
+
+Sources: [Hyperliquid vault docs](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/vaults/for-vault-depositors), [Drift vault manager docs](https://docs.drift.trade/developers/vault-managers). Individual vaults can set different terms.
+
+What Coattail doesn't have yet: evidence from real callers (it hasn't been put in front of any), and Phoenix's approval for vault trader accounts on mainnet (see [Onboarding a vault on Phoenix](#onboarding-a-vault-on-phoenix)).
+
 ## Architecture
 
 ```mermaid
