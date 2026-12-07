@@ -140,8 +140,13 @@ async function replyAsk(chatId: number, rest: string): Promise<void> {
   await tg("sendMessage", { chat_id: chatId, text: text.slice(0, 4000) });
 }
 
-async function replyAlerts(chatId: number, address: string | null, privateChat: boolean): Promise<void> {
+async function replyAlerts(chatId: number, address: string | null, privateChat: boolean, fromId: number | undefined): Promise<void> {
   if (!address) return send(chatId, "Send it like this: /alerts &lt;vault address or link&gt;");
+  // In a group, the link that connects alerts is posted for everyone to see, so only admins may ask.
+  if (!privateChat) {
+    const member = fromId ? await tg<{ status: string }>("getChatMember", { chat_id: chatId, user_id: fromId }).catch(() => null) : null;
+    if (!member || !["creator", "administrator"].includes(member.status)) return send(chatId, "Only this group's admins can turn on alerts here.");
+  }
   const v = await oneVault(address);
   if (!v) return send(chatId, "No Coattail vault at that address.");
   const title = `<b>Alerts for the ${v.market} vault by ${v.callerName ? v.callerName.replace(/[<>&]/g, "") : "its caller"}</b>`;
@@ -177,7 +182,7 @@ async function syncCommands(): Promise<void> {
   if (COMMANDS.some((c) => !have.some((h) => h.command === c.command))) await tg("setMyCommands", { commands: COMMANDS });
 }
 
-type Update = { message?: { chat: { id: number; type: string }; text?: string } };
+type Update = { message?: { chat: { id: number; type: string }; from?: { id: number }; text?: string } };
 
 export async function handleUpdate(update: Update): Promise<void> {
   const msg = update.message;
@@ -197,7 +202,7 @@ export async function handleUpdate(update: Update): Promise<void> {
   switch (command.cmd) {
     case "start": {
       // t.me/<bot>?start=a_<vault> turns on alerts for that vault.
-      if (command.rest.startsWith("a_")) return replyAlerts(chatId, findAddress(command.rest.slice(2)), privateChat);
+      if (command.rest.startsWith("a_")) return replyAlerts(chatId, findAddress(command.rest.slice(2)), privateChat, msg.from?.id);
       // t.me/<bot>?start=<vault> deep links open straight on that vault.
       const address = findAddress(command.rest);
       if (address) return replyVault(chatId, address, privateChat);
@@ -219,7 +224,7 @@ export async function handleUpdate(update: Update): Promise<void> {
     case "ask":
       return replyAsk(chatId, command.rest);
     case "alerts":
-      return replyAlerts(chatId, findAddress(command.rest), privateChat);
+      return replyAlerts(chatId, findAddress(command.rest), privateChat, msg.from?.id);
     case "help":
       return send(chatId, HELP);
     default:
