@@ -146,6 +146,40 @@ impl VaultKeys {
         }
     }
 
+    /// Keys for a vault on mainnet (or a mainnet fork) trading SOL-PERP.
+    pub fn mainnet_sol(caller: Pubkey, vault_id: u64) -> Self {
+        let program = program_id();
+        let (vault, _) = Pubkey::find_program_address(
+            &[b"vault", caller.as_ref(), &vault_id.to_le_bytes()],
+            &program,
+        );
+        let pda = |seed: &[u8]| Pubkey::find_program_address(&[seed, vault.as_ref()], &program).0;
+        let trader = Pubkey::find_program_address(&[b"trader", vault.as_ref(), &[0, 0]], &pk(PHOENIX)).0;
+        VaultKeys {
+            program,
+            caller,
+            vault,
+            share_mint: pda(b"shares"),
+            vault_usdc: pda(b"vault_usdc"),
+            vault_phusd: pda(b"vault_phusd"),
+            trader,
+            usdc_mint: pk("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"),
+            phusd_mint: pk("PhUsd11YkbjSaWjFncfAAmatntsjx3MgDR9B6g1ks3A"),
+            market: pk("71Si24E4uc3oCaPbPZTozC1ptSNNqygjjebxSmErSsC2"),
+            spline: pk("EVhkquLbfm5rDRXtZu9FoyDSXX5mYq2EYU6yD8zfKEqM"),
+            asset_id: 0,
+            perp_asset_map: pk("2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC"),
+            global_vault: pk("csZXgw2G58hbiWc9ndxaxrQVYVvqdXgQzYLuznEzHJu"),
+            withdraw_queue: pk("3c3NTwpg7yW91FxijkHBXwVH1xUifun3Z8TC5eW5Si3K"),
+            ember_state: pk("6ur7v6AXNpnHeEb6xuk7PyezvZ1i5GrgYyWZkNCpzbRz"),
+            ember_vault: pk("FKcEb4TdPDTRuMnQDpSEPQBcrm15S73xiUD6Qf8ZLUkq"),
+            global_config: pk("2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"),
+            log_authority: pk("GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS"),
+            gti: vec![pk("HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK")],
+            atb: vec![pk("2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok")],
+        }
+    }
+
     fn arenas(&self) -> Vec<AccountMeta> {
         self.gti
             .iter()

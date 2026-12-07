@@ -1046,10 +1046,17 @@ name = "coattail-tests"
 version = "0.1.0"
 dependencies = [
  "phoenix-rise-litesvm-test",
+ "serde_json",
  "sha2 0.10.9",
  "solana-clock",
+ "solana-commitment-config",
  "solana-instruction",
+ "solana-keypair",
  "solana-pubkey 3.0.0",
+ "solana-rpc-client",
+ "solana-rpc-client-api",
+ "solana-signer",
+ "solana-transaction",
 ]
 
 [[package]]
