@@ -1,0 +1,39 @@
+#!/bin/bash
+# Blocks commits that look like they contain secrets or personal data.
+# Bypass only if you are certain: git commit --no-verify
+set -euo pipefail
+
+fail=0
+files=$(git diff --cached --name-only --diff-filter=ACM)
+[ -z "$files" ] && exit 0
+
+for f in $files; do
+  case "$f" in
+    *.env|*.env.*|*.pem|*.key|*id.json|*keypair*.json|*wallet.json)
+      [ "$f" = ".env.example" ] && continue
+      echo "blocked: '$f' looks like a secret file"; fail=1 ;;
+  esac
+done
+
+added=$(git diff --cached -U0 --diff-filter=ACM -- . ':(exclude).githooks/pre-commit' | grep -E '^\+' | grep -vE '^\+\+\+' || true)
+
+check() {
+  local label="$1" pattern="$2"
+  if echo "$added" | grep -Eq -- "$pattern"; then
+    echo "blocked: possible $label in staged changes"; fail=1
+  fi
+}
+
+check "private key block"        'BEGIN [A-Z ]*PRIVATE KEY'
+check "Solana keypair array"     '\[([0-9]{1,3}, ?){63}[0-9]{1,3}\]'
+check "base58 secret key"        '[1-9A-HJ-NP-Za-km-z]{80,90}'
+check "API key"                  '(sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})'
+check "RPC URL with api key"     'api[-_]?key=[A-Za-z0-9-]{16,}'
+check "personal email address"   '[A-Za-z0-9._%+-]+@(gmail|yahoo|hotmail|outlook|icloud|proton)\.[a-z]+'
+check "local user path"          '/Users/[A-Za-z0-9._-]+/'
+
+if [ "$fail" -ne 0 ]; then
+  echo "Commit aborted by .githooks/pre-commit."
+  exit 1
+fi
+exit 0

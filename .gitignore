@@ -1,0 +1,36 @@
+# Secrets and keys: never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+**/keys/
+**/keypairs/
+id.json
+*-keypair.json
+*keypair*.json
+wallet.json
+
+# Rust / Anchor
+target/
+.anchor/
+test-ledger/
+**/*.rs.bk
+
+# Node
+node_modules/
+dist/
+.next/
+out/
+*.log
+npm-debug.log*
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# Local notes and scratch files
+notes/
+scratch/
+*.local.md
