@@ -17,8 +17,33 @@ jobs:
         run: cargo check -p coattail
       - name: Vault accounting unit tests
         run: cargo test -p coattail --lib
-      # Integration tests (tests/) load Phoenix's mainnet program binaries into LiteSVM and need
-      # the Solana build tools; run them locally with scripts/test.sh.
+
+  integration:
+    name: Integration (Phoenix mainnet programs in LiteSVM)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Cache Solana tools and Phoenix program binaries
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/share/solana
+            ~/.cache/solana
+            target/deploy/.cache
+          key: solana-4.4.2-tools-v1.58-${{ hashFiles('Cargo.lock') }}
+          restore-keys: solana-4.4.2-tools-v1.58-
+      - name: Install the Solana CLI
+        run: |
+          if [ ! -x "$HOME/.local/share/solana/install/active_release/bin/cargo-build-sbf" ]; then
+            sh -c "$(curl -sSfL https://release.anza.xyz/v4.4.2/install)"
+          fi
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+      # Builds the program, downloads Phoenix's Eternal, Ember and Hawkeye binaries from mainnet
+      # (cached above) and runs every vault flow against them. Fails if the binaries are missing.
+      - name: Build and run integration tests
+        run: scripts/test.sh
 
   app:
     name: Web app
