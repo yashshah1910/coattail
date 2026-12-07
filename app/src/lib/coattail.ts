@@ -86,6 +86,11 @@ export function ataAddress(owner: PublicKey, mint: PublicKey): PublicKey {
 // ---------- Shared instructions ----------
 
 /** ComputeBudget SetComputeUnitLimit (tag 2, u32 units). */
+/** The vault's market and its spline, writable: withdrawals close the withdrawer's slice of the position. */
+function marketMetas(v: VaultKeys): AccountMeta[] {
+  return [w(v.phoenix.market), w(v.phoenix.spline)];
+}
+
 export function computeBudgetIx(units: number): TransactionInstruction {
   return new TransactionInstruction({
     programId: COMPUTE_BUDGET_PROGRAM_ID,
@@ -201,6 +206,8 @@ export function createVaultIx(a: CreateVaultArgs, programId = PROGRAM_ID): Trans
       ro(a.config.phusdMint),
       w(findVaultUsdc(vault, programId)),
       w(findVaultPhusd(vault, programId)),
+      ro(a.config.market),
+      ro(a.config.spline),
       ro(SYSTEM_PROGRAM_ID),
       ro(TOKEN_PROGRAM_ID),
     ],
@@ -261,6 +268,7 @@ export function withdrawIx(
       w(ataAddress(owner, v.usdcMint)),
       w(ataAddress(owner, v.shareMint)),
       ...railsMetas(v),
+      ...marketMetas(v),
       ...arenaMetas(arenas),
     ],
     data: counts(disc("withdraw").u64(shares), arenas).toBuffer(),
@@ -276,6 +284,7 @@ export function callerWithdrawIx(v: VaultKeys, shares: bigint, arenas = DEFAULT_
       ro(v.shareMint),
       w(ataAddress(v.caller, v.usdcMint)),
       ...railsMetas(v),
+      ...marketMetas(v),
       ...arenaMetas(arenas),
     ],
     data: counts(disc("caller_withdraw").u64(shares), arenas).toBuffer(),
@@ -344,6 +353,8 @@ export const PROGRAM_ERRORS: { name: string; message: string }[] = [
   { name: "MathError", message: "Arithmetic overflow or invalid accounting state" },
   { name: "InsufficientFreeCollateral", message: "Not enough free collateral to pay this withdrawal" },
   { name: "PhoenixDataError", message: "Phoenix account data could not be read" },
+  { name: "WithdrawalQueued", message: "Phoenix queued or shortened this withdrawal; nothing was changed, try again shortly" },
+  { name: "BelowMinimumDeposit", message: "Deposits must be at least 1 USDC" },
 ];
 
 /** Turn a custom program error code (e.g. 0x1773) into a readable message, if it is one of ours. */

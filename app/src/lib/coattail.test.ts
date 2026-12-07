@@ -102,8 +102,11 @@ describe("instruction encoding", () => {
     expect(ix.data.readBigInt64LE(26)).toBe(3_600n);
     expect(new PublicKey(ix.data.subarray(34, 66)).equals(cfg.market)).toBe(true);
     expect(ix.data.readUInt32LE(98)).toBe(7);
-    expect(ix.keys).toHaveLength(9);
+    expect(ix.keys).toHaveLength(11);
     expect(ix.keys[0]).toMatchObject({ pubkey: caller, isSigner: true, isWritable: true });
+    // The program checks the market and its spline at creation (after the vault token accounts).
+    expect(ix.keys[7]).toMatchObject({ pubkey: cfg.market, isSigner: false, isWritable: false });
+    expect(ix.keys[8]).toMatchObject({ pubkey: cfg.spline, isSigner: false, isWritable: false });
     expect(ix.keys[1].pubkey.equals(findVaultAddress(caller, 1n))).toBe(true);
     expect(ix.programId.equals(PROGRAM_ID)).toBe(true);
   });
@@ -121,11 +124,19 @@ describe("instruction encoding", () => {
     const v = decodeVault(findVaultAddress(key(), 1n), vaultBytes(key(), config(), 0));
     const owner = key();
     const arenas = { gti: [key(), key()], atb: [key()] };
-    for (const ix of [depositIx(v, owner, 5n, arenas), withdrawIx(v, owner, 5n, arenas)]) {
-      expect(ix.keys).toHaveLength(5 + 16 + 3);
+    for (const [ix, extra] of [
+      [depositIx(v, owner, 5n, arenas), 0],
+      // Withdrawals also pass the market and spline (writable) to close the withdrawer's slice.
+      [withdrawIx(v, owner, 5n, arenas), 2],
+    ] as const) {
+      expect(ix.keys).toHaveLength(5 + 16 + extra + 3);
       expect(ix.data.length).toBe(8 + 8 + 2);
       expect([...ix.data.subarray(16)]).toEqual([2, 1]);
       expect(ix.keys[0]).toMatchObject({ pubkey: owner, isSigner: true, isWritable: false });
+      if (extra) {
+        expect(ix.keys[21]).toMatchObject({ pubkey: v.phoenix.market, isWritable: true });
+        expect(ix.keys[22]).toMatchObject({ pubkey: v.phoenix.spline, isWritable: true });
+      }
     }
   });
 
