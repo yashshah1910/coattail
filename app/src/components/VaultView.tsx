@@ -355,7 +355,7 @@ function TrackRecordStats({ events, points, live, loaded }: { events: EventRecor
     {
       label: "Running for",
       value: r.since ? formatDuration(Math.max(60, now - r.since)).split(" ").slice(0, 2).join(" ") : "Not yet",
-      hint: r.since ? `Since ${new Date(r.since * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "No deposits yet",
+      hint: r.since ? `Since ${new Date(r.since * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}` : "No deposits yet",
     },
     { label: "Trades", value: String(r.trades), hint: r.reducingShare === null ? "None yet" : `${Math.round(r.reducingShare * 100)}% reduced the position` },
     { label: "Biggest drop", value: `${(r.maxDrawdown * 100).toFixed(1)}%`, hint: "Largest fall from a high, per share" },

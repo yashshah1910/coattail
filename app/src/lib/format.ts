@@ -108,7 +108,7 @@ export function timeAgo(unix: number | null): string {
   if (s < 60) return "just now";
   if (s < 3_600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86_400) return `${Math.floor(s / 3_600)} h ago`;
-  return new Date(unix * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return new Date(unix * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
 /** NAV per share and high-water mark: always four decimals so values line up. */

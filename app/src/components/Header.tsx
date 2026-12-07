@@ -101,8 +101,8 @@ export function Header() {
 function SandboxDate() {
   const now = useNow();
   return (
-    <span title="The sandbox's own clock: the demo vaults have four weeks of history, and +24h moves it forward">
-      Sandbox · {new Date(now * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+    <span title="The sandbox's own clock: the demo vaults have four weeks of history, and +24h moves it forward. Dates are in UTC">
+      Sandbox · {new Date(now * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}
     </span>
   );
 }
