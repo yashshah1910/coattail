@@ -1,6 +1,7 @@
 import { Connection, PublicKey, Transaction } from "@solana/web3.js";
 
-import { PHOENIX_COMPUTE_UNITS, RPC_URL, marketParamsFor } from "@/config";
+import { PHOENIX_COMPUTE_UNITS, RPC_URL, marketLabel } from "@/config";
+import { loadMarket } from "@/lib/markets";
 import { ACTIONS_CORS_HEADERS, MIN_DEPOSIT_MICRO, PRESET_DEPOSITS, actionError, actionsJson, parseUsdcAmount } from "@/lib/actions";
 import { computeBudgetIx, createAtaIdempotentIx, depositIx } from "@/lib/coattail";
 import { bpsToMultiple, bpsToPercent, formatDuration } from "@/lib/format";
@@ -37,7 +38,8 @@ export async function GET(req: Request, { params }: Params) {
   const { vault } = loaded;
   const origin = new URL(req.url).origin;
   const m = vault.mandate;
-  const market = `${marketParamsFor(vault.phoenix.market).symbol}-PERP`;
+  await loadMarket(new Connection(RPC_URL, "confirmed"), vault.phoenix.market);
+  const market = marketLabel(vault.phoenix.market);
   const href = (amount: string) => `${origin}/api/actions/follow/${raw}?amount=${amount}`;
 
   const winding = vault.status === "WindingDown";

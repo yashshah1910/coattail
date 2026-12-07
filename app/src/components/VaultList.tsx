@@ -5,7 +5,8 @@ import NumberFlow from "@number-flow/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { RPC_URL, marketParamsFor } from "@/config";
+import { RPC_URL, marketLabel } from "@/config";
+import { loadMarket } from "@/lib/markets";
 import { bpsToMultiple, bpsToPercent, formatDuration, percent, shortAddress } from "@/lib/format";
 import { fetchLiveState, type LiveState } from "@/lib/phoenix";
 import { callerStakeFraction, capacityUsed, fetchAllVaults, type Vault } from "@/lib/vault";
@@ -24,6 +25,7 @@ export function VaultList() {
     (async () => {
       try {
         const vaults = await fetchAllVaults(connection);
+        await Promise.all(vaults.map((v) => loadMarket(connection, v.phoenix.market)));
         if (cancelled) return;
         setRows(vaults.map((vault) => ({ vault, live: null })));
         setError(null);
@@ -110,7 +112,7 @@ export function VaultList() {
 
 function VaultRow({ vault, live }: Row) {
   const m = vault.mandate;
-  const market = `${marketParamsFor(vault.phoenix.market).symbol}-PERP`;
+  const market = marketLabel(vault.phoenix.market);
   const supply = live?.followerSupply ?? 0n;
   const stake = callerStakeFraction(vault, supply);
   const used = capacityUsed(vault, supply);

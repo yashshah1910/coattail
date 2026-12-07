@@ -5,7 +5,7 @@ import { PublicKey } from "@solana/web3.js";
 import Link from "next/link";
 import { useState } from "react";
 
-import { CREATE_DEFAULTS, marketParamsFor } from "@/config";
+import { CREATE_DEFAULTS, marketLabel } from "@/config";
 import { createVaultIx, findTraderAccount, findVaultAddress } from "@/lib/coattail";
 import { formatDuration } from "@/lib/format";
 import { explainError, sendAndConfirm } from "@/lib/tx";
@@ -234,7 +234,7 @@ export function CreateVaultForm() {
         </div>
 
         <aside className="space-y-6 lg:sticky lg:top-20">
-          <TermSheetPreview mandate={mandate} market={`${marketParamsFor(toKey(accounts.market) ?? PublicKey.default).symbol}-PERP`} />
+          <TermSheetPreview mandate={mandate} market={marketLabel(toKey(accounts.market) ?? PublicKey.default)} />
           <Panel title="Before you create">
             <ol className="space-y-3 text-sm leading-relaxed text-ink-2">
               <li>

@@ -1,4 +1,4 @@
-import { marketParamsFor } from "@/config";
+import { marketLabel } from "@/config";
 import { bpsToMultiple, bpsToPercent, formatDuration, formatNav, formatNumber, shortAddress } from "@/lib/format";
 import { explorerAddressUrl } from "@/lib/tx";
 import { BPS, highWaterMark, type Vault } from "@/lib/vault";
@@ -14,7 +14,7 @@ type Rule = {
 
 function rulesFor(v: Vault): Rule[] {
   const m = v.mandate;
-  const market = `${marketParamsFor(v.phoenix.market).symbol}-PERP`;
+  const market = marketLabel(v.phoenix.market);
   const capacityX = BPS / m.minCallerStakeBps;
   return [
     {

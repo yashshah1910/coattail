@@ -5,7 +5,7 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import Link from "next/link";
 import { useMemo } from "react";
 
-import { marketParamsFor } from "@/config";
+import { marketLabel, marketParamsFor } from "@/config";
 import { useNow, useVaultData } from "@/hooks/useVaultData";
 import { navHistory, type EventRecord } from "@/lib/events";
 import { formatCountdown, formatNumber, formatUsd, shortAddress } from "@/lib/format";
@@ -38,7 +38,7 @@ export function VaultView({ address }: { address: string }) {
       </PageMessage>
     );
 
-  const market = `${marketParamsFor(vault.phoenix.market).symbol}-PERP`;
+  const market = marketLabel(vault.phoenix.market);
   const isCaller = !!publicKey && publicKey.equals(vault.caller);
 
   return (

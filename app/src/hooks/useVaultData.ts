@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { fetchVaultEvents, type EventRecord } from "@/lib/events";
 import { fetchLiveState, type LiveState } from "@/lib/phoenix";
+import { loadMarket } from "@/lib/markets";
 import { fetchVault, type Vault } from "@/lib/vault";
 
 export type VaultData = {
@@ -48,6 +49,7 @@ export function useVaultData(addressStr: string, opts: { events?: boolean } = {}
     (async () => {
       try {
         const v = await fetchVault(connection, address);
+        if (v) await loadMarket(connection, v.phoenix.market);
         if (cancelled) return;
         if (!v) {
           setError("No Coattail vault exists at this address on the connected cluster.");
