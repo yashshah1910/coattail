@@ -34,14 +34,18 @@ export function explainError(e: unknown): string {
 
   const anchor = /Error Code: (\w+)\. Error Number: (\d+)/.exec(text);
   if (anchor) return describeProgramError(Number(anchor[2])) ?? anchor[1];
+  if (/User rejected|rejected the request/i.test(text)) return "You cancelled the request in your wallet.";
+  if (/insufficient lamports|Attempt to debit an account but found no record/i.test(text))
+    return "Not enough SOL in this wallet to pay transaction fees.";
   const custom = /custom program error: 0x([0-9a-f]+)/i.exec(text);
   if (custom) {
     const code = parseInt(custom[1], 16);
-    return describeProgramError(code) ?? `Program error ${code}.`;
+    const ours = describeProgramError(code);
+    if (ours) return ours;
+    // SPL Token error 1 is "insufficient funds".
+    if (code === 1 && /Tokenkeg|insufficient funds/i.test(text)) return "Not enough tokens in this wallet.";
+    return `The transaction failed (program error ${code}).`;
   }
-  if (/User rejected|rejected the request/i.test(text)) return "You cancelled the request in your wallet.";
-  if (/insufficient (funds|lamports)|Attempt to debit an account but found no record/i.test(text))
-    return "Not enough SOL in this wallet to pay transaction fees.";
   if (/insufficient funds/i.test(text)) return "Not enough tokens in this wallet.";
   return parts[0] || "Something went wrong. Check the browser console for details.";
 }
