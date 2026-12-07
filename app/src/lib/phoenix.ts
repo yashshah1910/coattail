@@ -47,7 +47,7 @@ export type AssetView = {
   positionValue: bigint;
 };
 
-function hawkeyeIx(vault: Vault, data: Buffer, arenas: Arenas): TransactionInstruction {
+export function hawkeyeIx(vault: Vault, data: Buffer, arenas: Arenas = DEFAULT_ARENAS): TransactionInstruction {
   const ro = (pubkey: PublicKey) => ({ pubkey, isSigner: false, isWritable: false });
   return new TransactionInstruction({
     programId: HAWKEYE_PROGRAM_ID,
