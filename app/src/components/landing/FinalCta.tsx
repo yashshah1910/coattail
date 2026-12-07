@@ -22,7 +22,7 @@ export function FinalCta() {
             Browse vaults
           </PrimaryCta>
           <SecondaryCta href="/create" note="Set the rules, then add your stake">
-            Run a vault
+            Create a vault
           </SecondaryCta>
         </div>
       </div>

@@ -34,7 +34,18 @@ export function Faq() {
         <h2 id="faq-title" className="text-3xl font-semibold sm:text-4xl">
           Questions
         </h2>
-        <p className="mt-3 text-ink-2">The short answers. The program on GitHub has the long ones.</p>
+        <p className="mt-3 text-ink-2">
+          The short answers. The{" "}
+          <a
+            href="https://github.com/yashshah1910/coattail"
+            target="_blank"
+            rel="noreferrer"
+            className="text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-ink-2"
+          >
+            program on GitHub
+          </a>{" "}
+          has the long ones.
+        </p>
       </div>
       <div className="border-t border-line">
         {QA.map(([q, a]) => (

@@ -42,7 +42,7 @@ export default function Home() {
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <PrimaryCta href="/vaults">Browse vaults</PrimaryCta>
             <SecondaryCta href="/create" note="For traders with a following">
-              Run a vault
+              Create a vault
             </SecondaryCta>
           </div>
         </div>
