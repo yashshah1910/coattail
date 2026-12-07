@@ -239,7 +239,24 @@ export function Segmented<T extends string>({
   label: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col rounded-md border border-line bg-sunken p-0.5">
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="grid auto-cols-fr grid-flow-col rounded-md border border-line bg-sunken p-0.5"
+      onKeyDown={(e) => {
+        // Arrow keys move between options, as in a native radio group.
+        const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+        if (!step) return;
+        e.preventDefault();
+        const enabled = options.filter((o) => !o.disabled);
+        const at = enabled.findIndex((o) => o.value === value);
+        const next = enabled[(at + step + enabled.length) % enabled.length];
+        if (!next) return;
+        onChange(next.value);
+        const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>("button[role=radio]");
+        buttons[options.indexOf(next)]?.focus();
+      }}
+    >
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -249,6 +266,7 @@ export function Segmented<T extends string>({
             role="radio"
             aria-checked={on}
             aria-label={o.label}
+            tabIndex={on ? 0 : -1}
             disabled={o.disabled}
             onClick={() => onChange(o.value)}
             className={cx(
