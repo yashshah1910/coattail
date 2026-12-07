@@ -9,7 +9,8 @@ const sans = Host_Grotesk({ subsets: ["latin"], variable: "--font-host", display
 const mono = Martian_Mono({ subsets: ["latin"], variable: "--font-martian", display: "swap", weight: ["400", "500"] });
 
 export const metadata: Metadata = {
-  title: "Coattail",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  title: { default: "Coattail", template: "%s | Coattail" },
   description: "Trade alongside a caller you don't have to trust. Program-enforced trading vaults on Phoenix perps.",
 };
 

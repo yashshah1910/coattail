@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { CallerConsole } from "@/components/CallerConsole";
 
-export const metadata: Metadata = { title: "Caller console | Coattail" };
+export const metadata: Metadata = { title: "Caller console" };
 
 export default async function CallerPage({ params }: { params: Promise<{ address: string }> }) {
   const { address } = await params;
