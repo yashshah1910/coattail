@@ -9,7 +9,9 @@ import { PHOENIX_COMPUTE_UNITS } from "@/config";
 import { useTokenBalance } from "@/hooks/useTokenBalance";
 import { computeBudgetIx, createAtaIdempotentIx, depositIx, withdrawIx } from "@/lib/coattail";
 import { formatNav, formatNumber, formatShares, formatUnits, formatUsdc, parseUnits } from "@/lib/format";
+import type { EventRecord } from "@/lib/events";
 import type { LiveState } from "@/lib/phoenix";
+import { holderFlows, holderPnl } from "@/lib/positions";
 import { explainError, sendAndConfirm } from "@/lib/tx";
 import { USDC_DECIMALS, navPerShareAfterFee, remainingCapacityShares, type Vault } from "@/lib/vault";
 import { Button, Field, Segmented, TxNotice, inputClass, type TxState } from "./ui";
@@ -19,10 +21,12 @@ type Mode = "deposit" | "withdraw";
 export function DepositWithdraw({
   vault,
   live,
+  events,
   onDone,
 }: {
   vault: Vault;
   live: LiveState | null;
+  events: EventRecord[];
   onDone: () => void;
 }) {
   const { connection } = useConnection();
@@ -39,6 +43,11 @@ export function DepositWithdraw({
   const nps = live ? navPerShareAfterFee(vault, live.nav, live.totalShares) : 1;
   const winding = vault.status === "WindingDown";
   const isCaller = !!owner && owner.equals(vault.caller);
+
+  // Everything this wallet holds: follower shares, plus the caller's stake kept in vault state.
+  const myShares = shareBal === null ? null : shareBal + (isCaller ? vault.callerShares : 0n);
+  const mine = owner && myShares !== null && live?.navKnown ? holderPnl(holderFlows(events, owner), myShares, nps) : null;
+  const myFraction = myShares !== null && live && live.totalShares > 0n ? Number(myShares) / Number(live.totalShares) : 0;
 
   const raw = parseUnits(amount, USDC_DECIMALS);
   const roomShares = live ? remainingCapacityShares(vault, live.followerSupply) : 0n;
@@ -95,6 +104,9 @@ export function DepositWithdraw({
 
   const unit = mode === "deposit" ? "USDC" : "shares";
   const balance = mode === "deposit" ? usdcBal : shareBal;
+  // The most this wallet can actually deposit or redeem right now.
+  const maxAmount =
+    balance === null ? null : mode === "deposit" && live && !winding ? (balance < roomUsdc ? balance : roomUsdc) : balance;
 
   return (
     <section id="follow" aria-labelledby="dw-title" className="scroll-mt-32 rounded-lg border border-line bg-surface p-5 sm:p-6">
@@ -106,28 +118,36 @@ export function DepositWithdraw({
       </p>
       {owner ? (
         <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line text-sm">
-          <div className="bg-sunken px-3 py-2.5">
-            <dt className="text-xs text-ink-2">Your stake in the vault</dt>
-            <dd className="mt-0.5 font-medium tabular text-ink">
-              {shareBal === null ? (
-                "…"
-              ) : (
-                <NumberFlow value={(Number(shareBal) / 1e6) * nps} format={{ style: "currency", currency: "USD" }} />
-              )}
-            </dd>
-          </div>
-          <div className="bg-sunken px-3 py-2.5">
-            <dt className="text-xs text-ink-2">Room left for deposits</dt>
-            <dd className="mt-0.5 font-medium tabular text-ink">
-              {winding ? (
-                "Closed"
-              ) : !live ? (
-                "…"
-              ) : (
-                <NumberFlow value={Number(roomUsdc) / 1e6} format={{ style: "currency", currency: "USD", maximumFractionDigits: 0 }} />
-              )}
-            </dd>
-          </div>
+          <Stat label="Your position">
+            {mine === null ? "…" : <NumberFlow value={mine.value} format={{ style: "currency", currency: "USD" }} />}
+          </Stat>
+          <Stat label="Your profit and loss">
+            {mine === null ? (
+              "…"
+            ) : mine.pnlFraction === null ? (
+              <span className="text-ink-2">No deposits yet</span>
+            ) : (
+              <span className={mine.pnl > 0.005 ? "text-gain" : mine.pnl < -0.005 ? "text-loss" : "text-ink"}>
+                <NumberFlow value={mine.pnl} format={{ style: "currency", currency: "USD", signDisplay: "exceptZero" }} />
+                <span className="ml-1.5 text-xs font-normal">
+                  {mine.pnlFraction >= 0 ? "+" : ""}
+                  {(mine.pnlFraction * 100).toFixed(2)}%
+                </span>
+              </span>
+            )}
+          </Stat>
+          <Stat label="Your share of the vault">
+            {myShares === null || !live ? "…" : <NumberFlow value={myFraction} format={{ style: "percent", maximumFractionDigits: 1 }} />}
+          </Stat>
+          <Stat label="Room left for deposits">
+            {winding ? (
+              "Closed"
+            ) : !live ? (
+              "…"
+            ) : (
+              <NumberFlow value={Number(roomUsdc) / 1e6} format={{ style: "currency", currency: "USD", maximumFractionDigits: 0 }} />
+            )}
+          </Stat>
         </dl>
       ) : null}
       <div className="mt-4">
@@ -153,13 +173,13 @@ export function DepositWithdraw({
             owner && balance !== null ? (
               <>
                 Balance: {mode === "deposit" ? formatUsdc(balance) : `${formatShares(balance)} shares`}{" "}
-                {balance > 0n ? (
+                {maxAmount !== null && maxAmount > 0n ? (
                   <button
                     type="button"
                     className="font-medium text-accent-strong underline underline-offset-2"
-                    onClick={() => setAmount(formatUnits(balance, USDC_DECIMALS))}
+                    onClick={() => setAmount(formatUnits(maxAmount, USDC_DECIMALS))}
                   >
-                    Use max
+                    {mode === "deposit" && maxAmount < balance ? `Use the room left (${formatUsdc(maxAmount)})` : "Use max"}
                   </button>
                 ) : null}
               </>
@@ -205,5 +225,14 @@ export function DepositWithdraw({
         </p>
       ) : null}
     </section>
+  );
+}
+
+function Stat({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="bg-sunken px-3 py-2.5">
+      <dt className="text-xs text-ink-2">{label}</dt>
+      <dd className="mt-0.5 font-medium tabular text-ink">{children}</dd>
+    </div>
   );
 }
