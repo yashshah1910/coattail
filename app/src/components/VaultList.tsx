@@ -89,7 +89,7 @@ export function VaultList() {
   return (
     <div className="overflow-hidden rounded-lg border border-line">
       <div
-        role="row"
+        aria-hidden
         className="hidden grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))_minmax(0,1.3fr)] gap-6 border-b border-line bg-surface px-5 py-2.5 text-xs text-ink-2 md:grid"
       >
         <span>Vault</span>
