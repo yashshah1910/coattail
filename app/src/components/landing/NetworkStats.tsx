@@ -2,6 +2,7 @@
 
 import NumberFlow from "@number-flow/react";
 import { useConnection } from "@solana/wallet-adapter-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { fetchLiveState } from "@/lib/phoenix";
@@ -38,6 +39,23 @@ export function NetworkStats() {
     },
     { label: "Admin keys", value: "0" },
   ];
+
+  // A fresh network has nothing to count. Say so plainly instead of a row of zeros.
+  if (stats && stats.vaults === 0) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-y border-line px-4 py-5 sm:px-6">
+        <p className="text-ink-2">
+          <span className="font-medium text-ink">No vaults on this network yet.</span> The first caller sets the rules.
+        </p>
+        <div className="flex items-center gap-6 text-sm">
+          <span className="text-ink-2">No admin keys, so nobody can change them later.</span>
+          <Link href="/create" className="font-medium text-accent-strong underline-offset-4 hover:underline">
+            Create a vault
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <dl className="grid grid-cols-2 border-y border-line sm:grid-cols-4">
