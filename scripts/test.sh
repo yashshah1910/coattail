@@ -3,6 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo build-sbf --tools-version v1.58 --manifest-path programs/coattail/Cargo.toml --sbf-out-dir target/deploy
+# Test-only program that forwards an instruction, to show a trade called from another program is refused.
+cargo build-sbf --tools-version v1.58 --manifest-path programs/cpi-probe/Cargo.toml --sbf-out-dir target/deploy
 cargo test -p coattail --lib
 PHOENIX_MAINNET_BPF_PROGRAMS=1 \
 PHOENIX_MAINNET_BPF_PROGRAM_CACHE_DIR="$PWD/target/deploy/.cache" \

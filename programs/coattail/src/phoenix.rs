@@ -111,6 +111,7 @@ pub fn check_arena_headers(global_config: &AccountInfo, gti: &[AccountInfo], atb
     Ok(())
 }
 
+const TRANSACTION_LEVEL_STACK_HEIGHT: usize = 1;
 pub const INSTRUCTIONS_SYSVAR: Pubkey = pubkey!("Sysvar1nstructions1111111111111111111111111");
 const COMPUTE_BUDGET_PROGRAM: Pubkey = pubkey!("ComputeBudget111111111111111111111111111111");
 
@@ -126,15 +127,24 @@ pub fn require_trade_runs_alone(ix_sysvar: &AccountInfo) -> Result<()> {
         require!(o + 2 <= d.len(), CoattailError::TradeNotAlone);
         Ok(u16::from_le_bytes([d[o], d[o + 1]]) as usize)
     };
+    // A trade must be the transaction's own instruction, not called from another program: a wrapper
+    // could move the mark and then call `trade` inside one instruction, which the loop below can't see.
+    require!(
+        anchor_lang::solana_program::instruction::get_stack_height() == TRANSACTION_LEVEL_STACK_HEIGHT,
+        CoattailError::TradeNotAlone
+    );
     // Layout: u16 count, u16 offsets[count], instructions..., and the current index in the last 2 bytes.
     let current = u16_at(d.len() - 2)?;
-    for i in 0..current {
+    let program_of = |i: usize| -> Result<Pubkey> {
         let start = u16_at(2 + 2 * i)?;
         let accounts = u16_at(start)?;
-        let program_at = start + 2 + 33 * accounts;
-        require!(program_at + 32 <= d.len(), CoattailError::TradeNotAlone);
-        let program = Pubkey::new_from_array(d[program_at..program_at + 32].try_into().unwrap());
-        require_keys_eq!(program, COMPUTE_BUDGET_PROGRAM, CoattailError::TradeNotAlone);
+        let at = start + 2 + 33 * accounts;
+        require!(at + 32 <= d.len(), CoattailError::TradeNotAlone);
+        Ok(Pubkey::new_from_array(d[at..at + 32].try_into().unwrap()))
+    };
+    require_keys_eq!(program_of(current)?, crate::ID, CoattailError::TradeNotAlone);
+    for i in 0..current {
+        require_keys_eq!(program_of(i)?, COMPUTE_BUDGET_PROGRAM, CoattailError::TradeNotAlone);
     }
     Ok(())
 }

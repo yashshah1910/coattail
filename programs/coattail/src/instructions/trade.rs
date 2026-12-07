@@ -96,6 +96,9 @@ pub fn trade_handler<'info>(
         CoattailError::OutsidePriceBand
     );
 
+    // Equity before the order, at the same mark: what the trade then does to it includes Phoenix's fees.
+    let equity_pre = phoenix::view_margin(&p)?.equity().max(0);
+
     // 2. One order for the whole vault: caller and followers get the same fill by construction.
     let seeds: &[&[u8]] = vault_seeds!(v);
     let client_order_id = Clock::get()?.slot as u128;
@@ -129,8 +132,12 @@ pub fn trade_handler<'info>(
     // 4. Daily cost cap, after the leverage check. The band limits each order; this limits what fills away from the mark can
     // cost the vault over a day, so a caller can't drain it by trading against their own orders.
     let tick_size = phoenix::orderbook_tick_size(a.orderbook.as_ref(), v.phoenix.asset_id)?;
-    let cost = math::fill_cost(side == SIDE_BID, fill.base_lots, fill.quote_lots, pre.mark_price_ticks, tick_size)
+    let price_cost = math::fill_cost(side == SIDE_BID, fill.base_lots, fill.quote_lots, pre.mark_price_ticks, tick_size)
         .ok_or(error!(CoattailError::MathError))?;
+    // Fees don't show in the fill's price, so also count what the trade took from equity; trading
+    // back and forth at the mark, paying fees each time, uses up the allowance too.
+    let equity_drop = u64::try_from((equity_pre - equity).max(0)).map_err(|_| error!(CoattailError::MathError))?;
+    let cost = price_cost.max(equity_drop);
     let now_hour = Clock::get()?.unix_timestamp.div_euclid(3_600);
     let b = &mut a.budget;
     if b.vault == Pubkey::default() {

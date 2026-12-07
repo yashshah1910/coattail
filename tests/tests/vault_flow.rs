@@ -4,7 +4,7 @@
 
 use coattail_tests::*;
 use phoenix_rise_litesvm_test::{MakerLiquidity, SdkLocalnetContext, SdkLocalnetProgram, find_sdk_localnet_program_paths};
-use solana_instruction::Instruction;
+use solana_instruction::{AccountMeta, Instruction};
 use solana_pubkey::Pubkey;
 
 const SYMBOL: &str = "SOL";
@@ -63,6 +63,7 @@ fn setup() -> Option<World> {
 
     let mut ctx = SdkLocalnetContext::builder(paths)
         .extra_program(SdkLocalnetProgram::new(program_id(), so))
+        .extra_program(SdkLocalnetProgram::new(cpi_probe_id(), concat!(env!("CARGO_MANIFEST_DIR"), "/../target/deploy/cpi_probe.so")))
         .build()
         .expect("local exchange");
 
@@ -500,6 +501,37 @@ fn deposits_and_withdrawals_leave_a_spread_for_other_holders() {
     ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 1_000 * USDC)], "follower"), "follower deposit");
     let shares = token_balance(&w.ctx, &shares_ata);
     assert_eq!(shares, 999 * USDC, "1,000 USDC buys 999 shares at 1.0 after the spread");
+}
+
+/// Test-only program that forwards an instruction (programs/cpi-probe).
+fn cpi_probe_id() -> Pubkey {
+    "BzRdy9Ls9Dpp2H7Qtm2Ek3AYP1kg1ijb4mFqMT49XhaW".parse().unwrap()
+}
+
+#[test]
+fn a_trade_called_from_another_program_is_refused() {
+    let Some(mut w) = setup() else { return };
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    let size = units_to_lots(&w.ctx, SYMBOL, 1.0);
+    let limit = usd_to_ticks(&w.ctx, SYMBOL, 151.0);
+    // A wrapper program could move Phoenix's mark and then call `trade` inside one instruction, where
+    // the earlier-instruction check can't see it. The caller's signature passes through, so only the
+    // stack-height check stops it.
+    let trade = w.keys.trade(w.caller, 0, size, limit, false);
+    let mut data = anchor_disc("global:forward").to_vec();
+    data.extend_from_slice(&(trade.data.len() as u32).to_le_bytes());
+    data.extend_from_slice(&trade.data);
+    let mut accounts = vec![AccountMeta::new_readonly(trade.program_id, false)];
+    accounts.extend(trade.accounts.iter().cloned());
+    let wrapped = Instruction { program_id: cpi_probe_id(), accounts, data };
+    expect_err(send(&mut w.ctx, vec![wrapped], "caller"), "TradeNotAlone");
+    // The same trade sent directly goes through.
+    ok(send(&mut w.ctx, vec![trade], "caller"), "direct trade");
+}
+
+fn anchor_disc(name: &str) -> [u8; 8] {
+    let h = <sha2::Sha256 as sha2::Digest>::digest(name.as_bytes());
+    h[..8].try_into().unwrap()
 }
 
 #[test]
