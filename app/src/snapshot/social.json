@@ -1,125 +1,135 @@
 {
   "comments": {
-    "7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn": [
+    "7i84BwTGUXm4YFwi5PQgcYvLqctNdBxCXh6ZTtxNhgcx": [
+      {
+        "id": "seed06",
+        "role": "holder",
+        "share": 0.49988319379358903,
+        "signature": "3uLtH3DTqVTPJ6uBZvHzLR2K4dxonGpN2SH1wX7ox7j9uw8SQoYNCMyayjn1P71SPJBhjkLhJyvPs85hFvYdw1y3",
+        "signedAt": "2026-12-19T15:32:13.000Z",
+        "text": "Two trades, both closed within two days, never above 1x. Exactly what I wanted from this one.",
+        "vault": "7i84BwTGUXm4YFwi5PQgcYvLqctNdBxCXh6ZTtxNhgcx",
+        "wallet": "6efdMc5ZaBzHtWAiZb6k5TiT2uMWvAByLHRXiFBosgew"
+      }
+    ],
+    "EK3WdEeSpW13L1UdS6nSgZ8TB3N69dV7RbtjA5C7Hkgx": [
       {
         "id": "seed01",
         "role": "holder",
-        "share": 0.38918335033591633,
-        "signature": "2AeodfFV4fefwLMsXwsaNtPW6514bFfPnLuCKZ73qvkgUGtpobBJgZr6zPyyzgeQdz6zQvXLJH5kP2iwf6Gmtnw",
-        "signedAt": "2026-12-07T22:27:53.000Z",
+        "share": 0.3844422622159022,
+        "signature": "26QrFcogw9MErM7zDbjBMTiDTscmxV28asvvwfxQcjU5SGuGVe7UxuQrWLARKRehy1M3rPJXeAyk3i4rLZT8uGev",
+        "signedAt": "2026-12-07T23:31:27.000Z",
         "text": "In with 2,500. What's the plan if SOL loses 56?",
-        "vault": "7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn",
-        "wallet": "6pJ45er9AcNiwf5UUBCPLR4tnR3kYV3ao9CZAuAwHH2m"
+        "vault": "EK3WdEeSpW13L1UdS6nSgZ8TB3N69dV7RbtjA5C7Hkgx",
+        "wallet": "DvKUD2ULaGs7UikSqTjzrUKVpuod9LtFSbzEuHBKSMWS"
       },
       {
         "id": "seed02",
         "role": "caller",
-        "share": 0.1656987023040447,
-        "signature": "2QuV2phPBprWyqWHxvb7sQrWp5X2ZWMZ4cGW6vndRbRDr1pxcGiV1NFHBdftRoA9kzNFQsxu8vvhCH8KiVuh6e7u",
-        "signedAt": "2026-12-07T23:27:53.000Z",
+        "share": 0.18570135500291923,
+        "signature": "3uk3zU5o968P4zU7AnVUxt8NYAUB9vtDpCULi2aPJ9srtnBtLE2wsUqWytLqM18AH8e92CCAekXhVJrmddEH2xqY",
+        "signedAt": "2026-12-08T00:31:27.000Z",
         "text": "Half size under 56 and flat under 54.5. I'll post here before I add again.",
-        "vault": "7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn",
-        "wallet": "BQg3ow2s3dvMysHA5TbC91nTJAzdJwBXLHVjMXXzGEVN"
+        "vault": "EK3WdEeSpW13L1UdS6nSgZ8TB3N69dV7RbtjA5C7Hkgx",
+        "wallet": "7ZDitqwJVMQ15fWEtCknMb7R6T13hNHoWvj2QiAjpei7"
       },
       {
         "id": "seed03",
         "role": "holder",
-        "share": 0.0898597729395472,
-        "signature": "BX4BJtF3YJeXXximdUi4n6mUQua5gzbQLDBgjivWTQYAXr1PJdAMDV78Jo8WtvJrYEbfMvdpVXQWihVjX7jyc7S",
-        "signedAt": "2026-12-24T15:58:29.000Z",
+        "share": 0.0806297070788293,
+        "signature": "3Rq5H4ApCXfF8t5L8jC3QRycxfSCgy4twnL2pUZfhU5QmuLeBKK6HrB2xVC2JQuxDTPLLReCrxffurkxpLd6715Y",
+        "signedAt": "2026-12-23T23:02:21.000Z",
         "text": "Joined after the first leg. Nice to see the profit share only kicked in above the old high.",
-        "vault": "7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn",
-        "wallet": "DNW1RHxTDpD2vA6VJ6Y27mpSazyq153RLMZkUWpZ2JWi"
+        "vault": "EK3WdEeSpW13L1UdS6nSgZ8TB3N69dV7RbtjA5C7Hkgx",
+        "wallet": "A5o6fQHAzRkjMJkg9aDJBTF9j3Vni3fuzFofEX51wTiw"
       },
       {
         "id": "seed04",
-        "role": "holder",
-        "share": 0.23334321720355225,
-        "signature": "5wT3WkoqHcoCeRRKK7NW7DnjBXLZbtuhPe7vvWvdDWh4gbHknc1oZSP9Gwtj8N5e32XwBnEwBRn4PHM68TBj2nax",
-        "signedAt": "2026-12-26T12:28:31.000Z",
-        "text": "Trimming 40 into 66 was a good call.",
-        "vault": "7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn",
-        "wallet": "97dTfGTT2tgpmt8v7RDQTz32c7TM2d4jknwRkb4f8KYQ"
-      }
-    ],
-    "7TzDM2cBci9UTV26noZsS2fWNMN8UZiaDNYbSMyxrvgM": [
-      {
-        "id": "seed06",
-        "role": "holder",
-        "share": 0.4542974079126876,
-        "signature": "3MbDgM97FkLLPYqTQBa8HQ1dYBN6tMsoqjGfdbhwo5wA9MoDeJqKcyCpuVTKdeitUvVfthrSuyUfSREU5YdvJSKw",
-        "signedAt": "2026-12-17T17:58:17.000Z",
-        "text": "Stopped out at 59. Down on this one, but the size was small and the rules capped the damage.",
-        "vault": "7TzDM2cBci9UTV26noZsS2fWNMN8UZiaDNYbSMyxrvgM",
-        "wallet": "Cek57uL71HpCWXJmNxktbSmi8AZaN5t1cBifSJDLgGwk"
-      },
-      {
-        "id": "seed07",
-        "role": "visitor",
-        "share": 0.0,
-        "signature": "37GTzr6UW6CKfgwv9wZBhrQeBfvP8BwCAPMRDpCs4LG6D4QBQCAt6Y3EjUoayzwkuinbrxjaDa8hFmKgKEtKXVmr",
-        "signedAt": "2026-12-18T13:38:17.000Z",
-        "text": "Taking my money out after the stop. One transaction, my slice was closed for me.",
-        "vault": "7TzDM2cBci9UTV26noZsS2fWNMN8UZiaDNYbSMyxrvgM",
-        "wallet": "6ajPrjV3HeYMvFyWamTYWtnDz7bb9mH9VZZJ4ELVhjXZ"
-      },
-      {
-        "id": "seed08",
         "role": "caller",
-        "share": 0.5457025920873124,
-        "signature": "2LGbfYDdqkN59PzQVPsks2xBYstefooy4Yqij248HSDXDn3GvfV1Me5AA3bH7WAoQP12aJFd3fcMMzJvrAMiWgYu",
-        "signedAt": "2026-12-31T03:48:39.000Z",
-        "text": "Second stop at 61.5. Sizing down until the trend is clearer. Everyone can still leave any time.",
-        "vault": "7TzDM2cBci9UTV26noZsS2fWNMN8UZiaDNYbSMyxrvgM",
-        "wallet": "5kVuJKYSyVp3x3qBLpMY6dUPcHhHRp1kPKFYcTNAospU"
-      }
-    ],
-    "Ajy8tLPYW2g8Nv7PKRMuMabeU8u5uEhJHDHmTbCxpRLY": [
+        "share": 0.18570135500291923,
+        "signature": "5JG3TS2R9CtwSdxRgYj3SjZuP6BVZdN8sMUvpVuWFE2vvgvGxez34MmTwuN2G3xWJ8crUTjzVUuDTK7ocBbmE2kZ",
+        "signedAt": "2026-12-14T20:47:00.000Z",
+        "text": "Cut 40 at 59. I'll add back if 57.5 holds; the rest stays on.",
+        "vault": "EK3WdEeSpW13L1UdS6nSgZ8TB3N69dV7RbtjA5C7Hkgx",
+        "wallet": "7ZDitqwJVMQ15fWEtCknMb7R6T13hNHoWvj2QiAjpei7"
+      },
       {
         "id": "seed05",
         "role": "holder",
-        "share": 0.5997598559135481,
-        "signature": "5tJ7yLPwSXpdTJxqnXtU48LYxonj8hfA4Bx1fRpaL2qHAeY9LwjUNmV9ewuP8yZQ6h2DoaySSJqgjJi5knHw9oPy",
-        "signedAt": "2026-12-21T14:28:23.000Z",
-        "text": "Two trades, both closed within two days, never above 1x. Exactly what I wanted from this one.",
-        "vault": "Ajy8tLPYW2g8Nv7PKRMuMabeU8u5uEhJHDHmTbCxpRLY",
-        "wallet": "CZUdbf78byrZ3WrX4uaKSXM7L215R4kMbgcpdnENoHJ5"
+        "share": 0.2305005962280795,
+        "signature": "3Esz1M1fyi7t6HzLUZzfRMnKrP9Y66zbazcRfnoVyBWUquGEkj6J9Kf9EXxpqkJ8aFrENg8GX637AURVPD5Mf8Uw",
+        "signedAt": "2026-12-25T19:32:27.000Z",
+        "text": "Trimming 40 into 66 was a good call.",
+        "vault": "EK3WdEeSpW13L1UdS6nSgZ8TB3N69dV7RbtjA5C7Hkgx",
+        "wallet": "DbG1t75vocp6bpT7CZst8aZN3cprWRABhwsoEEnFowpk"
+      }
+    ],
+    "Fsb2Lj5HyqbDuCgeUquAhEV5gRT14Q7QKwff6jLVEqaD": [
+      {
+        "id": "seed07",
+        "role": "holder",
+        "share": 0.4542974079126876,
+        "signature": "zBUivfFtRDNdrYiyJUqf5MYJTDMGDE59uD3Ejp9cyE3CAaGmMewzsjrHgr2abFVd4h7oF9zSPmecc6DPy51iHbt",
+        "signedAt": "2026-12-15T19:02:03.000Z",
+        "text": "Stopped out at 59. Down on this one, but the size was small and the rules capped the damage.",
+        "vault": "Fsb2Lj5HyqbDuCgeUquAhEV5gRT14Q7QKwff6jLVEqaD",
+        "wallet": "3TPqy8wKLTDy3sAy1VhBcru2J7Z3dCmbPKzZfmetnoUP"
+      },
+      {
+        "id": "seed08",
+        "role": "visitor",
+        "share": 0.0,
+        "signature": "YeFkNSf2qRQoeLqXVZq3Ur8NS7JoxpBo4FrjTksVmfzxvgpD1M6FU4GegSHh9hxaGUBFeei1Dbdd9yMTE2vDSih",
+        "signedAt": "2026-12-16T14:42:03.000Z",
+        "text": "Taking my money out after the stop. One transaction, my slice was closed for me.",
+        "vault": "Fsb2Lj5HyqbDuCgeUquAhEV5gRT14Q7QKwff6jLVEqaD",
+        "wallet": "971g5K3jYLD5Ucumr6g9g9Lbr2vDkMe7hNM7SGJaiZfH"
+      },
+      {
+        "id": "seed09",
+        "role": "caller",
+        "share": 0.5457025920873124,
+        "signature": "3Cc8KbahqUS2RzFzqwESpEYnDpfsZMSUrp5QJLMzB7piAhyPPwzNAGHEfKwBQju9GmbSrUUbxUTC9sC1CKUtpQFr",
+        "signedAt": "2026-12-30T10:52:38.000Z",
+        "text": "Second stop at 61.5. Sizing down until the trend is clearer. Everyone can still leave any time.",
+        "vault": "Fsb2Lj5HyqbDuCgeUquAhEV5gRT14Q7QKwff6jLVEqaD",
+        "wallet": "FEwYaixr8RMDjQaqtEeidJLHBkAQmN57ikVVdoGzadBW"
       }
     ]
   },
   "profiles": {
-    "7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn": {
-      "bio": "SOL swing trades, a few days to a week. I size in steps and trim into strength.",
-      "caller": "BQg3ow2s3dvMysHA5TbC91nTJAzdJwBXLHVjMXXzGEVN",
-      "name": "Rahul",
-      "signature": "3E9ZfDZcW7pBHKvC8SdYpTN94U1akDVDagTXgm3ScMKhjVBxUtuj3otWgidozeUW1yBdegBTmSbRL61B3JmuDyi2",
-      "signedAt": "2026-12-07T21:37:53.000Z",
-      "telegram": "",
-      "vault": "7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn",
-      "verified": {},
-      "website": "",
-      "x": ""
-    },
-    "7TzDM2cBci9UTV26noZsS2fWNMN8UZiaDNYbSMyxrvgM": {
-      "bio": "Trend following on SOL with tight stops. Small size while I build a record.",
-      "caller": "5kVuJKYSyVp3x3qBLpMY6dUPcHhHRp1kPKFYcTNAospU",
-      "name": "Arjun",
-      "signature": "3ckujfZ4jLQBMQhJYH5Gxt2y1R3NkpXedFZyKqtJsjqwbnYbbDQUQhjrHU3ciijDP3iNQptmZPiLVSaE5HN62wbd",
-      "signedAt": "2026-12-07T21:41:13.000Z",
-      "telegram": "",
-      "vault": "7TzDM2cBci9UTV26noZsS2fWNMN8UZiaDNYbSMyxrvgM",
-      "verified": {},
-      "website": "",
-      "x": ""
-    },
-    "Ajy8tLPYW2g8Nv7PKRMuMabeU8u5uEhJHDHmTbCxpRLY": {
+    "7i84BwTGUXm4YFwi5PQgcYvLqctNdBxCXh6ZTtxNhgcx": {
       "bio": "Short-term SOL trades at low leverage, long or short. In and out within a few days.",
-      "caller": "6QcVGAnMWAxRTHpjQGvssrwPcaja8azV9PsbAJkEQEBJ",
+      "caller": "7zMA27XWxVC5Rrd4pr8PDTZnhXPgMAk5Pe1Ch6MswrSe",
       "name": "Mei",
-      "signature": "tdtTdSjkDvRK3d2ZGX3LjE6NvmBpbc7GrrWkT8LF5nmCyHP4ZmDi1kfDNDobAv6prVQHgnhmTkcQMcAyh2j7Uh2",
-      "signedAt": "2026-12-07T21:39:33.000Z",
+      "signature": "4JWSDqGTr88emTreGihDdmod6g3NfiQ49LjZ7k6NRoHDPkmZKoUT5617QMCzhp5CdqLWapWX5NaPPj5xFFS1UNpR",
+      "signedAt": "2026-12-07T22:43:07.000Z",
       "telegram": "",
-      "vault": "Ajy8tLPYW2g8Nv7PKRMuMabeU8u5uEhJHDHmTbCxpRLY",
+      "vault": "7i84BwTGUXm4YFwi5PQgcYvLqctNdBxCXh6ZTtxNhgcx",
+      "verified": {},
+      "website": "",
+      "x": ""
+    },
+    "EK3WdEeSpW13L1UdS6nSgZ8TB3N69dV7RbtjA5C7Hkgx": {
+      "bio": "SOL swing trades, a few days to a week. I size in steps and trim into strength.",
+      "caller": "7ZDitqwJVMQ15fWEtCknMb7R6T13hNHoWvj2QiAjpei7",
+      "name": "Rahul",
+      "signature": "4R7cW3LBCaN5bhdaBkajyY8zW4ZUxHDQkbnu4cmB49TKXufA1rom6742hpHUWZ2Ur7rR4uUgPhDghJuBBqgB1BtD",
+      "signedAt": "2026-12-07T22:41:27.000Z",
+      "telegram": "",
+      "vault": "EK3WdEeSpW13L1UdS6nSgZ8TB3N69dV7RbtjA5C7Hkgx",
+      "verified": {},
+      "website": "",
+      "x": ""
+    },
+    "Fsb2Lj5HyqbDuCgeUquAhEV5gRT14Q7QKwff6jLVEqaD": {
+      "bio": "Trend following on SOL with tight stops. Small size while I build a record.",
+      "caller": "FEwYaixr8RMDjQaqtEeidJLHBkAQmN57ikVVdoGzadBW",
+      "name": "Arjun",
+      "signature": "4PKzwmsWCtyhvUga27zgUHooUdRnJoMeygEceQT5QEw1Qz6EnsgjoZctcRGiX8fvr2B58iA4rLGegqBwqUQKv8a7",
+      "signedAt": "2026-12-07T22:44:47.000Z",
+      "telegram": "",
+      "vault": "Fsb2Lj5HyqbDuCgeUquAhEV5gRT14Q7QKwff6jLVEqaD",
       "verified": {},
       "website": "",
       "x": ""
