@@ -60,7 +60,9 @@ export function HoldersPanel({ vault, live, events }: { vault: Vault; live: Live
   }, [connection, key]);
 
   const m = marketParamsFor(vault.phoenix.market);
-  const total = holders?.reduce((s, h) => s + h.shares, 0n) ?? 0n;
+  // Percentages are of all shares, so holders we could not list (e.g. share transfers) are not overstated.
+  const listed = holders?.reduce((s, h) => s + h.shares, 0n) ?? 0n;
+  const total = live && live.totalShares > listed ? live.totalShares : listed;
   const size = live?.asset ? lotsToUnits(live.asset.baseLots, m) : 0;
   const mark = live?.asset ? ticksToUsd(live.asset.markPriceTicks, m) : null;
 
