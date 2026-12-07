@@ -5,8 +5,9 @@
  * For local demos only. The key never leaves this browser, but localStorage is not a safe place for
  * a key that holds real funds.
  */
+import { ed25519 } from "@noble/curves/ed25519";
 import {
-  BaseSignerWalletAdapter,
+  BaseMessageSignerWalletAdapter,
   WalletName,
   WalletNotConnectedError,
   WalletReadyState,
@@ -70,7 +71,7 @@ export function resetDemoWallet() {
   }
 }
 
-export class DemoWalletAdapter extends BaseSignerWalletAdapter<"Demo wallet"> {
+export class DemoWalletAdapter extends BaseMessageSignerWalletAdapter<"Demo wallet"> {
   name = DEMO_WALLET_NAME;
   url = "https://solana.com/developers";
   icon = ICON;
@@ -118,5 +119,12 @@ export class DemoWalletAdapter extends BaseSignerWalletAdapter<"Demo wallet"> {
     if (isVersionedTransaction(tx)) tx.sign([kp]);
     else tx.partialSign(kp);
     return tx;
+  }
+
+  async signMessage(message: Uint8Array): Promise<Uint8Array> {
+    const kp = this._keypair;
+    if (!kp) throw new WalletNotConnectedError();
+    // A Solana secret key is the 32-byte ed25519 seed followed by the public key.
+    return ed25519.sign(message, kp.secretKey.slice(0, 32));
   }
 }
