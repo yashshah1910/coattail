@@ -9,16 +9,44 @@ import { RPC_URL, marketLabel } from "@/config";
 import { loadMarket } from "@/lib/markets";
 import { bpsToMultiple, bpsToPercent, formatDuration, percent, shortAddress } from "@/lib/format";
 import { fetchLiveState, type LiveState } from "@/lib/phoenix";
-import { callerStakeFraction, capacityUsed, fetchAllVaults, type Vault } from "@/lib/vault";
+import { callerStakeFraction, capacityUsed, fetchAllVaults, remainingCapacityShares, type Vault } from "@/lib/vault";
 import { Button, Meter, StatusBadge } from "./ui";
 
 type Row = { vault: Vault; live: LiveState | null };
+type ProfileLite = { name: string; x: string; telegram: string; verified: { x: boolean; telegram: boolean } };
+type Sort = "value" | "return" | "room";
+
+const SORTS: { id: Sort; label: string }[] = [
+  { id: "value", label: "Largest" },
+  { id: "return", label: "Best return" },
+  { id: "room", label: "Most room" },
+];
+
+function roomUsd(r: Row): number {
+  if (!r.live?.navKnown || r.vault.status !== "Active") return 0;
+  return (Number(remainingCapacityShares(r.vault, r.live.followerSupply)) / 1e6) * r.live.navPerShare;
+}
 
 export function VaultList() {
   const { connection } = useConnection();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [profiles, setProfiles] = useState<Record<string, ProfileLite>>({});
+  const [sort, setSort] = useState<Sort>("value");
+  const [onlyOpen, setOnlyOpen] = useState(false);
+  const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/profiles")
+      .then((r) => r.json())
+      .then((j: { profiles?: Record<string, ProfileLite> }) => alive && setProfiles(j.profiles ?? {}))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -86,7 +114,72 @@ export function VaultList() {
       </div>
     );
   }
+  const q = query.trim().toLowerCase();
+  const visible = rows
+    .filter((r) => !onlyOpen || (r.vault.status === "Active" && roomUsd(r) >= 1))
+    .filter((r) => {
+      if (!q) return true;
+      const p = profiles[r.vault.address.toBase58()];
+      return [r.vault.address.toBase58(), r.vault.caller.toBase58(), p?.name, p?.x, p?.telegram, marketLabel(r.vault.phoenix.market)]
+        .filter(Boolean)
+        .some((t) => String(t).toLowerCase().includes(q));
+    })
+    .sort((a, b) =>
+      sort === "return"
+        ? (b.live?.navKnown ? b.live.navPerShare : -Infinity) - (a.live?.navKnown ? a.live.navPerShare : -Infinity)
+        : sort === "room"
+          ? roomUsd(b) - roomUsd(a)
+          : Number((b.live?.nav ?? 0n) - (a.live?.nav ?? 0n)),
+    );
+
   return (
+    <>
+    <div className="mb-4 flex flex-wrap items-center gap-3">
+      <label htmlFor="vault-search" className="sr-only">
+        Search vaults
+      </label>
+      <input
+        id="vault-search"
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search by caller, handle or address"
+        className="h-10 min-w-0 flex-1 basis-56 rounded-md border border-line-strong bg-sunken px-3 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
+      />
+      <div role="radiogroup" aria-label="Sort vaults" className="flex rounded-md border border-line p-0.5 text-sm">
+        {SORTS.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            role="radio"
+            aria-checked={sort === o.id}
+            onClick={() => setSort(o.id)}
+            className={sort === o.id ? "rounded bg-raised px-2.5 py-1.5 text-ink" : "rounded px-2.5 py-1.5 text-ink-2 hover:text-ink"}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-2">
+        <input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} className="size-4 accent-[var(--accent)]" />
+        Taking deposits
+      </label>
+    </div>
+    {visible.length === 0 ? (
+      <div className="rounded-lg border border-dashed border-line-strong px-5 py-10 text-center text-sm text-ink-2">
+        No vaults match.{" "}
+        <button
+          type="button"
+          className="font-medium text-accent-strong underline underline-offset-2"
+          onClick={() => {
+            setQuery("");
+            setOnlyOpen(false);
+          }}
+        >
+          Clear filters
+        </button>
+      </div>
+    ) : (
     <div className="overflow-hidden rounded-lg border border-line">
       <div
         aria-hidden
@@ -100,17 +193,19 @@ export function VaultList() {
         <span>Rules</span>
       </div>
       <ul>
-        {rows.map((r) => (
+        {visible.map((r) => (
           <li key={r.vault.address.toBase58()} className="border-b border-line last:border-b-0">
-            <VaultRow {...r} />
+            <VaultRow {...r} profile={profiles[r.vault.address.toBase58()]} />
           </li>
         ))}
       </ul>
     </div>
+    )}
+    </>
   );
 }
 
-function VaultRow({ vault, live }: Row) {
+function VaultRow({ vault, live, profile }: Row & { profile?: ProfileLite }) {
   const m = vault.mandate;
   const market = marketLabel(vault.phoenix.market);
   const supply = live?.followerSupply ?? 0n;
@@ -129,8 +224,22 @@ function VaultRow({ vault, live }: Row) {
           <span className="text-base font-semibold">{market}</span>
           <StatusBadge status={vault.status} />
         </div>
-        <p className="mt-0.5 text-sm text-ink-2">
-          Caller <span className="chain text-ink">{shortAddress(vault.caller)}</span>
+        <p className="mt-0.5 flex items-center gap-1.5 text-sm text-ink-2">
+          {profile?.name ? (
+            <span className="font-medium text-ink">{profile.name}</span>
+          ) : (
+            <>
+              Caller <span className="chain text-ink">{shortAddress(vault.caller)}</span>
+            </>
+          )}
+          {profile && (profile.verified.x || profile.verified.telegram) ? (
+            <span className="inline-flex items-center gap-0.5 text-xs text-gain" title="Has a verified X or Telegram account">
+              <svg aria-hidden viewBox="0 0 12 12" className="size-3">
+                <path d="M2.5 6.2 5 8.5l4.5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              Verified
+            </span>
+          ) : null}
         </p>
       </div>
       <Cell label="Since launch">
