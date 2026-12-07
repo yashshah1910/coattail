@@ -10,7 +10,7 @@ pub const VAULT_PHUSD_SEED: &[u8] = b"vault_phusd";
 pub struct Mandate {
     /// Max position notional / vault equity, in bps (30_000 = 3x).
     pub max_leverage_bps: u32,
-    /// Max distance of an order's limit price from the pre-trade mark price, in bps.
+    /// Max distance of an order's limit price from the pre-trade mark price, in bps (at most 1%).
     pub price_band_bps: u16,
     /// Caller must own at least this share of the vault, in bps (1_000 = 10%).
     pub min_caller_stake_bps: u16,
@@ -23,7 +23,7 @@ pub struct Mandate {
 impl Mandate {
     pub fn is_valid(&self) -> bool {
         (10_000..=100_000).contains(&self.max_leverage_bps)
-            && (1..=500).contains(&self.price_band_bps)
+            && (1..=100).contains(&self.price_band_bps)
             && (100..=5_000).contains(&self.min_caller_stake_bps)
             && self.profit_share_bps <= 5_000
             && self.caller_notice_secs >= 60

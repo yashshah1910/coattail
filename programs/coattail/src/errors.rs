@@ -30,4 +30,8 @@ pub enum CoattailError {
     InsufficientFreeCollateral,
     #[msg("Phoenix account data could not be read")]
     PhoenixDataError,
+    #[msg("Phoenix queued or shortened this withdrawal; nothing was changed, try again shortly")]
+    WithdrawalQueued,
+    #[msg("Deposits must be at least 1 USDC")]
+    BelowMinimumDeposit,
 }
