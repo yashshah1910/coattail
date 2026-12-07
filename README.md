@@ -97,7 +97,7 @@ Every `trade` call runs these steps in one Solana transaction. If any step fails
 |---|---|
 | Vault program (`programs/coattail`) | Done: create, deposit, withdraw, trade, exit notice, profit share |
 | Accounting unit tests | 17 passing (`cargo test -p coattail --lib`) |
-| Integration tests against Phoenix's mainnet programs in LiteSVM | 15 passing (`scripts/test.sh`) |
+| Integration tests against Phoenix's mainnet programs in LiteSVM | 17 passing (`scripts/test.sh`, also run in CI) |
 | Web app (`app/`) | Done: vault list, vault page (summary, tabs, what-if simulator, caller profile with verified accounts, wallet-signed discussion, optional Claude assistant) with each follower's profit and loss, portfolio across vaults, deposit/withdraw, caller console with live check rail and a max-size-within-cap helper, create vault with term-sheet preview |
 | Follow Blink (Solana Actions) | Done; the deposit transaction it builds simulates successfully on the fork |
 | CI (program unit tests, app lint/typecheck/tests/build) | Runs on every push |
@@ -114,7 +114,8 @@ Integration tests load the real Phoenix, Ember and Hawkeye program binaries from
 - mandates below the floors (a 1% stake, a one-minute notice) are refused
 - round trips at the band edge are refused once their cost versus the mark passes 0.5% of the vault in 24 hours (`TradeBudgetExceeded`), and allowed again once those fills are a day old
 - closing a position against the caller's own bids at the band edge is stopped at 1% of the vault, before the position is gone (reduce-only trades are not a way around the cap)
-- arena accounts not owned by Phoenix are refused
+- arena accounts not owned by Phoenix are refused, and a new vault's PhUSD mint, global vault, perp asset map, withdrawal queue and Ember accounts must match Phoenix's global configuration and Ember's own PDAs
+- a withdrawal that names no minimum payout is refused if closing its slice would cost more than 0.5% (against band-edge bids); with an explicit minimum it goes through
 - a withdrawal with no trades returns the full deposit less at most Phoenix's fee, charged once
 
 ## Run the demo on a mainnet fork
@@ -178,7 +179,8 @@ What the program guarantees, and where it stops. Unaudited; do not use with fund
 **Known limits**
 - **Self-dealing is bounded, not eliminated.** A dishonest caller with resting orders on Phoenix could trade the vault against them at up to the band (at most 1%) from the mark. The program measures each fill against the mark read before the order and keeps hourly totals for the last 25 hours, so every fill in any 24-hour span is counted. Trades that add risk are refused once that total passes 0.5% of the vault; reduce-only trades may use a reserve up to 1%, so a caller can still cut risk after the opening limit is used, and are refused beyond it (`TradeBudgetExceeded`). Fills at or better than the mark cost nothing and are never refused. So the most a caller can extract this way is 1% of the vault in any 24 hours. Their own stake bears only its pro-rata share of that loss, so at a 10% stake a caller could still net up to about 0.9% of the vault a day; every such trade is public on-chain and shows on the vault page. Trading ahead of the vault from a personal account is only bounded to the extent it shows up as fills away from the pre-trade mark.
 - **The program is upgradeable while in testing.** It has no admin instruction, but whoever holds the upgrade authority could deploy new code. Before mainnet the upgrade authority is removed (`solana program set-upgrade-authority --final`) or handed to a timelocked multisig.
-- Phoenix arena accounts passed to the program must be owned by Phoenix; anything else is refused.
+- Phoenix arena accounts passed to the program must be owned by Phoenix, and at creation every Phoenix and Ember account a vault will use is checked against Phoenix's global configuration and Ember's PDAs.
+- **Withdrawals pay for closing their own slice.** The withdrawer sets a minimum payout (the app defaults to 0.25% below the pro-rata value plus fees); a withdrawal that sets none gets a program default of at most 0.5% of the slice's value, so resting orders at the band edge can't take the full 1% from it.
 - The caller lockup covers the caller's stake. Money the caller holds through another wallet as a follower is just a follower's: it can leave any time, like everyone else's.
 - Withdrawals depend on Phoenix: a slice that can't close inside the band, a queued Phoenix withdrawal, or a payout under the follower's minimum makes the withdrawal revert until conditions allow it.
 - NAV uses Phoenix's mark (via Hawkeye); deposits and withdrawals price at the mark in that slot.
