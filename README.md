@@ -33,7 +33,7 @@ Crypto traders with a following ("callers") post trades in Telegram and Discord.
 | 🧾 **One account, one fill** | The vault has one Phoenix trader account. Each trade is one order for everyone, so the caller and every follower get the same price in the same slot. |
 | 🔒 **Rules in code** | Leverage cap, price band, a cap on what bad fills can cost, the caller's own stake. Fixed when the vault is created; the program has no admin instruction. |
 | 💸 **Your money stays yours** | The program can trade the vault's Phoenix account. It can only send money back to depositors. Withdraw your share whenever the market can take your slice. |
-| 💬 **Where callers already are** | A follow link for X (a Solana Blink, which unfurls on X once registered with Dialect) and a [Telegram bot](https://t.me/CoattailVaultsBot) that shows a vault's rules and numbers. |
+| 💬 **Where callers already are** | A follow link for X (a Solana Blink, which unfurls on X once registered with Dialect) and a [Telegram bot](https://t.me/CoattailVaultsBot) that shows a vault's rules and numbers and **alerts followers** when the caller trades or exits. |
 
 ## Try it in 5 minutes
 
@@ -44,6 +44,7 @@ The hosted demo is a **sandbox**: every deposit, trade and withdrawal runs the r
 3. Press **+5%** in the banner to move SOL, then **withdraw** and see your profit paid out.
 4. Press **Try to drain the vault** in the caller console and watch the program stop a dishonest caller.
 5. Announce an exit, press **+24h**, and close the vault for good.
+6. Press **Get alerts in Telegram** on the vault page first, and each of those steps arrives as a message.
 
 Or follow the guided [**five-minute tour**](https://coattail-seven.vercel.app/tour).
 
@@ -51,6 +52,10 @@ Or follow the guided [**five-minute tour**](https://coattail-seven.vercel.app/to
 <tr>
 <td width="50%"><img src="docs/images/trade-refused.jpg" alt="A 400 SOL buy is refused at the leverage check"><br><sub><b>Every rule, live.</b> The checklist shows which rule a trade passes or breaks. This one fills on Phoenix, then the leverage check reverts the whole transaction.</sub></td>
 <td width="50%"><img src="docs/images/drain-refused.jpg" alt="The drain demo is stopped with TradeBudgetExceeded"><br><sub><b>Draining is capped.</b> A caller buying from their own quotes at the band edge is stopped once bad fills cost the vault 0.5% in a day, and at most 2% can go that way in 30 days.</sub><br><br><img src="docs/images/withdraw-after-move.jpg" alt="Withdrawal after a price move, with the amount received" width="70%"><br><sub><b>Get out any time the market can take your slice.</b> Your share of the open trade is closed first, and you see exactly what arrived.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/telegram-alert.jpg" alt="Telegram alert: the caller bought 1 SOL, with the fill and the new position"><br><sub><b>Alerts where followers already are.</b> Turn on alerts from the vault page; every trade, exit notice and closing arrives in Telegram, built from the program's own events.</sub></td>
+<td width="50%"><img src="docs/images/follow-link.jpg" alt="The follow link unfurled into the vault's rules and deposit buttons"><br><sub><b>One link to follow.</b> On X, wallets that support Blinks show the vault's rules with deposit buttons.</sub></td>
 </tr>
 </table>
 

@@ -121,9 +121,20 @@ In the hosted sandbox the card is shown as read-only.
 | `/vaults` | Lists vaults with performance and value |
 | `/vault <address or link>` | The vault's rules and live numbers, with buttons to open or share it |
 | `/ask <address> <question>` | Answers a question from the vault's on-chain data (same assistant as the site) |
+| `/alerts <address>` | A message in this chat whenever the caller trades (with the fill your share got), announces an exit, cancels it or closes the vault |
 | A pasted vault link | Replies with the vault's card. In groups it stays quiet unless the address is a vault. |
 
 The bot runs as a webhook on the same Next.js app (`app/src/lib/telegram/`). It turns on when `TELEGRAM_BOT_TOKEN` is set.
+
+### Alerts
+
+**Get alerts in Telegram** on a vault page opens the bot, which turns alerts on for that chat.
+
+- Alerts are built from the program's own events (`Traded`, `ExitRequested`, `ExitCancelled`, `VaultClosed`), so they say exactly what happened on-chain.
+- **In the hosted sandbox**, trades happen in the visitor's browser, so the bot replies with a "Connect my sandbox" link. It carries a token signed with a key derived from the bot token that names only that chat and that vault. After each sandbox transaction, the browser asks `/api/telegram/alert` to describe it; the server replays the session, reads the transaction's events and messages that chat. The request names a transaction, never the text, and each token is rate-limited.
+![A Telegram alert for a trade](images/telegram-alert.jpg)
+
+- **On mainnet** the same messages would come from a watcher on the program's events, with subscriptions stored server-side ([MAINNET.md](MAINNET.md)).
 
 ## AI helpers
 

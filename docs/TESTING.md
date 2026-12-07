@@ -6,7 +6,7 @@
 |---|---|---|---|
 | Program unit tests (share, NAV, profit share, cost cap math) | 20 | CI | `cargo test -p coattail --lib` |
 | **Integration tests on Phoenix's mainnet programs** | 22 | CI | `scripts/test.sh` |
-| App tests (instruction encoding, payout math, parsing) | 51 | CI | `cd app && npx vitest run` |
+| App tests (instruction encoding, payout math, parsing, alert tokens) | 56 | CI | `cd app && npx vitest run` |
 
 The integration tests download Phoenix's real **Eternal, Ember and Hawkeye** binaries from mainnet, load them into [LiteSVM](https://github.com/LiteSVM/litesvm) with an exchange and market makers, and drive the Coattail program through them.
 
@@ -54,3 +54,4 @@ The hosted sandbox runs the same programs. These flows were run through the web 
 | Try to drain the vault | 5 buys, then `TradeBudgetExceeded` |
 | Announce exit, +24h, close all, close vault | Vault closed for good |
 | Create a vault | Created, with the Phoenix onboarding step shown |
+| Get alerts in Telegram, then trade as the caller | The fill arrives in the Telegram chat |
