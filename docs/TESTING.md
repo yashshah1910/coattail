@@ -49,7 +49,7 @@ The hosted sandbox runs the same programs. These flows were run through the web 
 | Flow | Result |
 |---|---|
 | Deposit 100 USDC as a follower | Shares minted, balance drops by 100 |
-| Buy 1 SOL / try 300 SOL as the caller | Fills / `LeverageTooHigh`, transaction reverted |
+| Buy 1 SOL / try 400 SOL as the caller | Fills / `LeverageTooHigh`, transaction reverted |
 | +5% price move, then withdraw | Value rises; payout confirmed with the amount received |
 | Try to drain the vault | 5 buys, then `TradeBudgetExceeded` |
 | Announce exit, +24h, close all, close vault | Vault closed for good |

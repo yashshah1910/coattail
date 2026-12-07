@@ -39,8 +39,8 @@ Crypto traders with a following ("callers") post trades in Telegram and Discord.
 
 The hosted demo is a **sandbox**: every deposit, trade and withdrawal runs the real Coattail program and Phoenix's mainnet programs against a copy of a Solana mainnet fork, kept in your browser. No wallet or funds needed.
 
-1. **[Follow a vault](https://coattail-seven.vercel.app/vault/2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD?as=follower)** and deposit 100 USDC.
-2. **[Trade as the caller](https://coattail-seven.vercel.app/vault/2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD/caller?as=caller)**: buy 1 SOL, then try 300 SOL and watch it get refused.
+1. **[Follow a vault](https://coattail-seven.vercel.app/vault/7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn?as=follower)** and deposit 100 USDC.
+2. **[Trade as the caller](https://coattail-seven.vercel.app/vault/7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn/caller?as=caller)**: buy 1 SOL, then try 400 SOL and watch it get refused.
 3. Press **+5%** in the banner to move SOL, then **withdraw** and see your profit paid out.
 4. Press **Try to drain the vault** in the caller console and watch the program stop a dishonest caller.
 5. Announce an exit, press **+24h**, and close the vault for good.
@@ -49,7 +49,7 @@ Or follow the guided [**five-minute tour**](https://coattail-seven.vercel.app/to
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/trade-refused.jpg" alt="A 300 SOL buy is refused at the leverage check"><br><sub><b>Every rule, live.</b> The checklist shows which rule a trade passes or breaks. This one fills on Phoenix, then the leverage check reverts the whole transaction.</sub></td>
+<td width="50%"><img src="docs/images/trade-refused.jpg" alt="A 400 SOL buy is refused at the leverage check"><br><sub><b>Every rule, live.</b> The checklist shows which rule a trade passes or breaks. This one fills on Phoenix, then the leverage check reverts the whole transaction.</sub></td>
 <td width="50%"><img src="docs/images/drain-refused.jpg" alt="The drain demo is stopped with TradeBudgetExceeded"><br><sub><b>Can't be drained.</b> A caller buying from their own quotes at the band edge is stopped once bad fills cost the vault 0.5% in a day.</sub><br><br><img src="docs/images/withdraw-after-move.jpg" alt="Withdrawal after a price move, with the amount received" width="70%"><br><sub><b>Get out any time the market can take your slice.</b> Your share of the open trade is closed first, and you see exactly what arrived.</sub></td>
 </tr>
 </table>

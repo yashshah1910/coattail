@@ -155,6 +155,7 @@ sequenceDiagram
 ```
 
 - **The state** (`app/src/snapshot/sandbox.bin.gz`, 1.8 MB) holds the Coattail program, Phoenix's mainnet programs and every account the demo touches. It is copied from a mainnet fork, with mainnet's runtime features and Phoenix's restart-slot check.
+- **The demo vaults have four weeks of history**, seeded on the fork by moving its clock forward between trades. The sandbox keeps its own clock (shown in the header), which +24h moves forward.
 - **Each visitor's transactions** live in their browser and are replayed on the server, so nothing is shared between visitors.
 - **Signatures aren't checked** (the demo wallets hold no keys). Everything else is the real runtime and the real programs, so a rule-breaking trade fails with the program's own error.
 - **Price moves** send Phoenix's own instructions: all five SOL oracles report the new price, and each market maker re-centres its quotes. Phoenix's code then recomputes the mark.
