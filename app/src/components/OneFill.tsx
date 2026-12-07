@@ -55,7 +55,7 @@ export function OneFill() {
   return (
     <figure className="relative">
       <div
-        className="relative grid grid-cols-[6.75rem_minmax(1.5rem,1fr)_8.25rem] sm:grid-cols-[10.5rem_minmax(4rem,1fr)_13rem]"
+        className="relative grid grid-cols-[6rem_minmax(0.75rem,1fr)_7.5rem] min-[360px]:grid-cols-[6.75rem_minmax(1.5rem,1fr)_8.25rem] sm:grid-cols-[10.5rem_minmax(4rem,1fr)_13rem]"
         style={{ height: H }}
         aria-hidden
       >
