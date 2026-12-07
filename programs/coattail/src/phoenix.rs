@@ -77,6 +77,10 @@ pub fn split_arenas<'a, 'info>(
 ) -> Result<(&'a [AccountInfo<'info>], &'a [AccountInfo<'info>])> {
     let (g, a) = (gti_count as usize, atb_count as usize);
     require!(g > 0 && a > 0 && rem.len() >= g + a, CoattailError::PhoenixDataError);
+    // Arena accounts feed Phoenix's margin and price views, so only Phoenix's own accounts are taken.
+    for acc in &rem[..g + a] {
+        require_keys_eq!(*acc.owner, PHOENIX_PROGRAM_ID, CoattailError::PhoenixDataError);
+    }
     Ok((&rem[..g], &rem[g..g + a]))
 }
 

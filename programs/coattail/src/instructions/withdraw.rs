@@ -151,11 +151,19 @@ fn pay_out<'info>(
     rails.vault_phusd.reload()?;
     let received = rails.vault_phusd.amount.saturating_sub(phusd_before);
 
-    // Equity that left the vault beyond what arrived is Phoenix's fee (or a queued remainder).
+    // Phoenix's fee may come out of the transfer (less arrives) or on top of it (more equity leaves).
+    // Either way the withdrawer bears it exactly once, and the vault ends up `amount` poorer:
+    // - `short`: asked for minus arrived (fee taken from the transfer, or a queued remainder);
+    // - `excess`: equity that left beyond `amount` (fee taken on top); that much of what arrived
+    //   stays in the vault to make up for it.
     let left = u64::try_from((before.equity() - after.equity()).max(0)).map_err(|_| error!(CoattailError::MathError))?;
-    let extra = left.saturating_sub(received);
-    require!(received > 0 && extra <= MAX_PHOENIX_WITHDRAW_FEE, CoattailError::WithdrawalQueued);
-    let payout = received.saturating_sub(extra);
+    let short = amount.saturating_sub(received);
+    let excess = left.saturating_sub(amount);
+    require!(
+        received > 0 && short <= MAX_PHOENIX_WITHDRAW_FEE && excess <= MAX_PHOENIX_WITHDRAW_FEE,
+        CoattailError::WithdrawalQueued
+    );
+    let payout = received.saturating_sub(excess);
     require!(payout > 0, CoattailError::ZeroAmount);
 
     phoenix::ember_withdraw(&rails.ember(), &authority, received, &[seeds])?;
@@ -167,7 +175,7 @@ fn pay_out<'info>(
         ),
         payout,
     )?;
-    // `extra` stays in the vault's USDC account and is swept back into Phoenix on the next action.
+    // `excess` stays in the vault's USDC account and is swept back into Phoenix on the next action.
     Ok(payout)
 }
 
