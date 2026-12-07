@@ -42,8 +42,9 @@ jobs:
           echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
       # Builds the program, downloads Phoenix's Eternal, Ember and Hawkeye binaries from mainnet
       # (cached above) and runs every vault flow against them. Fails if the binaries are missing.
+      # The Phoenix test harness skips its mainnet download when CI=true, so unset it for this step.
       - name: Build and run integration tests
-        run: scripts/test.sh
+        run: env -u CI scripts/test.sh
 
   app:
     name: Web app
