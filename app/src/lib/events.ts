@@ -16,6 +16,7 @@ export const EVENT_DISCRIMINATORS = {
   ProfitSharePaid: [106, 203, 82, 172, 56, 117, 244, 113],
   ExitRequested: [92, 125, 6, 23, 233, 196, 149, 70],
   ExitCancelled: [88, 212, 4, 149, 172, 64, 137, 232],
+  VaultClosed: [238, 129, 38, 228, 227, 118, 249, 215],
 } as const;
 
 export type EventName = keyof typeof EVENT_DISCRIMINATORS;
@@ -64,6 +65,7 @@ export type ProfitSharePaidEvent = {
 
 export type ExitRequestedEvent = { name: "ExitRequested"; vault: PublicKey; unlockTs: bigint };
 export type ExitCancelledEvent = { name: "ExitCancelled"; vault: PublicKey };
+export type VaultClosedEvent = { name: "VaultClosed"; vault: PublicKey };
 
 export type CoattailEvent =
   | DepositedEvent
@@ -71,7 +73,8 @@ export type CoattailEvent =
   | TradedEvent
   | ProfitSharePaidEvent
   | ExitRequestedEvent
-  | ExitCancelledEvent;
+  | ExitCancelledEvent
+  | VaultClosedEvent;
 
 export type EventRecord = {
   event: CoattailEvent;
@@ -130,6 +133,8 @@ export function decodeEvent(data: Uint8Array): CoattailEvent | null {
       case "ExitRequested":
         return { name, vault: r.pubkey(), unlockTs: r.i64() };
       case "ExitCancelled":
+        return { name, vault: r.pubkey() };
+      case "VaultClosed":
         return { name, vault: r.pubkey() };
     }
   } catch {

@@ -55,6 +55,8 @@ function describe(r: EventRecord, v: Vault): { title: string; detail: string; ki
       };
     case "ExitCancelled":
       return { title: "Caller cancelled their exit", detail: "Vault is active again", kind: "exit" };
+    case "VaultClosed":
+      return { title: "Vault closed for good", detail: "No more trades or deposits; followers can still withdraw", kind: "exit" };
   }
 }
 

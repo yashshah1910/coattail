@@ -36,6 +36,8 @@ function describeEvent(r: EventRecord, symbol: string, m: ReturnType<typeof mark
       return `${when}: caller announced an exit`;
     case "ExitCancelled":
       return `${when}: caller cancelled their exit`;
+    case "VaultClosed":
+      return `${when}: the vault was closed for good`;
   }
 }
 
