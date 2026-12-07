@@ -1,65 +1,64 @@
 @import "tailwindcss";
 
 /*
- * Coattail palette: cool sage paper, deep green-black ink, one spruce accent.
- * Caution (amber) and loss (red) are status colours, used only for state.
+ * Coattail, "clearing house": a settlement terminal.
+ * Neutral near-black with no hue tint, hairlines instead of shadows.
+ * Cobalt means one thing only: the fill (an order and its split across holders).
+ * Green and red mean profit/loss and pass/fail, nothing else. Amber is for waiting states.
  */
 :root {
-  --paper: #f2f4f1;
-  --surface: #ffffff;
-  --sunken: #e8ece8;
-  --ink: #14201b;
-  --ink-2: #4f5d56;
-  --line: #d3dbd5;
-  --accent: #1e6b52;
-  --accent-strong: #17553f;
-  --on-accent: #ffffff;
-  --accent-soft: #e1eee7;
-  --caution: #8a5a00;
-  --caution-soft: #f5ead2;
-  --loss: #a3262e;
-  --loss-soft: #f6e1e2;
-  color-scheme: light;
-}
+  --paper: #0a0b0d;
+  --surface: #111318;
+  --sunken: #0d0f13;
+  --raised: #171a21;
+  --ink: #e7e9ee;
+  --ink-2: #8b93a1;
+  --ink-3: #5c6370;
+  --line: #1f232b;
+  --line-strong: #2c313b;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #0e1512;
-    --surface: #151e1a;
-    --sunken: #1b2622;
-    --ink: #e4ebe7;
-    --ink-2: #a0aea7;
-    --line: #2a3731;
-    --accent: #6cc4a0;
-    --accent-strong: #8ad6b5;
-    --on-accent: #0b1310;
-    --accent-soft: #1b2c25;
-    --caution: #e2b65c;
-    --caution-soft: #2d2517;
-    --loss: #f0959a;
-    --loss-soft: #2f1c1e;
-    color-scheme: dark;
-  }
+  --accent: #4f7cff;
+  --accent-strong: #7397ff;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(79, 124, 255, 0.12);
+
+  --gain: #3dd68c;
+  --gain-soft: rgba(61, 214, 140, 0.12);
+  --loss: #ff5c5c;
+  --loss-soft: rgba(255, 92, 92, 0.12);
+  --caution: #f2b64c;
+  --caution-soft: rgba(242, 182, 76, 0.12);
+
+  color-scheme: dark;
 }
 
 @theme inline {
   --color-paper: var(--paper);
   --color-surface: var(--surface);
   --color-sunken: var(--sunken);
+  --color-raised: var(--raised);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
   --color-on-accent: var(--on-accent);
   --color-accent-soft: var(--accent-soft);
-  --color-caution: var(--caution);
-  --color-caution-soft: var(--caution-soft);
+  --color-gain: var(--gain);
+  --color-gain-soft: var(--gain-soft);
   --color-loss: var(--loss);
   --color-loss-soft: var(--loss-soft);
+  --color-caution: var(--caution);
+  --color-caution-soft: var(--caution-soft);
 
-  --font-sans: var(--font-public-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-source-serif), ui-serif, Georgia, serif;
+  --font-sans: var(--font-host), ui-sans-serif, system-ui, sans-serif;
+  /* Headings use the same grotesk, set tighter; kept as a separate token for the display size. */
+  --font-serif: var(--font-host), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-martian), ui-monospace, "SF Mono", Menlo, monospace;
+
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html {
@@ -72,13 +71,28 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-feature-settings: "tnum" 1, "lnum" 1;
+  font-feature-settings: "tnum" 1, "lnum" 1, "ss01" 1;
   min-height: 100dvh;
+  letter-spacing: -0.005em;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.025em;
+  text-wrap: balance;
 }
 
 /* Figures line up in every table and stat. */
 .tabular {
   font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* On-chain identifiers: addresses, signatures, slots. */
+.chain {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  letter-spacing: -0.01em;
 }
 
 :focus-visible {
@@ -88,7 +102,7 @@ body {
 }
 
 ::selection {
-  background: var(--accent-soft);
+  background: rgba(79, 124, 255, 0.35);
 }
 
 input[type="number"]::-webkit-outer-spin-button,
@@ -102,6 +116,7 @@ input[type="number"]::-webkit-inner-spin-button {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
