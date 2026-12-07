@@ -1,0 +1,326 @@
+/**
+ * The hosted demo's sandbox: real transactions against a copy of the seeded fork's state.
+ *
+ * src/snapshot/sandbox.bin.gz holds a LiteSVM state built by scripts/build-sandbox.ts: the Coattail
+ * program, Phoenix's mainnet programs, and every account the demo vaults' deposits, trades and
+ * withdrawals touch, with the fork's clock and restart slot. The browser keeps the transactions it
+ * has sent (its "session") and includes them with each RPC call; the server replays them on a fresh
+ * copy of that state and answers from the result. Nothing is shared between visitors and nothing
+ * persists on the server, so every visitor starts from the same recorded vaults.
+ *
+ * Signatures are not checked (the demo wallets hold no keys); everything else is the real runtime.
+ */
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { gunzipSync } from "node:zlib";
+
+import { address, getTransactionDecoder } from "@solana/kit";
+import { PublicKey, VersionedTransaction } from "@solana/web3.js";
+import bs58 from "bs58";
+import { Clock, FailedTransactionMetadata, LiteSVM, type TransactionMetadata } from "litesvm";
+
+export const MAX_SESSION_TXS = 40;
+
+/** Calls the sandbox answers even before the session has any transactions. */
+export const SANDBOX_ALWAYS = new Set(["sendTransaction", "requestAirdrop", "getLatestBlockhash"]);
+
+type Record = {
+  signature: string;
+  raw: string;
+  keys: string[];
+  ok: boolean;
+  logs: string[];
+  err: unknown;
+  slot: number;
+  blockTime: number;
+  unitsConsumed: number;
+};
+type Session = { svm: LiteSVM; records: Record[]; slot: number; time: number };
+
+let base: Uint8Array | null = null;
+function baseState(): Uint8Array {
+  if (!base) base = gunzipSync(readFileSync(path.join(process.cwd(), "src/snapshot/sandbox.bin.gz")));
+  return base;
+}
+
+/** A stable id for the n-th transaction of a session (the demo transactions carry no signatures). */
+function sandboxSignature(message: Uint8Array, index: number): string {
+  const h = createHash("sha512").update(message).update(String(index)).digest();
+  return bs58.encode(h);
+}
+
+const json = (v: unknown) => JSON.parse(JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? Number(x) : x)));
+
+/** Session entries are "<unix seconds sent>:<base64 transaction>". */
+function parseEntry(entry: string): { sentAt: number | null; raw: string } {
+  const i = entry.indexOf(":");
+  if (i < 0) return { sentAt: null, raw: entry };
+  const t = Number(entry.slice(0, i));
+  return { sentAt: Number.isFinite(t) ? t : null, raw: entry.slice(i + 1) };
+}
+
+function execute(s: Session, entry: string): Record {
+  const { sentAt, raw } = parseEntry(entry);
+  const bytes = Buffer.from(raw, "base64");
+  const vtx = VersionedTransaction.deserialize(bytes);
+  const index = s.records.length;
+  // Each transaction lands a little later than the last, as it would on a real network.
+  s.slot += 3;
+  s.time += 2;
+  const c = s.svm.getClock();
+  s.svm.setClock(new Clock(BigInt(s.slot), c.epochStartTimestamp, c.epoch, c.leaderScheduleEpoch, BigInt(s.time)));
+  s.svm.expireBlockhash();
+  const result = s.svm.sendTransaction(getTransactionDecoder().decode(bytes));
+  const failed = result instanceof FailedTransactionMetadata;
+  const meta: TransactionMetadata = failed ? result.meta() : result;
+  const rec: Record = {
+    signature: sandboxSignature(vtx.message.serialize(), index),
+    raw,
+    keys: vtx.message.staticAccountKeys.map((k) => k.toBase58()),
+    ok: !failed,
+    logs: meta.logs(),
+    err: failed ? json(result.err()) : null,
+    slot: s.slot,
+    // Shown in the activity feed: when the visitor sent it, not the recorded chain clock.
+    blockTime: sentAt ?? s.time,
+    unitsConsumed: Number(meta.computeUnitsConsumed()),
+  };
+  return rec;
+}
+
+/** Replay a session's transactions on a fresh copy of the recorded state. Cached per instance. */
+const cache = new Map<string, Session>();
+function session(txs: string[]): Session {
+  const key = createHash("sha256").update(txs.join(",")).digest("hex");
+  const hit = cache.get(key);
+  if (hit) {
+    cache.delete(key);
+    cache.set(key, hit);
+    return hit;
+  }
+  // Reuse the longest cached prefix so each new transaction costs one execution, not a full replay.
+  let s: Session | null = null;
+  for (let n = txs.length - 1; n >= 0 && !s; n--) {
+    const prev = cache.get(createHash("sha256").update(txs.slice(0, n).join(",")).digest("hex"));
+    if (prev && n > 0) {
+      s = { svm: LiteSVM.fromBytes(prev.svm.toBytes()), records: [...prev.records], slot: prev.slot, time: prev.time };
+    }
+  }
+  if (!s) {
+    const svm = LiteSVM.fromBytes(baseState());
+    const c = svm.getClock();
+    s = { svm, records: [], slot: Number(c.slot), time: Number(c.unixTimestamp) };
+  }
+  for (const raw of txs.slice(s.records.length)) {
+    // Only transactions that succeeded are kept in a session, so replaying them succeeds again.
+    const rec = execute(s, raw);
+    if (rec.ok) s.records.push(rec);
+  }
+  cache.set(key, s);
+  while (cache.size > 24) cache.delete(cache.keys().next().value!);
+  return s;
+}
+
+// ---------- JSON-RPC answers ----------
+
+type Call = { jsonrpc?: string; id?: unknown; method: string; params?: unknown[] };
+export type SandboxAnswer =
+  | { result: unknown }
+  | { error: { code: number; message: string; data?: unknown } }
+  /** Combine with the recording's answer (accounts or history the session didn't touch). */
+  | { merge: (recorded: unknown) => unknown }
+  | null;
+
+function encodeAccount(s: Session, key: string): unknown | undefined {
+  const a = s.svm.getAccount(address(key));
+  if (!a.exists) return undefined;
+  return {
+    data: [Buffer.from(a.data).toString("base64"), "base64"],
+    executable: a.executable,
+    lamports: Number(a.lamports),
+    owner: a.programAddress,
+    rentEpoch: 0,
+    space: a.data.length,
+  };
+}
+
+function matches(data: Uint8Array, filters: unknown[]): boolean {
+  for (const f of filters as { memcmp?: { offset: number; bytes: string; encoding?: string }; dataSize?: number }[]) {
+    if (f.dataSize !== undefined && data.length !== f.dataSize) return false;
+    if (f.memcmp) {
+      const want = f.memcmp.encoding === "base64" ? Buffer.from(f.memcmp.bytes, "base64") : Buffer.from(bs58.decode(f.memcmp.bytes));
+      const got = data.subarray(f.memcmp.offset, f.memcmp.offset + want.length);
+      if (Buffer.compare(Buffer.from(got), want) !== 0) return false;
+    }
+  }
+  return true;
+}
+
+function txResponse(s: Session, r: Record) {
+  const vtx = VersionedTransaction.deserialize(Buffer.from(r.raw, "base64"));
+  const m = vtx.message;
+  const zeros = r.keys.map(() => 0);
+  return {
+    slot: r.slot,
+    blockTime: r.blockTime,
+    version: "legacy",
+    transaction: {
+      signatures: [r.signature],
+      message: {
+        accountKeys: r.keys,
+        header: m.header,
+        recentBlockhash: m.recentBlockhash,
+        instructions: m.compiledInstructions.map((ix) => ({
+          programIdIndex: ix.programIdIndex,
+          accounts: ix.accountKeyIndexes,
+          data: bs58.encode(ix.data),
+          stackHeight: null,
+        })),
+      },
+    },
+    meta: {
+      err: r.err,
+      fee: 5000,
+      preBalances: zeros,
+      postBalances: zeros,
+      innerInstructions: [],
+      logMessages: r.logs,
+      preTokenBalances: [],
+      postTokenBalances: [],
+      rewards: [],
+      loadedAddresses: { writable: [], readonly: [] },
+      computeUnitsConsumed: r.unitsConsumed,
+      status: r.err ? { Err: r.err } : { Ok: null },
+    },
+  };
+}
+
+/**
+ * Answer one call from the session, or return null to fall back to the recording (accounts the
+ * sandbox doesn't hold, history from before the session, and so on).
+ */
+export function sandboxAnswer(txs: string[], call: Call): SandboxAnswer {
+  const s = session(txs.slice(0, MAX_SESSION_TXS));
+  const params = (call.params ?? []) as unknown[];
+  const ctx = { context: { slot: s.slot } };
+  const bySig = new Map(s.records.map((r) => [r.signature, r]));
+
+  switch (call.method) {
+    case "sendTransaction": {
+      if (txs.length >= MAX_SESSION_TXS) {
+        return { error: { code: -32003, message: `This demo session has ${MAX_SESSION_TXS} transactions. Reset the sandbox to keep going.` } };
+      }
+      const raw = String(params[0]);
+      const opts = (params[1] ?? {}) as { encoding?: string };
+      const b64 = opts.encoding === "base58" ? Buffer.from(bs58.decode(raw)).toString("base64") : raw;
+      const fork: Session = { svm: LiteSVM.fromBytes(s.svm.toBytes()), records: [...s.records], slot: s.slot, time: s.time };
+      const entry = `${Math.floor(Date.now() / 1000)}:${b64}`;
+      const rec = execute(fork, entry);
+      if (!rec.ok) {
+        return {
+          error: {
+            code: -32002,
+            message: `Transaction simulation failed: ${JSON.stringify(rec.err)}`,
+            data: { err: rec.err, logs: rec.logs, accounts: null, unitsConsumed: rec.unitsConsumed },
+          },
+        };
+      }
+      fork.records.push(rec);
+      // The browser stores its own timestamped entry, so the next call's key won't match this one
+      // exactly; the prefix lookup in session() still reuses this state's parent.
+      cache.set(createHash("sha256").update([...txs, entry].join(",")).digest("hex"), fork);
+      return { result: rec.signature };
+    }
+    case "simulateTransaction": {
+      const raw = Buffer.from(String(params[0]), "base64");
+      const r = s.svm.simulateTransaction(getTransactionDecoder().decode(raw));
+      const failed = r instanceof FailedTransactionMetadata;
+      const meta = r.meta();
+      const rd = meta.returnData();
+      const data = rd.data();
+      return {
+        result: {
+          ...ctx,
+          value: {
+            err: failed ? json((r as FailedTransactionMetadata).err()) : null,
+            logs: meta.logs(),
+            accounts: null,
+            unitsConsumed: Number(meta.computeUnitsConsumed()),
+            returnData: data.length ? { programId: new PublicKey(rd.programId()).toBase58(), data: [Buffer.from(data).toString("base64"), "base64"] } : null,
+          },
+        },
+      };
+    }
+    case "getAccountInfo": {
+      const v = encodeAccount(s, String(params[0]));
+      return v === undefined ? null : { result: { ...ctx, value: v } };
+    }
+    case "getMultipleAccounts": {
+      const keys = (params[0] as string[]) ?? [];
+      const vals = keys.map((k) => encodeAccount(s, k));
+      if (vals.every((v) => v === undefined)) return null;
+      return {
+        merge: (recorded) => {
+          const rec = ((recorded as { value?: unknown[] } | null)?.value ?? []) as unknown[];
+          return { ...ctx, value: vals.map((v, i) => (v === undefined ? (rec[i] ?? null) : v)) };
+        },
+      };
+    }
+    case "getBalance": {
+      const a = s.svm.getAccount(address(String(params[0])));
+      return a.exists ? { result: { ...ctx, value: Number(a.lamports) } } : null;
+    }
+    case "getTokenAccountBalance": {
+      const a = s.svm.getAccount(address(String(params[0])));
+      if (!a.exists || a.data.length < 72) return null;
+      const amount = Buffer.from(a.data).readBigUInt64LE(64);
+      const mint = s.svm.getAccount(address(new PublicKey(a.data.subarray(0, 32)).toBase58()));
+      const decimals = mint.exists ? mint.data[44] : 6;
+      return { result: { ...ctx, value: { amount: amount.toString(), decimals, uiAmount: Number(amount) / 10 ** decimals, uiAmountString: (Number(amount) / 10 ** decimals).toString() } } };
+    }
+    case "getProgramAccounts": {
+      const program = String(params[0]);
+      const opts = (params[1] ?? {}) as { filters?: unknown[]; withContext?: boolean };
+      const accounts = s.svm.getProgramAccounts(address(program));
+      if (accounts.length === 0) return null;
+      const list = accounts
+        .filter((a) => matches(a.data as Uint8Array, opts.filters ?? []))
+        .map((a) => ({ pubkey: a.address, account: encodeAccount(s, a.address) }));
+      return { result: opts.withContext ? { ...ctx, value: list } : list };
+    }
+    case "getSignaturesForAddress": {
+      if (s.records.length === 0) return null;
+      const who = String(params[0]);
+      const mine = s.records
+        .filter((r) => r.keys.includes(who))
+        .reverse()
+        .map((r) => ({ signature: r.signature, slot: r.slot, err: null, memo: null, blockTime: r.blockTime, confirmationStatus: "confirmed" }));
+      if (!mine.length) return null;
+      return { merge: (recorded) => [...mine, ...((recorded as unknown[] | null) ?? [])] };
+    }
+    case "getTransaction": {
+      const r = bySig.get(String(params[0]));
+      return r ? { result: txResponse(s, r) } : null;
+    }
+    case "getSignatureStatuses": {
+      const sigs = (params[0] as string[]) ?? [];
+      if (!sigs.some((x) => bySig.has(x))) return null;
+      return {
+        result: {
+          ...ctx,
+          value: sigs.map((x) => {
+            const r = bySig.get(x);
+            return r ? { slot: r.slot, confirmations: null, err: null, status: { Ok: null }, confirmationStatus: "confirmed" } : null;
+          }),
+        },
+      };
+    }
+    case "getLatestBlockhash":
+      return { result: { ...ctx, value: { blockhash: s.svm.latestBlockhash(), lastValidBlockHeight: s.slot + 150 } } };
+    case "requestAirdrop":
+      return { error: { code: -32003, message: "The demo wallets are already funded." } };
+    default:
+      return null;
+  }
+}
