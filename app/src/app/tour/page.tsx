@@ -7,14 +7,14 @@ export const metadata: Metadata = {
   description: "Follow a vault, trade it, move the price, withdraw, and watch the program refuse to be cheated.",
 };
 
-const VAULT = "/vault/7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn";
+const VAULT = "/vault/EK3WdEeSpW13L1UdS6nSgZ8TB3N69dV7RbtjA5C7Hkgx";
 
 const STEPS: { title: string; href: string; link: string; doThis: string; see: string }[] = [
   {
     title: "Follow the vault",
     href: `${VAULT}?as=follower`,
     link: "Open the vault as a follower",
-    doThis: "Deposit 100 USDC.",
+    doThis: "Deposit 1,000 USDC.",
     see: "Shares at the current value per share, less a 0.1% entry spread that stays with the other holders. Your share of the position appears straight away.",
   },
   {
@@ -29,7 +29,7 @@ const STEPS: { title: string; href: string; link: string; doThis: string; see: s
     href: `${VAULT}?as=follower`,
     link: "Back to the follower view",
     doThis: "Press +5% in the banner at the top.",
-    see: "Phoenix's oracles report the new SOL price and the market makers re-quote; the vault's value and your profit move with it.",
+    see: "Phoenix's oracles report the new SOL price and the market makers re-quote; the vault is long about 1.6x, so your position gains roughly 8% before the caller's profit share.",
   },
   {
     title: "Take your money out",
@@ -43,7 +43,7 @@ const STEPS: { title: string; href: string; link: string; doThis: string; see: s
     href: `${VAULT}/caller?as=caller`,
     link: "Caller console",
     doThis: "Under Try to drain the vault, press Trade against my own quotes.",
-    see: "A dishonest caller buys from their own quotes 0.9% above the mark. Each buy passes the price band; after about $30 of cost the program refuses the next one with TradeBudgetExceeded.",
+    see: "A dishonest caller buys from their own quotes 0.9% above the mark. Each buy passes the price band; after about $35 of cost the program refuses the next one with TradeBudgetExceeded.",
   },
   {
     title: "Leave properly",

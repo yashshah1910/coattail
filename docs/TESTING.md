@@ -50,10 +50,10 @@ The hosted sandbox runs the same programs. These flows were run through the web 
 
 | Flow | Result |
 |---|---|
-| Deposit 100 USDC as a follower | Shares minted, balance drops by 100 |
+| Deposit 1,000 USDC as a follower, +5%, withdraw everything | Shares minted; 1,053.08 USDC back |
 | Buy 1 SOL / try 400 SOL as the caller | Fills / `LeverageTooHigh`, transaction reverted |
 | +5% price move, then withdraw | Value rises; payout confirmed with the amount received |
-| Try to drain the vault | 5 buys, then `TradeBudgetExceeded` |
+| Try to drain the vault | 6 buys, then `TradeBudgetExceeded` |
 | Announce exit, +24h, close all, close vault | Vault closed for good |
 | Create a vault | Created, with the Phoenix onboarding step shown |
 | Get alerts in Telegram, then trade as the caller | The fill arrives in the Telegram chat |

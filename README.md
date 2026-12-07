@@ -39,9 +39,9 @@ Crypto traders with a following ("callers") post trades in Telegram and Discord.
 
 The hosted demo is a **sandbox**: every deposit, trade and withdrawal runs the real Coattail program and Phoenix's mainnet programs against a copy of a Solana mainnet fork, kept in your browser. No wallet or funds needed.
 
-1. **[Follow a vault](https://coattail-seven.vercel.app/vault/7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn?as=follower)** and deposit 100 USDC.
-2. **[Trade as the caller](https://coattail-seven.vercel.app/vault/7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn/caller?as=caller)**: buy 1 SOL, then try 400 SOL and watch it get refused.
-3. Press **+5%** in the banner to move SOL, then **withdraw** and see your profit paid out.
+1. **[Follow a vault](https://coattail-seven.vercel.app/vault/EK3WdEeSpW13L1UdS6nSgZ8TB3N69dV7RbtjA5C7Hkgx?as=follower)** and deposit 1,000 USDC.
+2. **[Trade as the caller](https://coattail-seven.vercel.app/vault/EK3WdEeSpW13L1UdS6nSgZ8TB3N69dV7RbtjA5C7Hkgx/caller?as=caller)**: buy 1 SOL, then try 400 SOL and watch it get refused.
+3. Press **+5%** in the banner to move SOL, then **withdraw** and see your profit paid out (1,000 in, about 1,053 back).
 4. Press **Try to drain the vault** in the caller console and watch the program stop a dishonest caller.
 5. Announce an exit, press **+24h**, and close the vault for good.
 6. Press **Get alerts in Telegram** on the vault page first, and each of those steps arrives as a message.
