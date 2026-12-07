@@ -115,36 +115,48 @@ const TRANSACTION_LEVEL_STACK_HEIGHT: usize = 1;
 pub const INSTRUCTIONS_SYSVAR: Pubkey = pubkey!("Sysvar1nstructions1111111111111111111111111");
 const COMPUTE_BUDGET_PROGRAM: Pubkey = pubkey!("ComputeBudget111111111111111111111111111111");
 
+const ASSOCIATED_TOKEN_PROGRAM: Pubkey = pubkey!("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+
 /// The cost cap measures fills against the mark read just before the order. Nothing earlier in the
 /// transaction may be able to move that mark, so only compute-budget instructions may come before a
 /// trade: any other program, Coattail included (another vault's trade), could reach Phoenix. Earlier
 /// transactions in the same block or bundle are outside what one transaction can check.
 pub fn require_trade_runs_alone(ix_sysvar: &AccountInfo) -> Result<()> {
-    require_keys_eq!(*ix_sysvar.key, INSTRUCTIONS_SYSVAR, CoattailError::TradeNotAlone);
+    require_runs_alone(ix_sysvar, &[COMPUTE_BUDGET_PROGRAM], CoattailError::TradeNotAlone)
+}
+
+/// Deposits and withdrawals are priced at Phoenix's mark. Something earlier in the same transaction
+/// could move that mark (deposit cheap, move it back, withdraw dear), so only compute-budget and
+/// token-account setup, which can't reach Phoenix, may come first. Two Coattail instructions in one
+/// transaction are refused too.
+pub fn require_cash_flow_runs_alone(ix_sysvar: &AccountInfo) -> Result<()> {
+    require_runs_alone(ix_sysvar, &[COMPUTE_BUDGET_PROGRAM, ASSOCIATED_TOKEN_PROGRAM], CoattailError::NotAlone)
+}
+
+fn require_runs_alone(ix_sysvar: &AccountInfo, allowed_before: &[Pubkey], err: CoattailError) -> Result<()> {
+    let check = |ok: bool| -> Result<()> { if ok { Ok(()) } else { Err(err.into()) } };
+    check(*ix_sysvar.key == INSTRUCTIONS_SYSVAR)?;
     let d = ix_sysvar.try_borrow_data()?;
-    require!(d.len() >= 4, CoattailError::TradeNotAlone);
+    check(d.len() >= 4)?;
     let u16_at = |o: usize| -> Result<usize> {
-        require!(o + 2 <= d.len(), CoattailError::TradeNotAlone);
+        check(o + 2 <= d.len())?;
         Ok(u16::from_le_bytes([d[o], d[o + 1]]) as usize)
     };
-    // A trade must be the transaction's own instruction, not called from another program: a wrapper
-    // could move the mark and then call `trade` inside one instruction, which the loop below can't see.
-    require!(
-        anchor_lang::solana_program::instruction::get_stack_height() == TRANSACTION_LEVEL_STACK_HEIGHT,
-        CoattailError::TradeNotAlone
-    );
+    // It must be the transaction's own instruction, not called from another program: a wrapper could
+    // move the mark and then call Coattail inside one instruction, which the loop below can't see.
+    check(anchor_lang::solana_program::instruction::get_stack_height() == TRANSACTION_LEVEL_STACK_HEIGHT)?;
     // Layout: u16 count, u16 offsets[count], instructions..., and the current index in the last 2 bytes.
     let current = u16_at(d.len() - 2)?;
     let program_of = |i: usize| -> Result<Pubkey> {
         let start = u16_at(2 + 2 * i)?;
         let accounts = u16_at(start)?;
         let at = start + 2 + 33 * accounts;
-        require!(at + 32 <= d.len(), CoattailError::TradeNotAlone);
+        check(at + 32 <= d.len())?;
         Ok(Pubkey::new_from_array(d[at..at + 32].try_into().unwrap()))
     };
-    require_keys_eq!(program_of(current)?, crate::ID, CoattailError::TradeNotAlone);
+    check(program_of(current)? == crate::ID)?;
     for i in 0..current {
-        require_keys_eq!(program_of(i)?, COMPUTE_BUDGET_PROGRAM, CoattailError::TradeNotAlone);
+        check(allowed_before.contains(&program_of(i)?))?;
     }
     Ok(())
 }

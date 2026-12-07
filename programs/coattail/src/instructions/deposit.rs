@@ -77,6 +77,7 @@ pub fn caller_deposit_handler<'info>(
     gti_count: u8,
     atb_count: u8,
 ) -> Result<()> {
+    phoenix::require_cash_flow_runs_alone(ctx.accounts.rails.instructions.as_ref())?;
     require!(amount >= MIN_DEPOSIT, CoattailError::BelowMinimumDeposit);
     let a = ctx.accounts;
     a.rails.check(&a.vault)?;
@@ -126,6 +127,7 @@ pub fn deposit_handler<'info>(
     gti_count: u8,
     atb_count: u8,
 ) -> Result<()> {
+    phoenix::require_cash_flow_runs_alone(ctx.accounts.rails.instructions.as_ref())?;
     require!(amount >= MIN_DEPOSIT, CoattailError::BelowMinimumDeposit);
     let a = ctx.accounts;
     a.rails.check(&a.vault)?;

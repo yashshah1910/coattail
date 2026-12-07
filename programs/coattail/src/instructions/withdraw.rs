@@ -205,6 +205,7 @@ pub fn withdraw_handler<'info>(
     gti_count: u8,
     atb_count: u8,
 ) -> Result<()> {
+    phoenix::require_cash_flow_runs_alone(ctx.accounts.rails.instructions.as_ref())?;
     require!(shares > 0, CoattailError::ZeroAmount);
     let a = ctx.accounts;
     a.rails.check(&a.vault)?;
@@ -249,6 +250,7 @@ pub fn caller_withdraw_handler<'info>(
     gti_count: u8,
     atb_count: u8,
 ) -> Result<()> {
+    phoenix::require_cash_flow_runs_alone(ctx.accounts.rails.instructions.as_ref())?;
     require!(shares > 0, CoattailError::ZeroAmount);
     let a = ctx.accounts;
     a.rails.check(&a.vault)?;

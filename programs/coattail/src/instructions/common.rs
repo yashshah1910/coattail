@@ -55,6 +55,9 @@ pub struct Rails<'info> {
     #[account(mut)]
     pub withdraw_queue: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
+    /// CHECK: the instructions sysvar, read to make sure nothing earlier in the transaction moved the mark.
+    #[account(address = crate::phoenix::INSTRUCTIONS_SYSVAR @ CoattailError::NotAlone)]
+    pub instructions: UncheckedAccount<'info>,
 }
 
 impl<'info> Rails<'info> {

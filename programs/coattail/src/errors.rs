@@ -50,4 +50,6 @@ pub enum CoattailError {
     PositionOpen,
     #[msg("This trade would push what fills away from the mark handed to counterparties in the last 30 days past 2% of the vault")]
     MonthlyBudgetExceeded,
+    #[msg("Deposits and withdrawals may only follow compute-budget and token-account setup instructions in their transaction")]
+    NotAlone,
 }
