@@ -1,5 +1,6 @@
 import { Connection, PublicKey } from "@solana/web3.js";
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 
 import { VaultView } from "@/components/VaultView";
 import { RPC_URL, marketLabel } from "@/config";
@@ -22,7 +23,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const title = profile?.name ? `${profile.name}'s ${market} vault` : `${market} vault`;
     return {
       title,
-      description: `Follow this ${market} vault on Coattail: one order for everyone, the same fill as the caller, and rules nobody can change.`,
+      description: `Follow this ${market} vault on Coattail: one order for everyone, the same fill as the caller, and rules fixed on-chain.`,
     };
   } catch {
     return { title: "Vault" };
@@ -31,5 +32,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function VaultPage({ params }: Props) {
   const { address } = await params;
+  try {
+    new PublicKey(address);
+  } catch {
+    notFound();
+  }
   return <VaultView address={address} />;
 }
