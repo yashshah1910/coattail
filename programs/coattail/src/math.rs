@@ -139,10 +139,7 @@ pub fn band_edge(mark: u64, band_bps: u16, up: bool) -> Option<u64> {
 /// equity. Ordinary spread costs stay well inside it; a caller trading against their own orders at
 /// the band edge, trade after trade, hits it quickly. Trades that add risk stop here.
 pub const MAX_DAILY_TRADE_COST_BPS: u64 = 50;
-/// Hard ceiling for all trades, closing ones included. The gap above the opening limit is held back
-/// so a caller can still cut risk after the opening limit is used, without leaving reduce-only
-/// trades uncapped.
-pub const MAX_DAILY_TOTAL_COST_BPS: u64 = 100;
+
 /// Entry and exit spread (0.1%), kept by the vault for the other holders. Deposits and withdrawals
 /// are priced at Phoenix's mark; the spread makes a round trip timed against a lagging mark cost more
 /// than it could take from the holders who stay.
@@ -178,13 +175,14 @@ pub const BUDGET_HOURS: usize = 25;
 
 /// Move the bucket ring forward to `now_hour`, clearing hours that fell out of the window, and
 /// return the total cost still inside it.
-pub fn roll_budget(buckets: &mut [u64; BUDGET_HOURS], last_hour: i64, now_hour: i64) -> u64 {
+/// Works for any ring of `N` buckets (hours for the daily cap, days for the 30-day one).
+pub fn roll_budget<const N: usize>(buckets: &mut [u64; N], last_hour: i64, now_hour: i64) -> u64 {
     if now_hour > last_hour {
-        if now_hour - last_hour >= BUDGET_HOURS as i64 {
-            *buckets = [0; BUDGET_HOURS];
+        if now_hour - last_hour >= N as i64 {
+            *buckets = [0; N];
         } else {
             for h in (last_hour + 1)..=now_hour {
-                buckets[h.rem_euclid(BUDGET_HOURS as i64) as usize] = 0;
+                buckets[h.rem_euclid(N as i64) as usize] = 0;
             }
         }
     }
@@ -205,9 +203,18 @@ pub fn trade_budget_cap(equity: u64) -> u64 {
     ((equity as u128 * MAX_DAILY_TRADE_COST_BPS as u128) / BPS as u128) as u64
 }
 
-/// The ceiling for all trades, closing ones included.
-pub fn total_budget_cap(equity: u64) -> u64 {
-    ((equity as u128 * MAX_DAILY_TOTAL_COST_BPS as u128) / BPS as u128) as u64
+
+/// Daily buckets kept for the 30-day cap: the current day plus the 30 before it.
+pub const BUDGET_DAYS: usize = 31;
+/// What fills away from the mark may hand to counterparties over any 30 days: 2% of the vault.
+/// The daily caps stop a caller draining the vault quickly; this stops them doing it day after day.
+/// Only the price paid away from the mark counts here, not Phoenix's fees, because that is the part
+/// a counterparty (possibly the caller) receives.
+pub const MAX_30_DAY_COST_BPS: u64 = 200;
+
+/// The 30-day ceiling for a vault with this much equity (quote lots).
+pub fn monthly_budget_cap(equity: u64) -> u64 {
+    ((equity as u128 * MAX_30_DAY_COST_BPS as u128) / BPS as u128) as u64
 }
 
 #[cfg(test)]
@@ -345,7 +352,7 @@ mod tests {
 
     #[test]
     fn closing_trades_have_headroom_above_the_opening_limit() {
-        assert_eq!(total_budget_cap(10_000 * USDC), 2 * trade_budget_cap(10_000 * USDC));
+        assert_eq!(monthly_budget_cap(10_000 * USDC), 200 * USDC);
     }
 
     #[test]
@@ -360,5 +367,14 @@ mod tests {
     fn spread_keeps_a_tenth_of_a_percent() {
         assert_eq!(after_spread(10_000 * USDC), 9_990 * USDC);
         assert_eq!(after_spread(0), 0);
+    }
+
+    #[test]
+    fn day_ring_keeps_thirty_days() {
+        let mut d = [0u64; BUDGET_DAYS];
+        assert_eq!(roll_budget(&mut d, 0, 100), 0);
+        d[100 % BUDGET_DAYS] = 5;
+        assert_eq!(roll_budget(&mut d, 100, 130), 5);
+        assert_eq!(roll_budget(&mut d, 130, 131), 0);
     }
 }

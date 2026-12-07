@@ -53,6 +53,14 @@ pub struct Trade<'info> {
     /// CHECK: the instructions sysvar, read to make sure nothing before the trade can move the mark.
     #[account(address = phoenix::INSTRUCTIONS_SYSVAR @ CoattailError::TradeNotAlone)]
     pub instructions: UncheckedAccount<'info>,
+    #[account(
+        init_if_needed,
+        payer = caller,
+        space = 8 + MonthlyBudget::INIT_SPACE,
+        seeds = [b"monthly_budget", vault.key().as_ref()],
+        bump,
+    )]
+    pub monthly: Box<Account<'info, MonthlyBudget>>,
 }
 
 pub fn trade_handler<'info>(
@@ -138,7 +146,8 @@ pub fn trade_handler<'info>(
     // back and forth at the mark, paying fees each time, uses up the allowance too.
     let equity_drop = u64::try_from((equity_pre - equity).max(0)).map_err(|_| error!(CoattailError::MathError))?;
     let cost = price_cost.max(equity_drop);
-    let now_hour = Clock::get()?.unix_timestamp.div_euclid(3_600);
+    let now = Clock::get()?.unix_timestamp;
+    let now_hour = now.div_euclid(3_600);
     let b = &mut a.budget;
     if b.vault == Pubkey::default() {
         b.vault = v.key();
@@ -150,12 +159,29 @@ pub fn trade_handler<'info>(
     let slot = now_hour.rem_euclid(math::BUDGET_HOURS as i64) as usize;
     b.buckets[slot] = b.buckets[slot].checked_add(cost).ok_or(error!(CoattailError::MathError))?;
     let used = used.checked_add(cost).ok_or(error!(CoattailError::MathError))?;
-    // Fills at or better than the mark cost nothing and are never refused. Trades that add risk
-    // stop at the opening limit; closing trades may use the reserve above it, up to a hard ceiling,
-    // so a caller can always cut risk but can't keep trading the vault against their own orders.
-    if cost > 0 {
-        let cap = if reduce_only { math::total_budget_cap(equity_u64) } else { math::trade_budget_cap(equity_u64) };
-        require!(used <= cap, CoattailError::TradeBudgetExceeded);
+    // Trades that add risk stop at the daily opening limit. Closing trades don't face the daily limit,
+    // so a caller can always cut risk; what they hand to counterparties is still bounded by the
+    // 30-day cap below, and closing at or better than the mark hands over nothing.
+    if cost > 0 && !reduce_only {
+        require!(used <= math::trade_budget_cap(equity_u64), CoattailError::TradeBudgetExceeded);
+    }
+
+    // 5. 30-day cap on what fills away from the mark hand to counterparties, so the daily allowance
+    // can't be used day after day.
+    let now_day = now.div_euclid(86_400);
+    let m = &mut a.monthly;
+    if m.vault == Pubkey::default() {
+        m.vault = v.key();
+        m.bump = ctx.bumps.monthly;
+    }
+    let last_day = m.day;
+    let handed = math::roll_budget(&mut m.buckets, last_day, now_day);
+    m.day = now_day;
+    let dslot = now_day.rem_euclid(math::BUDGET_DAYS as i64) as usize;
+    m.buckets[dslot] = m.buckets[dslot].checked_add(price_cost).ok_or(error!(CoattailError::MathError))?;
+    let handed = handed.checked_add(price_cost).ok_or(error!(CoattailError::MathError))?;
+    if price_cost > 0 {
+        require!(handed <= math::monthly_budget_cap(equity_u64), CoattailError::MonthlyBudgetExceeded);
     }
 
     emit!(Traded {

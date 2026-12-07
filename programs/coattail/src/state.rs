@@ -110,3 +110,16 @@ pub struct TradeBudget {
     pub buckets: [u64; crate::math::BUDGET_HOURS],
     pub bump: u8,
 }
+
+/// What fills away from the mark have handed to counterparties over the last 30 days, one bucket
+/// per day. Kept apart from `TradeBudget` so existing accounts keep their layout.
+#[account]
+#[derive(InitSpace)]
+pub struct MonthlyBudget {
+    pub vault: Pubkey,
+    /// Unix day (seconds / 86400) of the newest bucket.
+    pub day: i64,
+    /// Price cost in quote lots, indexed by `day % BUDGET_DAYS`.
+    pub buckets: [u64; crate::math::BUDGET_DAYS],
+    pub bump: u8,
+}

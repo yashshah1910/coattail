@@ -48,4 +48,6 @@ pub enum CoattailError {
     VaultClosed,
     #[msg("Close the vault's position first; it can only be closed while flat")]
     PositionOpen,
+    #[msg("This trade would push what fills away from the mark handed to counterparties in the last 30 days past 2% of the vault")]
+    MonthlyBudgetExceeded,
 }
