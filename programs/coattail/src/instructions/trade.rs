@@ -144,7 +144,10 @@ pub fn trade_handler<'info>(
         .ok_or(error!(CoattailError::MathError))?;
     // Fees don't show in the fill's price, so also count what the trade took from equity; trading
     // back and forth at the mark, paying fees each time, uses up the allowance too.
-    let equity_drop = u64::try_from((equity_pre - equity).max(0)).map_err(|_| error!(CoattailError::MathError))?;
+    // Both at the mark read before the order, so a trade that moves the mark is charged only for its
+    // own fill and fees, not for revaluing the rest of the position.
+    let back = math::revalue(post.position_value, post.mark_price_ticks, pre.mark_price_ticks).ok_or(error!(CoattailError::MathError))?;
+    let equity_drop = u64::try_from((equity_pre - (margin.equity() + back)).max(0)).map_err(|_| error!(CoattailError::MathError))?;
     let cost = price_cost.max(equity_drop);
     let now = Clock::get()?.unix_timestamp;
     let now_hour = now.div_euclid(3_600);

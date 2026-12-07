@@ -204,6 +204,18 @@ pub fn trade_budget_cap(equity: u64) -> u64 {
 }
 
 
+/// How much a position valued at `position_value` (quote lots, signed: negative is short) at
+/// `from_mark` would change in value at `to_mark`. Used to value the vault after an order at the
+/// mark read before it, so an order's cost is only its own fill and fees, never the revaluation of
+/// the rest of the position when the order itself moves Phoenix's mark.
+pub fn revalue(position_value: i64, from_mark: u64, to_mark: u64) -> Option<i128> {
+    if from_mark == 0 {
+        return None;
+    }
+    let pv = position_value as i128;
+    pv.checked_mul(to_mark as i128 - from_mark as i128)?.checked_div(from_mark as i128)
+}
+
 /// Daily buckets kept for the 30-day cap: the current day plus the 30 before it.
 pub const BUDGET_DAYS: usize = 31;
 /// What fills away from the mark may hand to counterparties over any 30 days: 2% of the vault.
@@ -367,6 +379,16 @@ mod tests {
     fn spread_keeps_a_tenth_of_a_percent() {
         assert_eq!(after_spread(10_000 * USDC), 9_990 * USDC);
         assert_eq!(after_spread(0), 0);
+    }
+
+    #[test]
+    fn revalue_moves_with_the_mark_and_the_side() {
+        // Long 1,000 at a mark of 100: back to 101 is worth +10.
+        assert_eq!(revalue(1_000, 100, 101), Some(10));
+        // Short loses when the mark rises.
+        assert_eq!(revalue(-1_000, 100, 101), Some(-10));
+        assert_eq!(revalue(1_000, 100, 100), Some(0));
+        assert_eq!(revalue(1_000, 0, 100), None);
     }
 
     #[test]

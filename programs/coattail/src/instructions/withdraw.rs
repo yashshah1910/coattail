@@ -113,7 +113,12 @@ fn prepare_exit<'info>(
         let after = phoenix::view_asset(&p, vault.phoenix.asset_id)?;
         let closed = asset.base_lots.unsigned_abs().saturating_sub(after.base_lots.unsigned_abs());
         require!(closed >= slice, CoattailError::UnwindIncomplete);
-        nav_after = vault_nav(&phoenix::view_margin(&p)?, 0, 0)?;
+        // Value what's left at the mark read before the order: if closing the slice moved Phoenix's
+        // mark, the rest of the position's revaluation is the market's doing, not this withdrawal's
+        // cost, so the withdrawer pays only their slice's fill and fees.
+        let at_new_mark = vault_nav(&phoenix::view_margin(&p)?, 0, 0)? as i128;
+        let back = math::revalue(after.position_value, after.mark_price_ticks, asset.mark_price_ticks).ok_or(error!(CoattailError::MathError))?;
+        nav_after = u64::try_from((at_new_mark + back).max(0)).map_err(|_| error!(CoattailError::MathError))?;
         // Closing the slice may cost at most `max_unwind_bps` of its value at the mark (0.5% unless the
         // withdrawer accepts more, never more than the band), so resting orders at the band edge can't
         // quietly take the whole band from a withdrawal.
