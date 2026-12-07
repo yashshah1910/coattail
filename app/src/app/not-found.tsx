@@ -12,7 +12,7 @@ export default function NotFound() {
       <h1 className="mt-6 text-2xl font-semibold">This page doesn&rsquo;t exist</h1>
       <p className="mt-2 text-ink-2">Check the address, or go back to the list of vaults on this network.</p>
       <Link
-        href="/"
+        href="/vaults"
         className="mt-6 inline-flex h-11 items-center rounded-md bg-accent px-5 font-medium text-on-accent transition-colors hover:bg-accent-strong"
       >
         See all vaults

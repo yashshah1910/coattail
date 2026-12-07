@@ -56,7 +56,8 @@ function LiveSlot() {
 export function Header() {
   const path = usePathname();
   const link = (href: string, label: string) => {
-    const on = href === "/" ? path === "/" : path.startsWith(href);
+    // Vault pages (/vault/<address>) belong to the Vaults section.
+    const on = href === "/vaults" ? path.startsWith("/vault") : path.startsWith(href);
     return (
       <Link
         href={href}
@@ -78,14 +79,14 @@ export function Header() {
         <LiveSlot />
         <nav aria-label="Main" className="ml-auto flex items-center gap-1">
           <span className="hidden sm:contents">
-            {link("/", "Vaults")}
+            {link("/vaults", "Vaults")}
             {link("/create", "Create a vault")}
           </span>
           <WalletButton />
         </nav>
       </div>
       <nav aria-label="Main (mobile)" className="flex gap-1 border-t border-line px-3 py-1.5 sm:hidden">
-        {link("/", "Vaults")}
+        {link("/vaults", "Vaults")}
         {link("/create", "Create a vault")}
       </nav>
     </header>

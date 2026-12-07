@@ -32,7 +32,7 @@ export function VaultView({ address }: { address: string }) {
     return (
       <PageMessage>
         {data.error ?? "Vault not found."}
-        <Link href="/" className="mt-4 block font-medium text-accent-strong underline underline-offset-2">
+        <Link href="/vaults" className="mt-4 block font-medium text-accent-strong underline underline-offset-2">
           See all vaults
         </Link>
       </PageMessage>
@@ -44,7 +44,7 @@ export function VaultView({ address }: { address: string }) {
   return (
     <div className="pt-6 sm:pt-10">
       <nav aria-label="Breadcrumb" className="text-sm text-ink-2">
-        <Link href="/" className="hover:text-ink">
+        <Link href="/vaults" className="hover:text-ink">
           Vaults
         </Link>
         <span aria-hidden className="px-1.5">
