@@ -143,6 +143,10 @@ pub const MAX_DAILY_TRADE_COST_BPS: u64 = 50;
 /// so a caller can still cut risk after the opening limit is used, without leaving reduce-only
 /// trades uncapped.
 pub const MAX_DAILY_TOTAL_COST_BPS: u64 = 100;
+/// When a withdrawal names no minimum payout, closing its slice may cost at most this much of the
+/// slice's value at the mark (0.5%).
+pub const DEFAULT_MAX_UNWIND_COST_BPS: u64 = 50;
+
 /// Hourly buckets kept: the current hour plus the 24 before it.
 pub const BUDGET_HOURS: usize = 25;
 

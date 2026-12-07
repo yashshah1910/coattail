@@ -427,6 +427,34 @@ fn closing_against_own_orders_is_capped_too() {
 }
 
 #[test]
+fn withdrawals_without_a_minimum_get_a_default_one() {
+    let Some(mut w) = setup() else { return };
+    let shares_ata = follower_share_account(&mut w);
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
+    let size = units_to_lots(&w.ctx, SYMBOL, 6.0);
+    let buy = usd_to_ticks(&w.ctx, SYMBOL, 151.5);
+    for _ in 0..3 {
+        ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, size, buy, false)], "caller"), "open");
+        w.ctx.maker().place_levels(SYMBOL).expect("liquidity");
+    }
+
+    // The only bids left rest 0.95% under the mark, inside the band: "the caller's own orders".
+    w.ctx.remove_spline_liquidity(SYMBOL).expect("pull spline");
+    w.ctx.maker().cancel_levels(SYMBOL).expect("pull maker levels");
+    w.ctx
+        .maker()
+        .place_levels_with(SYMBOL, MakerLiquidity::default().spread_bps(95).levels(1).base_size(50.0))
+        .expect("edge bids");
+
+    // A withdrawal that names no minimum can't be filled that far from the mark...
+    let shares = token_balance(&w.ctx, &shares_ata) / 2;
+    expect_err(send(&mut w.ctx, vec![w.keys.withdraw(w.follower, shares)], "follower"), "SlippageExceeded");
+    // ...but a follower who explicitly accepts the cost can still leave.
+    ok(send(&mut w.ctx, vec![w.keys.withdraw_min(w.follower, shares, 1)], "follower"), "withdraw accepting the band");
+}
+
+#[test]
 fn arena_accounts_must_belong_to_phoenix() {
     let Some(mut w) = setup() else { return };
     ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
