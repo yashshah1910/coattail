@@ -22,6 +22,12 @@ The rules live in an on-chain program, not in anyone's goodwill:
 
 The program can trade the vault's Phoenix account. It cannot send funds anywhere except back to depositors.
 
+The landing page lets visitors try the same checks the program runs on every trade (simulated, with the program's real error names), and shows how followers join from a group chat through the vault's follow link (a Solana Action):
+
+![Try to break the rules: a 4x-leveraged trade is stopped at the leverage check](docs/rule-demo.jpg)
+
+![A follow link unfurls into the vault's rules and deposit buttons in a group chat](docs/follow-link.jpg)
+
 ## Architecture
 
 ```mermaid
