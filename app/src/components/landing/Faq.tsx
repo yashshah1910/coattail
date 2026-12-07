@@ -3,7 +3,7 @@
 const QA: [string, React.ReactNode][] = [
   [
     "Can the caller take my deposit?",
-    "No. The vault's Phoenix account belongs to the vault program, and the program only sends money back to the people who deposited it. The caller can trade within the rules and nothing else. That still leaves trust in two places: a caller can trade badly, and a dishonest caller could trade the vault against their own orders at up to the price band (at most 1%) away from the mark. The program caps what fills away from the mark can cost the vault at 0.5% of its value per day, the caller's own stake takes the same hit, and every trade is public.",
+    "No. The vault's Phoenix account belongs to the vault program, and the program only sends money back to the people who deposited it. The caller can trade within the rules and nothing else. That still leaves trust in two places: a caller can trade badly, and a dishonest caller could trade the vault against their own orders at up to the price band (at most 1%) away from the mark. The program caps what fills away from the mark can cost the vault at 1% of its value in any 24 hours (new positions stop at 0.5%), the caller's own stake takes the same hit, and every trade is public.",
   ],
   [
     "What if the caller wants out, or disappears?",

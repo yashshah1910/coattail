@@ -21,7 +21,7 @@ The rules live in an on-chain program, not in anyone's goodwill:
 | **Profit share above a high-water mark** | Callers being paid for churning, or paid twice for the same gain |
 | **Pro-rata withdrawals for followers, any time the market can take their slice**, with a minimum payout they choose | Funds being trapped; withdrawals filled at a bad price |
 | **No admin instruction over vault funds** | Anyone, including us, moving or freezing deposits through the program |
-| **Daily cap on fills away from the mark** (0.5% of the vault per 24 hours) | A caller draining the vault by trading against their own orders, trade after trade |
+| **Cap on fills away from the mark** (at most 1% of the vault in any 24 hours; trades that add risk stop at 0.5%) | A caller draining the vault by trading against their own orders, trade after trade |
 
 The program can trade the vault's Phoenix account. It cannot send funds anywhere except back to depositors.
 
@@ -79,8 +79,8 @@ Every `trade` call runs these steps in one Solana transaction. If any step fails
 | Piece | State |
 |---|---|
 | Vault program (`programs/coattail`) | Done: create, deposit, withdraw, trade, exit notice, profit share |
-| Accounting unit tests | 15 passing (`cargo test -p coattail --lib`) |
-| Integration tests against Phoenix's mainnet programs in LiteSVM | 14 passing (`scripts/test.sh`) |
+| Accounting unit tests | 17 passing (`cargo test -p coattail --lib`) |
+| Integration tests against Phoenix's mainnet programs in LiteSVM | 15 passing (`scripts/test.sh`) |
 | Web app (`app/`) | Done: vault list, vault page (summary, tabs, what-if simulator, caller profile with verified accounts, wallet-signed discussion, optional Claude assistant) with each follower's profit and loss, portfolio across vaults, deposit/withdraw, caller console with live check rail and a max-size-within-cap helper, create vault with term-sheet preview |
 | Follow Blink (Solana Actions) | Done; the deposit transaction it builds simulates successfully on the fork |
 | CI (program unit tests, app lint/typecheck/tests/build) | Runs on every push |
@@ -95,7 +95,8 @@ Integration tests load the real Phoenix, Ember and Hawkeye program binaries from
 - the caller can't withdraw without announcing an exit, can't withdraw before the notice period ends, and must keep 10% of the vault while followers remain; a winding-down vault takes no new deposits
 - a withdrawal asking for more than its slice is worth is refused (`SlippageExceeded`); with no liquidity inside the band the withdrawal is refused (`UnwindIncomplete`) and the position and shares are unchanged
 - mandates below the floors (a 1% stake, a one-minute notice) are refused
-- round trips at the band edge are refused once their cost versus the mark passes 0.5% of the vault in a day (`TradeBudgetExceeded`), and allowed again the next day
+- round trips at the band edge are refused once their cost versus the mark passes 0.5% of the vault in 24 hours (`TradeBudgetExceeded`), and allowed again once those fills are a day old
+- closing a position against the caller's own bids at the band edge is stopped at 1% of the vault, before the position is gone (reduce-only trades are not a way around the cap)
 - arena accounts not owned by Phoenix are refused
 - a withdrawal with no trades returns the full deposit less at most Phoenix's fee, charged once
 
@@ -152,7 +153,7 @@ What the program guarantees, and where it stops. Unaudited; do not use with fund
 - Caller exit needs notice; while winding down the vault only reduces risk and takes no deposits.
 
 **Known limits**
-- **Self-dealing is bounded per day, not eliminated.** A dishonest caller with resting orders on Phoenix could trade the vault against them at up to the band (at most 1%) from the mark. The program measures each fill against the mark read before the order and caps the total cost at 0.5% of the vault per 24 hours (`TradeBudgetExceeded`); reduce-only trades count but are never blocked, so a caller can always cut risk. The caller's own stake takes the same loss, and every trade is public. Trading ahead of the vault from a personal account is only bounded to the extent it shows up as fills away from the pre-trade mark.
+- **Self-dealing is bounded, not eliminated.** A dishonest caller with resting orders on Phoenix could trade the vault against them at up to the band (at most 1%) from the mark. The program measures each fill against the mark read before the order and keeps hourly totals for the last 25 hours, so every fill in any 24-hour span is counted. Trades that add risk are refused once that total passes 0.5% of the vault; reduce-only trades may use a reserve up to 1%, so a caller can still cut risk after the opening limit is used, and are refused beyond it (`TradeBudgetExceeded`). Fills at or better than the mark cost nothing and are never refused. So the most a caller can extract this way is 1% of the vault in any 24 hours, and their own stake takes the same loss. The caller's own stake takes the same loss, and every trade is public. Trading ahead of the vault from a personal account is only bounded to the extent it shows up as fills away from the pre-trade mark.
 - **The program is upgradeable while in testing.** It has no admin instruction, but whoever holds the upgrade authority could deploy new code. Before mainnet the upgrade authority is removed (`solana program set-upgrade-authority --final`) or handed to a timelocked multisig.
 - Phoenix arena accounts passed to the program must be owned by Phoenix; anything else is refused.
 - The caller lockup covers the caller's stake. Money the caller holds through another wallet as a follower is just a follower's: it can leave any time, like everyone else's.

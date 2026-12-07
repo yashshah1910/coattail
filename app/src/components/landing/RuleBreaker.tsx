@@ -17,7 +17,7 @@ const STEPS: RailStep[] = [
   { key: "band", label: "Limit price within 1% of the mark, read before the order", detail: "Mark $62.00, allowed $61.38 to $62.62" },
   { key: "fill", label: "Phoenix fills one order for the whole vault, or cancels it" },
   { key: "leverage", label: "Leverage after the fill is at most 3x", detail: "Vault equity $5,000" },
-  { key: "budget", label: "Fills away from the mark stay within 0.5% of the vault per day", detail: "Used today $6 of $25" },
+  { key: "budget", label: "Fills away from the mark stay within 0.5% of the vault over 24 hours", detail: "Used $6 of $25 in the last 24 hours" },
 ];
 
 type Attempt = {
@@ -55,7 +55,7 @@ const ATTEMPTS: Attempt[] = [
     key: "drain",
     label: "Trade against your own orders all day",
     order: "Caller's 8th round trip at the band edge today",
-    fail: { at: 5, errorName: "TradeBudgetExceeded", message: "This trade would exceed the vault's daily limit on fills away from the mark" },
+    fail: { at: 5, errorName: "TradeBudgetExceeded", message: "This trade would push what fills away from the mark cost the vault in the last 24 hours past its limit" },
   },
   {
     key: "signer",
