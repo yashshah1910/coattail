@@ -78,7 +78,7 @@ Every `trade` call runs these steps in one Solana transaction. If any step fails
 | Vault program (`programs/coattail`) | Done: create, deposit, withdraw, trade, exit notice, profit share |
 | Accounting unit tests | 13 passing (`cargo test -p coattail --lib`) |
 | Integration tests against Phoenix's mainnet programs in LiteSVM | 9 passing (`scripts/test.sh`) |
-| Web app (`app/`) | Done: vault list, vault page with each follower's profit and loss, portfolio across vaults, deposit/withdraw, caller console with live check rail and a max-size-within-cap helper, create vault with term-sheet preview |
+| Web app (`app/`) | Done: vault list, vault page (summary, tabs, what-if simulator, caller profile with verified accounts, wallet-signed discussion, optional Claude assistant) with each follower's profit and loss, portfolio across vaults, deposit/withdraw, caller console with live check rail and a max-size-within-cap helper, create vault with term-sheet preview |
 | Follow Blink (Solana Actions) | Done; the deposit transaction it builds simulates successfully on the fork |
 | CI (program unit tests, app lint/typecheck/tests/build) | Runs on every push |
 | End-to-end on a mainnet fork (Surfpool) against Phoenix's live SOL book | Verified through the web app |
@@ -114,6 +114,17 @@ A recorded run through the web app: caller stakes 500 USDC, a follower deposits 
 ![Vault page: the rules as on-chain clauses](docs/vault-page.jpg)
 
 ![Caller console: the program's checks for a trade; this one is reverted at the leverage cap](docs/constraint-rail-rejected.jpg)
+
+## AI helpers (optional)
+
+Two features use Claude through the Anthropic API. Both are off unless the server has an API key: put `ANTHROPIC_API_KEY=...` in `app/.env.local` (git ignores it) and restart the app. The key stays on the server.
+
+- **Ask about this vault** (vault page, Claude Sonnet 5.5): answers questions like "what happens to me if SOL drops 10%?" from data the server reads from Solana for that vault (rules, live position, NAV, the asker's own share). It explains; it is told not to give advice or price predictions.
+- **Describe the order** (caller console, Claude Haiku 5.5): turns "buy $2k of SOL at the edge" or "close half" into the order form's fields. The model only names the intent; sizes and prices are computed in the app from the live position and band, and nothing is sent until the caller signs. The program still checks every rule.
+
+## Caller profiles and comments
+
+Callers can add a name, bio and social accounts to their vault, signed by the caller wallet. An X or Telegram account is marked verified once a public post from that account contains the vault's address (checked through X's oEmbed and Telegram's post embed). Anyone can comment on a vault by signing the comment with their wallet; the server records whether the wallet was the caller or a holder at that moment, so readers can filter to holders. Profiles and comments are stored off-chain (a JSON file in `app/.data/` for the demo; a database in production), but every entry carries its wallet signature.
 
 ## Security model and known limits
 
