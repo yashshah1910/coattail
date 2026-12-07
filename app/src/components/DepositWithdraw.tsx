@@ -11,7 +11,7 @@ import { computeBudgetIx, createAtaIdempotentIx, depositIx, withdrawIx } from "@
 import { formatNav, formatNumber, formatShares, formatUnits, formatUsdc, parseUnits } from "@/lib/format";
 import type { LiveState } from "@/lib/phoenix";
 import { explainError, sendAndConfirm } from "@/lib/tx";
-import { USDC_DECIMALS, remainingCapacityShares, type Vault } from "@/lib/vault";
+import { USDC_DECIMALS, navPerShareAfterFee, remainingCapacityShares, type Vault } from "@/lib/vault";
 import { Button, Field, Segmented, TxNotice, inputClass, type TxState } from "./ui";
 
 type Mode = "deposit" | "withdraw";
@@ -35,7 +35,8 @@ export function DepositWithdraw({
   const owner = wallet.publicKey;
   const usdcBal = useTokenBalance(owner, vault.usdcMint, refreshKey);
   const shareBal = useTokenBalance(owner, vault.shareMint, refreshKey);
-  const nps = live?.navPerShare ?? 1;
+  // Price shares the way the program will: after any profit share due in this same transaction.
+  const nps = live ? navPerShareAfterFee(vault, live.nav, live.totalShares) : 1;
   const winding = vault.status === "WindingDown";
   const isCaller = !!owner && owner.equals(vault.caller);
 
@@ -60,7 +61,7 @@ export function DepositWithdraw({
     raw && raw > 0n
       ? mode === "deposit"
         ? `About ${formatNumber(Number(raw) / 1e6 / nps, 4)} shares at ${formatNav(nps)} USDC per share`
-        : `About ${formatUsdc(BigInt(Math.floor(Number(raw) * nps)))} at ${formatNav(nps)} USDC per share`
+        : `About ${formatUsdc(BigInt(Math.floor(Number(raw) * nps)))} at ${formatNav(nps)} USDC per share${live?.asset && live.asset.baseLots !== 0n ? ", less the cost of closing your slice of the open position and Phoenix's withdrawal fee" : ", less Phoenix's withdrawal fee"}`
       : null;
 
   async function submit(e: React.FormEvent) {
