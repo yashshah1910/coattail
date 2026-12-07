@@ -70,8 +70,8 @@ Every `trade` call runs these steps in one Solana transaction. If any step fails
 | Piece | State |
 |---|---|
 | Vault program (`programs/coattail`) | Done: create, deposit, withdraw, trade, exit notice, profit share |
-| Accounting unit tests | 11 passing (`cargo test -p coattail --lib`) |
-| Integration tests against Phoenix's mainnet programs in LiteSVM | 5 passing (`scripts/test.sh`) |
+| Accounting unit tests | 13 passing (`cargo test -p coattail --lib`) |
+| Integration tests against Phoenix's mainnet programs in LiteSVM | 9 passing (`scripts/test.sh`) |
 | Web app (`app/`) | Done: vault list, vault page, deposit/withdraw, caller console with live check rail, create vault with term-sheet preview |
 | Follow Blink (Solana Actions) | Done; the deposit transaction it builds simulates successfully on the fork |
 | CI (program unit tests, app lint/typecheck/tests/build) | Runs on every push |
@@ -108,6 +108,25 @@ A recorded run through the web app: caller stakes 500 USDC, a follower deposits 
 ![Vault page: the rules as on-chain clauses](docs/vault-page.jpg)
 
 ![Caller console: the program's checks for a trade; this one is reverted at the leverage cap](docs/constraint-rail-rejected.jpg)
+
+## Security model and known limits
+
+What the program guarantees, and where it stops. Unaudited; do not use with funds you can't lose.
+
+**Enforced on-chain**
+- One Phoenix trader account per vault, authority = vault PDA. Caller and followers share every fill.
+- The vault's market is verified at creation: a real Phoenix orderbook for the stated asset, with its own spline. The band and leverage checks can't read a different market than orders go to.
+- Trades: caller-only, IOC only, limit within the band (max 1%) of the mark read before the order, leverage checked after the fill.
+- Withdrawals close the withdrawer's pro-rata slice of the open position first (reduce-only, inside the band) and charge that cost to the withdrawer. Remaining holders keep the same leverage and value per share. Phoenix's withdrawal fee comes out of the payout; a queued or shortened withdrawal reverts.
+- Stray USDC/PhUSD in the vault's token accounts is swept into Phoenix before pricing, so donations can't block the last withdrawal.
+- 1 USDC minimum deposit (no dust share inflation or cooldown griefing). Vault capacity = caller stake / minimum stake.
+- Caller exit needs notice; while winding down the vault only reduces risk and takes no deposits.
+
+**Known limits**
+- The price band bounds, but does not eliminate, value a dishonest caller could move to a counterparty they control by trading at the band edge; the 1% cap and the caller's own stake (which takes the same loss) limit it. A per-epoch slippage budget is on the roadmap.
+- NAV uses Phoenix's mark (via Hawkeye); deposits and withdrawals price at the mark in that slot.
+- Profit share is crystallized on deposits and withdrawals, so its timing follows vault activity.
+- Phoenix currently requires its onboarding approval for new trader accounts, including a vault's.
 
 ## Build and test
 
