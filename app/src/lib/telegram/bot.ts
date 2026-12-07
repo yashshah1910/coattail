@@ -160,7 +160,7 @@ async function replyAlerts(chatId: number, address: string | null, privateChat: 
   const link = `${SITE_URL}/vault/${v.address}?alerts=${alertToken(chatId, v.address)}`;
   return send(
     chatId,
-    `${title}\n${privateChat ? "You'll get a message here" : "This group will get a message"} when the caller trades, announces an exit or closes the vault, with the fill followers got.\n\nThis is the hosted sandbox, where trades happen in your browser: tap below once to connect it, then trade as the caller.`,
+    `${title}\n${privateChat ? "You'll get a message here" : "This group will get a message"} when the caller trades, announces an exit or closes the vault, with the fill followers got.\n\nThis is the hosted sandbox, where trades happen in your browser: tap below once to connect it (the link works for 24 hours), then trade as the caller.`,
     [[{ text: "Connect my sandbox", url: link }]],
   );
 }

@@ -10,24 +10,29 @@ function key(): Buffer {
   return createHash("sha256").update(`coattail-alerts:${process.env.TELEGRAM_BOT_TOKEN ?? ""}`).digest();
 }
 
-function mac(chatId: number, vault: string): string {
-  return createHmac("sha256", key()).update(`${chatId}:${vault}`).digest("base64url").slice(0, 22);
+function mac(chatId: number, vault: string, issued: number): string {
+  return createHmac("sha256", key()).update(`${chatId}:${vault}:${issued}`).digest("base64url").slice(0, 22);
 }
 
+/** How long a token works. A link posted in a group stops working the next day. */
+export const ALERT_TOKEN_TTL_SECS = 24 * 3_600;
+
 /** Group chats have negative ids; "n" marks the sign. */
-export function alertToken(chatId: number, vault: string): string {
-  return `${chatId < 0 ? "n" : ""}${Math.abs(chatId).toString(36)}.${mac(chatId, vault)}`;
+export function alertToken(chatId: number, vault: string, now = Math.floor(Date.now() / 1000)): string {
+  return `${chatId < 0 ? "n" : ""}${Math.abs(chatId).toString(36)}.${now.toString(36)}.${mac(chatId, vault, now)}`;
 }
 
 /** The chat a token was issued to, if it is genuine and for this vault. */
-export function verifyAlertToken(token: string, vault: string): number | null {
-  const m = /^(n?)([0-9a-z]{1,14})\.([A-Za-z0-9_-]{22})$/.exec(token);
+export function verifyAlertToken(token: string, vault: string, now = Math.floor(Date.now() / 1000)): number | null {
+  const m = /^(n?)([0-9a-z]{1,14})\.([0-9a-z]{1,10})\.([A-Za-z0-9_-]{22})$/.exec(token);
   if (!m) return null;
   const abs = parseInt(m[2], 36);
   if (!Number.isSafeInteger(abs) || abs <= 0) return null;
   const chatId = m[1] ? -abs : abs;
-  const want = Buffer.from(mac(chatId, vault));
-  const got = Buffer.from(m[3]);
+  const issued = parseInt(m[3], 36);
+  if (!Number.isSafeInteger(issued) || now - issued > ALERT_TOKEN_TTL_SECS || issued - now > 300) return null;
+  const want = Buffer.from(mac(chatId, vault, issued));
+  const got = Buffer.from(m[4]);
   return want.length === got.length && timingSafeEqual(want, got) ? chatId : null;
 }
 

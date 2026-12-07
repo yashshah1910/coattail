@@ -83,9 +83,9 @@ export function findMonthlyBudget(vault: PublicKey, programId = PROGRAM_ID): Pub
   return PublicKey.findProgramAddressSync([Buffer.from("monthly_budget"), vault.toBuffer()], programId)[0];
 }
 
-/** Opening trades stop at 0.5% of the vault a day; every trade stops at 2% handed away in 30 days (same as the program). */
+/** Opening trades stop at 0.5% of the vault a day; every trade stops at 1% handed away in 30 days (same as the program). */
 export const OPENING_BUDGET_BPS = 50;
-export const MONTHLY_BUDGET_BPS = 200;
+export const MONTHLY_BUDGET_BPS = 100;
 const BUDGET_HOURS = 25;
 const BUDGET_DAYS = 31;
 
@@ -444,7 +444,7 @@ export const PROGRAM_ERRORS: { name: string; message: string }[] = [
   { name: "TradeNotAlone", message: "A trade may only follow compute-budget instructions in its transaction" },
   { name: "VaultClosed", message: "This vault is closed: no more trades or deposits" },
   { name: "PositionOpen", message: "Close the vault's position first; it can only be closed while flat" },
-  { name: "MonthlyBudgetExceeded", message: "This trade would push what fills away from the mark handed to counterparties in the last 30 days past 2% of the vault" },
+  { name: "MonthlyBudgetExceeded", message: "This trade would push what fills away from the mark handed to counterparties in the last 30 days past 1% of the vault" },
   { name: "NotAlone", message: "Deposits and withdrawals may only follow compute-budget and token-account setup instructions in their transaction" },
 ];
 

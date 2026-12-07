@@ -128,7 +128,12 @@ function notifyAlerts(signature: string) {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ token, vault, signature, sandbox }),
-    }).catch(() => {});
+    })
+      // An expired or unknown token: show alerts as off, so the bot's link can be used again.
+      .then((res) => {
+        if (res.status === 401) setAlertToken(vault, null);
+      })
+      .catch(() => {});
   }
 }
 

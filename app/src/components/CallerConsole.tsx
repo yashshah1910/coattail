@@ -172,7 +172,7 @@ function TradePanel({
 }) {
   const { connection } = useConnection();
   const wallet = useWallet();
-  const [side, setSide] = useState<"buy" | "sell">("buy");
+  const [sideChoice, setSide] = useState<"buy" | "sell" | null>(null);
   const [size, setSize] = useState("");
   const [price, setPrice] = useState("");
   const [reduceOnlyChoice, setReduceOnly] = useState(false);
@@ -232,6 +232,8 @@ function TradePanel({
   // the mark moving. A reduce-only order can at most close the position.
   const step = lotsToUnits(1, market);
   const posUnits = live?.asset ? lotsToUnits(live.asset.baseLots, market) : 0;
+  // Until the caller picks, a winding-down vault defaults to the side that reduces its position.
+  const side: "buy" | "sell" = sideChoice ?? (vault.status === "WindingDown" && posUnits > 0 ? "sell" : "buy");
   const maxFor = (s: "buy" | "sell", reduce: boolean): number | null => {
     if (!live?.margin || !live.asset || markUsd === null || markUsd <= 0) return null;
     const equity = Number(live.margin.equity) / 1e6;
@@ -341,7 +343,7 @@ function TradePanel({
     },
     {
       key: "month",
-      label: "Fills away from the mark hand others at most 2% of the vault over 30 days",
+      label: "Fills away from the mark hand others at most 1% of the vault over 30 days",
       detail: budget ? `${formatUsd(budget.month)} of ${formatUsd(budget.monthCap)} in the last 30 days` : undefined,
     },
   ];
@@ -532,6 +534,11 @@ function TradePanel({
         <Button type="submit" size="lg" className="w-full sm:w-auto" busy={tx.kind === "pending"} disabled={!ready}>
           {side === "buy" ? "Place buy order" : "Place sell order"}
         </Button>
+        {!ready && unitsKnown && tx.kind !== "pending" ? (
+          <p className="mt-2 text-xs text-ink-2">
+            {!(lots !== null && lots > 0n) ? "Enter a size" : ticks === null ? "Enter a limit price, or use the band edge" : priceError ? "Bring the limit price inside the band" : "Waiting for the mark"} to place the order.
+          </p>
+        ) : null}
         <TxNotice state={tx} />
         <ConstraintRail steps={steps} state={rail} />
         {rail.phase === "passed" && lastFill ? (
@@ -630,7 +637,7 @@ function SelfDealPanel({ vault, onDone }: { vault: Vault; onDone: () => void }) 
       <p className="text-sm leading-relaxed text-ink-2">
         Each buy is inside the ±{bpsToPercent(vault.mandate.priceBandBps)} band, so the band alone can&rsquo;t stop it. The
         program adds up what fills away from the mark cost the vault and refuses new risk once that passes 0.5% of the vault
-        in 24 hours. Doing it again every day is stopped once those fills have handed over 2% of the vault in 30 days.
+        in 24 hours. Doing it again every day is stopped once those fills have handed over 1% of the vault in 30 days.
       </p>
       <Button type="button" variant="danger" className="mt-4" busy={state.kind === "running"} onClick={go}>
         Trade against my own quotes

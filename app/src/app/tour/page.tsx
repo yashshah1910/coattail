@@ -29,7 +29,7 @@ const STEPS: { title: string; href: string; link: string; doThis: string; see: s
     href: `${VAULT}?as=follower`,
     link: "Back to the follower view",
     doThis: "Press +5% in the banner at the top.",
-    see: "Phoenix's oracles report the new SOL price and the market makers re-quote; the vault is long about 1.6x, so your position gains roughly 8% before the caller's profit share.",
+    see: "Phoenix's oracles report the new SOL price and the market makers re-quote; your 1,000 grows to about 1,053: the vault's leverage, less the caller's 20% profit share and the spreads.",
   },
   {
     title: "Take your money out",

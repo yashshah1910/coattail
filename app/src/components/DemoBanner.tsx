@@ -37,7 +37,7 @@ export function DemoBanner() {
     <div className="border-b border-caution/30 bg-caution-soft">
       <p className="mx-auto max-w-6xl px-4 py-2 text-sm leading-relaxed text-ink sm:px-6">
         <span className="font-medium text-caution">Sandbox demo.</span> Deposits, trades and withdrawals run the real Coattail
-        and Phoenix programs against a copy of a Solana mainnet fork, in this browser only.{" "}
+        and Phoenix programs against a copy of a Solana mainnet fork, in this browser only. The callers and their four weeks of history are made-up demo data.{" "}
         <a className="font-medium underline underline-offset-2" href="/tour">
           Take the five-minute tour
         </a>
@@ -64,6 +64,7 @@ export function DemoBanner() {
               onClick={() => move(bps)}
               className="ml-1 rounded border border-caution/40 px-1.5 font-medium tabular hover:bg-caution/10 disabled:opacity-50"
               title="Phoenix's oracles report the new price and the market makers move their quotes with it"
+              aria-label={bps > 0 ? "Move SOL up 5%" : "Move SOL down 5%"}
             >
               {bps > 0 ? "+5%" : "−5%"}
             </button>

@@ -11,9 +11,14 @@ describe("alert tokens", () => {
   it("refuses other vaults, other chats and tampering", () => {
     const t = alertToken(123456789, vault);
     expect(verifyAlertToken(t, "11111111111111111111111111111111")).toBeNull();
-    const [, sig] = t.split(".");
-    expect(verifyAlertToken(`${(42).toString(36)}.${sig}`, vault)).toBeNull();
+    const [, issued, sig] = t.split(".");
+    expect(verifyAlertToken(`${(42).toString(36)}.${issued}.${sig}`, vault)).toBeNull();
     expect(verifyAlertToken("nonsense", vault)).toBeNull();
+  });
+  it("expires after a day", () => {
+    const t = alertToken(123, vault, 1_000_000);
+    expect(verifyAlertToken(t, vault, 1_000_000 + 3_600)).toBe(123);
+    expect(verifyAlertToken(t, vault, 1_000_000 + 25 * 3_600)).toBeNull();
   });
   it("works for group chats, whose ids are negative", () => {
     const t = alertToken(-1001234567890, vault);
