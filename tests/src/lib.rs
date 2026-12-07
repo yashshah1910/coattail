@@ -353,7 +353,7 @@ impl VaultKeys {
 
     /// The vault's trade-budget account (daily cap on fills away from the mark).
     pub fn trade_budget(&self) -> Pubkey {
-        Pubkey::find_program_address(&[b"budget", self.vault.as_ref()], &self.program).0
+        Pubkey::find_program_address(&[b"trade_budget", self.vault.as_ref()], &self.program).0
     }
 
     pub fn request_exit(&self) -> Instruction {

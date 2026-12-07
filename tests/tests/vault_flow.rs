@@ -3,7 +3,7 @@
 //! Run with: `anchor build && PHOENIX_MAINNET_BPF_PROGRAMS=1 cargo test -p coattail-tests -- --nocapture`
 
 use coattail_tests::*;
-use phoenix_rise_litesvm_test::{SdkLocalnetContext, SdkLocalnetProgram, find_sdk_localnet_program_paths};
+use phoenix_rise_litesvm_test::{MakerLiquidity, SdkLocalnetContext, SdkLocalnetProgram, find_sdk_localnet_program_paths};
 use solana_instruction::Instruction;
 use solana_pubkey::Pubkey;
 
@@ -358,15 +358,59 @@ fn self_dealing_is_capped_per_day() {
     eprintln!("daily cap stopped round trips after {n}");
     assert!(n >= 1, "an ordinary first round trip should fit in the cap");
 
-    // A day later the window resets and trading is allowed again.
+    // Once those fills are more than 24 hours old (the window counts whole hours, so 25 is safe),
+    // trading is allowed again.
     let mut clock: solana_clock::Clock = w.ctx.svm.get_sysvar();
-    clock.unix_timestamp += 86_400;
+    clock.unix_timestamp += 25 * 3_600;
     w.ctx.svm.set_sysvar(&clock);
     w.ctx.refresh_all_prices().expect("refresh prices");
     w.ctx.maker().place_levels(SYMBOL).expect("liquidity");
     let pos = w.ctx.position(&phoenix_actor(&w), SYMBOL).expect("position").base_lots;
     let (side, limit) = if pos > 0 { (1, sell) } else { (0, buy) };
     ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, side, size, limit, pos != 0)], "caller"), "trade after the window resets");
+}
+
+#[test]
+fn closing_against_own_orders_is_capped_too() {
+    let Some(mut w) = setup() else { return };
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    // Open a long at the normal book.
+    let buy = usd_to_ticks(&w.ctx, SYMBOL, 151.5);
+    let six = units_to_lots(&w.ctx, SYMBOL, 6.0);
+    for _ in 0..2 {
+        ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, six, buy, false)], "caller"), "open");
+        w.ctx.maker().place_levels(SYMBOL).expect("liquidity");
+    }
+    let opened = w.ctx.position(&phoenix_actor(&w), SYMBOL).expect("position").base_lots;
+    assert!(opened > 0);
+
+    // The only bids left are "the caller's own", resting 0.95% under the mark, inside the 1% band.
+    w.ctx.remove_spline_liquidity(SYMBOL).expect("pull spline");
+    w.ctx.maker().cancel_levels(SYMBOL).expect("pull maker levels");
+    w.ctx
+        .maker()
+        .place_levels_with(SYMBOL, MakerLiquidity::default().spread_bps(95).levels(1).base_size(50.0))
+        .expect("edge bids");
+
+    // Reduce-only sells into those bids each cost the vault ~0.95% of their size. They may use the
+    // reserve above the 0.5% opening limit, but stop at the 1% ceiling, well before the position is gone.
+    let sell = usd_to_ticks(&w.ctx, SYMBOL, 148.5);
+    let one = units_to_lots(&w.ctx, SYMBOL, 1.0);
+    let mut sold = 0;
+    loop {
+        match send(&mut w.ctx, vec![w.keys.trade(w.caller, 1, one, sell, true)], "caller") {
+            Ok(_) => sold += 1,
+            Err(logs) => {
+                assert!(logs.iter().any(|l| l.contains("TradeBudgetExceeded")), "unexpected failure:\n{}", logs.join("\n"));
+                break;
+            }
+        }
+        assert!(sold < 12, "closing trades were never capped");
+    }
+    eprintln!("closing at the band edge stopped after {sold} SOL");
+    assert!(sold >= 4, "closing should be able to use the reserve above the opening limit");
+    let left = w.ctx.position(&phoenix_actor(&w), SYMBOL).expect("position").base_lots;
+    assert!(left > 0, "the cap should stop the drain before the position is closed");
 }
 
 #[test]
