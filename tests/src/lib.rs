@@ -211,6 +211,8 @@ impl VaultKeys {
             AccountMeta::new(self.global_vault, false),
             AccountMeta::new(self.withdraw_queue, false),
             AccountMeta::new_readonly(pk(TOKEN), false),
+            // Read by the program: nothing earlier in the transaction may move the mark.
+            AccountMeta::new_readonly(pk("Sysvar1nstructions1111111111111111111111111"), false),
         ]
     }
 

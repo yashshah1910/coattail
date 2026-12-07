@@ -590,6 +590,33 @@ fn a_trade_called_from_another_program_is_refused() {
     ok(send(&mut w.ctx, vec![trade], "caller"), "direct trade");
 }
 
+#[test]
+fn deposits_and_withdrawals_must_run_alone() {
+    let Some(mut w) = setup() else { return };
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    // Token-account setup may come first: the app creates the share account in the same transaction.
+    let setup_ata = create_ata_ix(w.follower, w.follower, w.keys.share_mint);
+    ok(send(&mut w.ctx, vec![setup_ata, w.keys.deposit(w.follower, 100 * USDC)], "follower"), "deposit after share-account setup");
+    let shares = token_balance(&w.ctx, &ata_address(&w.follower, &w.keys.share_mint));
+
+    // Anything that could move the mark first is refused. Here: deposit and withdraw in one
+    // transaction, the shape of "deposit cheap, move the mark, withdraw dear".
+    expect_err(
+        send(&mut w.ctx, vec![w.keys.deposit(w.follower, 100 * USDC), w.keys.withdraw(w.follower, shares)], "follower"),
+        "NotAlone",
+    );
+    // So is a withdrawal called from inside another program.
+    let withdraw = w.keys.withdraw(w.follower, shares);
+    let mut data = anchor_disc("global:forward").to_vec();
+    data.extend_from_slice(&(withdraw.data.len() as u32).to_le_bytes());
+    data.extend_from_slice(&withdraw.data);
+    let mut accounts = vec![AccountMeta::new_readonly(withdraw.program_id, false)];
+    accounts.extend(withdraw.accounts.iter().cloned());
+    expect_err(send(&mut w.ctx, vec![Instruction { program_id: cpi_probe_id(), accounts, data }], "follower"), "NotAlone");
+    // Sent on its own, it goes through.
+    ok(send(&mut w.ctx, vec![withdraw], "follower"), "direct withdrawal");
+}
+
 fn anchor_disc(name: &str) -> [u8; 8] {
     let h = <sha2::Sha256 as sha2::Digest>::digest(name.as_bytes());
     h[..8].try_into().unwrap()
