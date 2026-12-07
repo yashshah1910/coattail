@@ -39,8 +39,14 @@ function describeEvent(r: EventRecord, symbol: string, m: ReturnType<typeof mark
   }
 }
 
-export async function vaultFacts(address: PublicKey, wallet: PublicKey | null): Promise<string | null> {
-  const connection = new Connection(RPC_URL, "confirmed");
+export async function vaultFacts(address: PublicKey, wallet: PublicKey | null, sandbox: string[] | null = null): Promise<string | null> {
+  const connection = new Connection(RPC_URL, {
+    commitment: "confirmed",
+    // Hosted demo: read through the visitor's sandbox session (see lib/server/sandbox.ts).
+    ...(sandbox?.length
+      ? { fetch: (url: string | URL | Request, init?: RequestInit) => fetch(url, { ...init, body: JSON.stringify({ sandbox, call: JSON.parse(String(init?.body ?? "null")) }) }) }
+      : {}),
+  });
   const vault = await fetchVault(connection, address);
   if (!vault) return null;
   await loadMarket(connection, vault.phoenix.market);

@@ -54,7 +54,7 @@ export async function GET(req: Request, { params }: Params) {
       `One Phoenix order for everyone in the vault, same fill as the caller. Rules enforced on-chain: ` +
       `max ${bpsToMultiple(m.maxLeverageBps)} leverage, ±${bpsToPercent(m.priceBandBps)} price band, ` +
       `caller keeps ≥${bpsToPercent(m.minCallerStakeBps)}, ${bpsToPercent(m.profitShareBps)} of gains above the ` +
-      `high-water mark, ${formatDuration(Number(m.callerNoticeSecs))} exit notice. Withdraw your share whenever you like; your slice of any open trade is closed first.`,
+      `high-water mark, ${formatDuration(Number(m.callerNoticeSecs))} exit notice. Withdraw your share whenever the market can take it; your slice of any open trade is closed first, inside the price band.`,
     label: "Deposit",
     // The hosted read-only demo can't take deposits, so it says so instead of offering buttons that fail.
     disabled: winding || SNAPSHOT,
@@ -109,6 +109,6 @@ export async function POST(req: Request, { params }: Params) {
   return actionsJson({
     type: "transaction",
     transaction: tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64"),
-    message: `Depositing ${Number(amount) / 1e6} USDC. You receive vault shares at the current NAV and can withdraw whenever you like.`,
+    message: `Depositing ${Number(amount) / 1e6} USDC. You receive vault shares at the current NAV and can withdraw whenever the market can take your slice.`,
   });
 }

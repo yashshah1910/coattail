@@ -255,7 +255,7 @@ export function WindingDownNotice({ vault }: { vault: Vault }) {
     <div role="status" className="mt-6 rounded-lg border border-caution/30 bg-caution-soft px-5 py-4 text-sm leading-relaxed text-ink">
       <p className="font-semibold text-caution">The caller has announced an exit.</p>
       <p className="mt-1 text-ink-2">
-        The vault now only reduces its position and takes no new deposits. Followers can still withdraw at any time.{" "}
+        The vault now only reduces its position and takes no new deposits. Followers can still withdraw.{" "}
         {left > 0 ? (
           <>
             The caller can withdraw in <span className="tabular font-semibold text-ink">{formatCountdown(left)}</span>.

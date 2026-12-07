@@ -16,7 +16,7 @@ How Coattail works (this is enforced by an on-chain Solana program, not by peopl
 - Every trade is a single immediate-or-cancel order from the vault's own Phoenix account, so the caller and every follower get the same fill. Each holder owns their share of the one position.
 - On every trade the program checks, in order: the signer is the caller; the market is the vault's one market; the limit price is within the price band around the mark read just before the order; Phoenix fills or cancels; leverage after the fill is within the cap (reduce-only orders skip the cap); and the total cost of fills away from the mark over the last 24 hours stays within 0.5% of the vault for trades that add risk, or 1% for reduce-only trades (a reserve so the caller can still cut risk). If any check fails the whole transaction is undone.
 - The caller must keep at least the minimum stake, which also caps the vault's size. The caller earns the profit share only on gains above the high-water mark, paid in new shares when someone deposits or withdraws.
-- Followers can withdraw any time. If the vault has an open position, the program first closes the withdrawing follower's slice of it at a price within the band, and they get their share after that cost and Phoenix's withdrawal fee. Followers who stay keep the same leverage.
+- Followers can withdraw whenever the market can take their slice. If the vault has an open position, the program first closes the withdrawing follower's slice of it at a price within the band, and they get their share after that cost and Phoenix's withdrawal fee. Followers who stay keep the same leverage.
 - To withdraw their stake the caller must announce an exit and wait out the notice period; from the announcement the vault only reduces its position and takes no deposits. The caller can cancel the exit.
 - Nobody can change a vault's rules or move deposits through the program: it has no admin instruction. The program itself is still upgradeable while in testing; its upgrade authority is to be removed before mainnet. The program is unaudited, experimental software; perpetual futures are leveraged and deposits can be lost.
 
@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   if (!aiEnabled()) return Response.json({ error: "The vault assistant isn't set up on this server." }, { status: 503 });
   if (rateLimited(req, 12)) return Response.json({ error: "Too many questions. Wait a minute and try again." }, { status: 429 });
 
-  let body: { vault?: unknown; question?: unknown; wallet?: unknown };
+  let body: { vault?: unknown; question?: unknown; wallet?: unknown; sandbox?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -49,7 +49,9 @@ export async function POST(req: Request) {
 
   let facts: string | null;
   try {
-    facts = await vaultFacts(vault, wallet);
+    // In the hosted demo, answer from the visitor's sandbox, not the original recording.
+    const sandbox = Array.isArray(body.sandbox) ? body.sandbox.filter((t): t is string => typeof t === "string").slice(0, 40) : null;
+    facts = await vaultFacts(vault, wallet, sandbox);
   } catch {
     return Response.json({ error: "Couldn't read the vault from Solana." }, { status: 502 });
   }

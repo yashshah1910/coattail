@@ -3,6 +3,8 @@
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useEffect, useRef, useState } from "react";
 
+import { sandboxTxs } from "@/lib/sandboxClient";
+import { SNAPSHOT } from "@/lib/snapshot";
 import { Panel, cx } from "./ui";
 
 const SUGGESTIONS = [
@@ -51,7 +53,7 @@ export function VaultAssistant({ address }: { address: string }) {
       const res = await fetch("/api/ask", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ vault: address, question: q, wallet: publicKey?.toBase58() }),
+        body: JSON.stringify({ vault: address, question: q, wallet: publicKey?.toBase58(), ...(SNAPSHOT ? { sandbox: sandboxTxs() } : {}) }),
         signal: ctrl.signal,
       });
       if (!res.ok || !res.body) {

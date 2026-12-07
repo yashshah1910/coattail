@@ -132,7 +132,7 @@ export function DepositWithdraw({
         Follow this vault
       </h2>
       <p className="mt-1 text-sm leading-relaxed text-ink-2">
-        Deposit USDC for shares at the current NAV. Withdraw your share whenever you like.
+        Deposit USDC for shares at the current NAV. Withdraw your share whenever the market can take your slice of an open trade.
       </p>
       {owner ? (
         <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line text-sm">
