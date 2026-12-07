@@ -1,5 +1,6 @@
 "use client";
 
+import NumberFlow from "@number-flow/react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import Link from "next/link";
 import { useMemo } from "react";
@@ -7,12 +8,13 @@ import { useMemo } from "react";
 import { marketParamsFor } from "@/config";
 import { useNow, useVaultData } from "@/hooks/useVaultData";
 import { navHistory, type EventRecord } from "@/lib/events";
-import { formatCountdown, formatNav, formatNumber, formatUsd, formatUsdc, shortAddress } from "@/lib/format";
+import { formatCountdown, formatNumber, formatUsd, shortAddress } from "@/lib/format";
 import { lotsToUnits, ticksToUsd, type LiveState } from "@/lib/phoenix";
 import { explorerAddressUrl } from "@/lib/tx";
 import { highWaterMark, type Vault } from "@/lib/vault";
 import { Activity } from "./Activity";
 import { DepositWithdraw } from "./DepositWithdraw";
+import { HoldersPanel } from "./HoldersPanel";
 import { NavChart } from "./NavChart";
 import { RulesPanel } from "./RulesPanel";
 import { StakeCapacity } from "./StakeCapacity";
@@ -45,13 +47,13 @@ export function VaultView({ address }: { address: string }) {
       <header className="mt-3 flex flex-col gap-6 border-b border-line pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-serif text-3xl font-semibold tracking-tight sm:text-4xl">{market} vault</h1>
+            <h1 className="text-3xl font-semibold sm:text-4xl">{market} vault</h1>
             <StatusBadge status={vault.status} />
           </div>
           <p className="mt-2 text-sm text-ink-2">
             Run by caller{" "}
             <a
-              className="font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-ink-2"
+              className="chain text-ink underline decoration-line underline-offset-4 hover:decoration-ink-2"
               href={explorerAddressUrl(vault.caller)}
               target="_blank"
               rel="noreferrer"
@@ -62,7 +64,7 @@ export function VaultView({ address }: { address: string }) {
               <>
                 {" "}
                 (you).{" "}
-                <Link className="font-medium text-accent underline underline-offset-2" href={`/vault/${address}/caller`}>
+                <Link className="font-medium text-accent-strong underline underline-offset-2" href={`/vault/${address}/caller`}>
                   Caller console
                 </Link>
               </>
@@ -72,11 +74,15 @@ export function VaultView({ address }: { address: string }) {
         <dl className="grid grid-cols-2 gap-x-8 gap-y-2 sm:text-right">
           <div>
             <dt className="text-sm text-ink-2">NAV per share</dt>
-            <dd className="tabular text-2xl font-semibold sm:text-3xl">{live ? formatNav(live.navPerShare) : "…"}</dd>
+            <dd className="tabular text-2xl font-semibold sm:text-3xl">
+              {live ? <NumberFlow value={live.navPerShare} format={{ minimumFractionDigits: 4, maximumFractionDigits: 4 }} /> : "…"}
+            </dd>
           </div>
           <div>
             <dt className="text-sm text-ink-2">Total value</dt>
-            <dd className="tabular text-2xl font-semibold sm:text-3xl">{live ? formatUsdc(live.nav, true) : "…"}</dd>
+            <dd className="tabular text-2xl font-semibold sm:text-3xl">
+              {live ? <NumberFlow value={Number(live.nav) / 1e6} format={{ style: "currency", currency: "USD" }} /> : "…"}
+            </dd>
           </div>
         </dl>
       </header>
@@ -100,6 +106,9 @@ export function VaultView({ address }: { address: string }) {
         </aside>
         <div className="lg:col-start-1">
           <PositionPanel vault={vault} live={live} events={events} />
+        </div>
+        <div className="lg:col-start-1">
+          <HoldersPanel vault={vault} live={live} events={events} />
         </div>
         <div className="lg:col-start-1">
           <Panel title="NAV per share" description="What one share has been worth over time.">
@@ -128,7 +137,7 @@ export function WindingDownNotice({ vault }: { vault: Vault }) {
   const now = useNow();
   const left = Number(vault.callerUnlockTs) - now;
   return (
-    <div role="status" className="mt-6 rounded-xl border border-caution/30 bg-caution-soft px-5 py-4 text-sm leading-relaxed text-ink">
+    <div role="status" className="mt-6 rounded-lg border border-caution/30 bg-caution-soft px-5 py-4 text-sm leading-relaxed text-ink">
       <p className="font-semibold text-caution">The caller has announced an exit.</p>
       <p className="mt-1 text-ink-2">
         The vault now only reduces its position and takes no new deposits. Followers can still withdraw at any time.{" "}
@@ -165,14 +174,21 @@ function PositionPanel({ vault, live, events }: { vault: Vault; live: LiveState 
     >
       <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
         <Item label="Position">
-          {size === 0 ? "Flat" : `${size > 0 ? "Long" : "Short"} ${formatNumber(Math.abs(size), 4)} ${m.symbol}`}
+          {size === 0 ? (
+            "Flat"
+          ) : (
+            <>
+              <span className={size > 0 ? "text-gain" : "text-loss"}>{size > 0 ? "Long" : "Short"}</span>{" "}
+              {formatNumber(Math.abs(size), 4)} {m.symbol}
+            </>
+          )}
         </Item>
         <Item label="Mark price">{markTicks !== null ? formatUsd(ticksToUsd(markTicks, m)) : "Not available"}</Item>
         <Item label="Leverage" hint={`Cap ${vault.mandate.maxLeverageBps / 10_000}x`}>
           {formatNumber(leverage, 2)}x
         </Item>
         <Item label="Unrealized PnL">
-          {pnl === null ? "Not available" : <span className={pnl < 0 ? "text-loss" : pnl > 0 ? "text-accent" : ""}>{formatUsd(pnl)}</span>}
+          {pnl === null ? "Not available" : <span className={pnl < 0 ? "text-loss" : pnl > 0 ? "text-gain" : ""}>{formatUsd(pnl)}</span>}
         </Item>
       </dl>
     </Panel>
