@@ -3,7 +3,7 @@
  * a real deployment would swap this for a database. Every record is wallet-signed, so the store
  * is a cache of signed messages, not a source of trust.
  */
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import type { Comment, StoredProfile } from "@/lib/social";
@@ -12,16 +12,27 @@ const DIR = process.env.COATTAIL_DATA_DIR || path.join(process.cwd(), ".data");
 
 type Db = { profiles: Record<string, StoredProfile>; comments: Record<string, Comment[]> };
 
+// Next bundles each route separately, so several copies of this module can run in one server.
+// Re-read the file whenever it changed on disk, so a write through one route is seen by all.
 let cache: Db | null = null;
+let cachedMtime = -1;
 let queue: Promise<unknown> = Promise.resolve();
 
 async function load(): Promise<Db> {
-  if (cache) return cache;
+  const file = path.join(DIR, "social.json");
+  let mtime = 0;
   try {
-    cache = JSON.parse(await readFile(path.join(DIR, "social.json"), "utf8")) as Db;
+    mtime = (await stat(file)).mtimeMs;
+  } catch {
+    mtime = 0;
+  }
+  if (cache && mtime === cachedMtime) return cache;
+  try {
+    cache = JSON.parse(await readFile(file, "utf8")) as Db;
   } catch {
     cache = { profiles: {}, comments: {} };
   }
+  cachedMtime = mtime;
   return cache;
 }
 
@@ -73,4 +84,8 @@ export function addComment(c: Comment): Promise<void> {
     list.push(c);
     if (list.length > 500) list.splice(0, list.length - 500);
   });
+}
+
+export async function allProfiles(): Promise<Record<string, StoredProfile>> {
+  return (await load()).profiles;
 }
