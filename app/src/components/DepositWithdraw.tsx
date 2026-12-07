@@ -131,8 +131,8 @@ export function DepositWithdraw({
               computeBudgetIx(PHOENIX_COMPUTE_UNITS),
               createAtaIdempotentIx(owner, owner, vault.usdcMint),
               createAtaIdempotentIx(owner, owner, vault.shareMint),
-              // Closing your slice may cost 0.25% of it, or the full band if you allow it.
-              withdrawIx(vault, owner, withdrawShares!, floor?.minMicro ?? 0n, wide ? vault.mandate.priceBandBps : 25),
+              // Closing your slice may cost the program default (0.5%), or the full band if you allow it.
+              withdrawIx(vault, owner, withdrawShares!, floor?.minMicro ?? 0n, wide ? vault.mandate.priceBandBps : 0),
             ];
       const signature = await sendAndConfirm(connection, wallet, ixs);
       const paid = mode === "withdraw" ? (await readUsdc()) - usdcBefore : 0n;
@@ -263,7 +263,7 @@ export function DepositWithdraw({
                 {" "}
                 {wide
                   ? `Allowing the full ±${(band * 100).toFixed(2).replace(/\.?0+$/, "")}% band for closing your slice.`
-                  : "Closing your slice of the position may cost up to 0.25% of it."}{" "}
+                  : "Closing your slice of the position may cost up to 0.5% of it."}{" "}
                 <button type="button" className="font-medium text-accent-strong underline underline-offset-2" onClick={() => setWide((w) => !w)}>
                   {wide ? "Use the tighter limit" : "Allow the full band"}
                 </button>

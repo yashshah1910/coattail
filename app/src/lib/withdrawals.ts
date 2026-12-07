@@ -5,8 +5,8 @@
 
 /** Phoenix charges 0.50 USDC per withdrawal today. */
 export const PHOENIX_WITHDRAW_FEE_USD = 0.5;
-/** Default allowance for the unwind: a quarter of a percent of the slice's value. */
-export const DEFAULT_UNWIND_TOLERANCE = 0.0025;
+/** Default allowance for the unwind: half a percent of the slice's value (the program's default). */
+export const DEFAULT_UNWIND_TOLERANCE = 0.005;
 
 export type MinPayoutInput = {
   /** Shares being redeemed (6 decimals). */
