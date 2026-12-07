@@ -4,9 +4,9 @@
 
 | Suite | Count | Runs | Command |
 |---|---|---|---|
-| Program unit tests (share, NAV, profit share, cost cap math) | 19 | CI | `cargo test -p coattail --lib` |
+| Program unit tests (share, NAV, profit share, cost cap math) | 20 | CI | `cargo test -p coattail --lib` |
 | **Integration tests on Phoenix's mainnet programs** | 22 | CI | `scripts/test.sh` |
-| App tests (instruction encoding, payout math, parsing) | 50 | CI | `cd app && npx vitest run` |
+| App tests (instruction encoding, payout math, parsing) | 51 | CI | `cd app && npx vitest run` |
 
 The integration tests download Phoenix's real **Eternal, Ember and Hawkeye** binaries from mainnet, load them into [LiteSVM](https://github.com/LiteSVM/litesvm) with an exchange and market makers, and drive the Coattail program through them.
 
@@ -21,7 +21,7 @@ The integration tests download Phoenix's real **Eternal, Ember and Hawkeye** bin
 - Only the caller can trade; limits outside the band and trades above the leverage cap are refused.
 - The market and its spline must match at creation (`MarketNotAllowed`).
 - Round trips at the band edge stop once their cost passes 0.5% of the vault in 24 hours (`TradeBudgetExceeded`), and work again a day later.
-- Closing a position against the caller's own bids at the band edge is stopped at 1% of the vault, before the position is gone.
+- Closing a position against the caller's own bids at the band edge goes through even after the daily cap is spent (new risk that day is refused), and doing it again day after day is stopped by the 30-day cap (`MonthlyBudgetExceeded`) on day 3.
 - A trade after any instruction other than compute-budget, including another Coattail instruction, is refused (`TradeNotAlone`).
 - A trade called through another program (a test-only forwarding program, `programs/cpi-probe`) is refused (`TradeNotAlone`); the same trade sent directly fills.
 

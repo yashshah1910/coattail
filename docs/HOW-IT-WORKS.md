@@ -39,17 +39,19 @@ Every `trade` runs in one Solana transaction. If any step fails, the whole trans
 | 4 | The limit price is within the band (≤1%) of the mark, **read before the order** | `OutsidePriceBand` |
 | 5 | Phoenix fills one immediate-or-cancel order for the whole vault, or cancels it | — |
 | 6 | Leverage **after the fill** is within the cap (reduce-only orders skip this) | `LeverageTooHigh` |
-| 7 | Fills away from the mark cost at most 0.5% of the vault over 24 hours (1% for reduce-only) | `TradeBudgetExceeded` |
+| 7 | Trades that add risk: fills away from the mark cost at most 0.5% of the vault over 24 hours | `TradeBudgetExceeded` |
+| 8 | Every trade: fills away from the mark hand counterparties at most 2% of the vault over 30 days | `MonthlyBudgetExceeded` |
 
 The caller console shows the main steps as a live checklist before and after each order.
 
-### The 24-hour cost cap
+### The cost caps
 
-The band limits each order. The cap limits what bad fills can cost **in total**:
+The band limits each order. Two caps limit what bad fills can cost **in total**:
 
 - Each trade's cost is the larger of: how far the fill was from the mark read before the order, times its size; and how much the trade lowered the vault's equity at that mark, which includes Phoenix's fees. Fills at or better than the mark, with no fee, count as zero.
-- Costs are kept in hourly buckets for the last 25 hours, so every fill in any 24-hour window counts.
-- Trades that add risk stop at **0.5%** of the vault. Closing trades may use a reserve up to **1%**, so a caller can always cut risk.
+- **Daily, for new risk.** Costs are kept in hourly buckets for the last 25 hours. Trades that add risk stop once the last 24 hours' costs pass **0.5%** of the vault.
+- **Closing trades never face the daily cap**, so a caller can always cut risk.
+- **30 days, for every trade.** What fills away from the mark hand to counterparties (the price part, not Phoenix's fees) is kept in daily buckets and capped at **2%** of the vault over any 30 days. This is what stops a caller draining the vault a little every day, through opening or closing trades. Closing at or better than the mark hands over nothing and never counts.
 
 ## Deposits and withdrawals
 

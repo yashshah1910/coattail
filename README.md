@@ -9,7 +9,7 @@ Copy-trading vaults for [Phoenix](https://phoenix.trade) perpetuals on Solana. O
 [**Live demo**](https://coattail-seven.vercel.app) · [**5-minute tour**](https://coattail-seven.vercel.app/tour) · [**Telegram bot**](https://t.me/CoattailVaultsBot) · [How it works](docs/HOW-IT-WORKS.md) · [Security](docs/SECURITY.md)
 
 [![CI](https://github.com/yashshah1910/coattail/actions/workflows/ci.yml/badge.svg)](https://github.com/yashshah1910/coattail/actions/workflows/ci.yml)
-![Program tests](https://img.shields.io/badge/program_tests-19_unit_%2B_22_on_Phoenix_mainnet_programs-2ea043)
+![Program tests](https://img.shields.io/badge/program_tests-20_unit_%2B_22_on_Phoenix_mainnet_programs-2ea043)
 ![Status](https://img.shields.io/badge/status-unaudited_prototype-orange)
 
 </div>
@@ -33,7 +33,7 @@ Crypto traders with a following ("callers") post trades in Telegram and Discord.
 | 🧾 **One account, one fill** | The vault has one Phoenix trader account. Each trade is one order for everyone, so the caller and every follower get the same price in the same slot. |
 | 🔒 **Rules in code** | Leverage cap, price band, a cap on what bad fills can cost, the caller's own stake. Fixed when the vault is created; the program has no admin instruction. |
 | 💸 **Your money stays yours** | The program can trade the vault's Phoenix account. It can only send money back to depositors. Withdraw your share whenever the market can take your slice. |
-| 💬 **Where callers already are** | A follow link for X (a Solana Blink) and a [Telegram bot](https://t.me/CoattailVaultsBot) that shows a vault's rules and numbers. |
+| 💬 **Where callers already are** | A follow link for X (a Solana Blink, which unfurls on X once registered with Dialect) and a [Telegram bot](https://t.me/CoattailVaultsBot) that shows a vault's rules and numbers. |
 
 ## Try it in 5 minutes
 
@@ -50,7 +50,7 @@ Or follow the guided [**five-minute tour**](https://coattail-seven.vercel.app/to
 <table>
 <tr>
 <td width="50%"><img src="docs/images/trade-refused.jpg" alt="A 400 SOL buy is refused at the leverage check"><br><sub><b>Every rule, live.</b> The checklist shows which rule a trade passes or breaks. This one fills on Phoenix, then the leverage check reverts the whole transaction.</sub></td>
-<td width="50%"><img src="docs/images/drain-refused.jpg" alt="The drain demo is stopped with TradeBudgetExceeded"><br><sub><b>Can't be drained.</b> A caller buying from their own quotes at the band edge is stopped once bad fills cost the vault 0.5% in a day.</sub><br><br><img src="docs/images/withdraw-after-move.jpg" alt="Withdrawal after a price move, with the amount received" width="70%"><br><sub><b>Get out any time the market can take your slice.</b> Your share of the open trade is closed first, and you see exactly what arrived.</sub></td>
+<td width="50%"><img src="docs/images/drain-refused.jpg" alt="The drain demo is stopped with TradeBudgetExceeded"><br><sub><b>Draining is capped.</b> A caller buying from their own quotes at the band edge is stopped once bad fills cost the vault 0.5% in a day, and at most 2% can go that way in 30 days.</sub><br><br><img src="docs/images/withdraw-after-move.jpg" alt="Withdrawal after a price move, with the amount received" width="70%"><br><sub><b>Get out any time the market can take your slice.</b> Your share of the open trade is closed first, and you see exactly what arrived.</sub></td>
 </tr>
 </table>
 
@@ -59,7 +59,8 @@ Or follow the guided [**five-minute tour**](https://coattail-seven.vercel.app/to
 | The rule | What it stops |
 |---|---|
 | Every order is within the vault's price band (at most 1% from the mark), and leverage stays under its cap | Bad fills and over-leveraging followers' money |
-| Bad fills can cost the vault at most 0.5% in any 24 hours | A caller draining the vault by trading against their own orders |
+| New risk stops once bad fills cost the vault 0.5% in 24 hours; all fills away from the mark together can hand others at most 2% of the vault in 30 days | A caller draining the vault by trading against their own orders, quickly or a little every day |
+| Closing trades never face the daily limit | A vault stuck in a position it can't cut |
 | The caller keeps at least the vault's minimum stake in it (5–50%, set per vault) | Risking only other people's money |
 | The caller needs 24 hours' notice to take their stake out | Leaving before followers can react |
 | The caller is paid only on gains above the previous high | Being paid for churn, or twice for the same gain |
@@ -105,14 +106,15 @@ More: [**docs/HOW-IT-WORKS.md**](docs/HOW-IT-WORKS.md), covering trade checks, w
 
 - 🧪 **Unaudited prototype.** Don't use it with money you can't lose.
 - 🔧 **Upgradeable while in testing.** No admin instruction, but the upgrade authority could ship new code. It moves to a timelocked multisig, then is removed ([plan](docs/MAINNET.md)).
-- 🎯 **Self-dealing is bounded, not zero.** At most 1% of the vault in any 24 hours, and every trade is public.
+- 🎯 **Self-dealing is bounded, not zero.** Bad fills can hand others at most 2% of the vault in 30 days, so a caller with a 10% stake could net about 1.8% a month that way. Every trade is public.
+- 🪞 **A stake can be hedged.** The caller's stake is locked, but they could take the opposite position in another account. Their results are still public; their incentives just aren't guaranteed.
 - 🏛️ **Mainnet needs Phoenix.** Every vault's trader account needs Phoenix's onboarding approval.
 - 👥 **No users yet.** It hasn't been put in front of real callers.
 
 ## Built with
 
 - **Program:** Anchor 1.2 (Rust), calling Phoenix directly. Program ID `7JZsEEpHFbjE6RpmwcWzoucuL6vuhP9h72VfM5WAJ4Cc` (on a mainnet fork; not on mainnet yet).
-- **Tests:** 19 unit and 22 integration tests that load Phoenix's real mainnet programs, run in CI ([what's tested](docs/TESTING.md)).
+- **Tests:** 20 unit and 22 integration tests that load Phoenix's real mainnet programs, run in CI ([what's tested](docs/TESTING.md)).
 - **App:** Next.js 16, React 19, Tailwind 4, Solana wallet adapter.
 - **Demo:** LiteSVM running inside Vercel, replaying each visitor's transactions.
 - **AI:** Claude Sonnet 5.5 answers questions about a vault; Haiku 5.5 turns plain-English orders into the order form.
