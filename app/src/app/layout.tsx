@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Host_Grotesk, Martian_Mono } from "next/font/google";
 
 import { DemoBanner } from "@/components/DemoBanner";
+import { TELEGRAM_BOT } from "@/config";
 import { Header } from "@/components/Header";
 import { Providers } from "@/components/Providers";
 import "./globals.css";
@@ -35,6 +36,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <p className="max-w-[68ch]">
                 Experimental, unaudited software. Perpetual futures are leveraged and you can lose all deposited
                 funds. Not available where prohibited.
+              </p>
+              <p className="mt-3">
+                Browse vaults and ask about them in Telegram:{" "}
+                <a href={`https://t.me/${TELEGRAM_BOT}`} target="_blank" rel="noreferrer" className="text-ink underline underline-offset-2 hover:text-accent">
+                  @{TELEGRAM_BOT}
+                </a>
               </p>
             </div>
           </footer>

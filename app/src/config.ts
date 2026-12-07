@@ -1,6 +1,9 @@
 import { PublicKey } from "@solana/web3.js";
 
 /** This site's own origin, for server code that has to call back into it. */
+/** Telegram bot username (no @). Its deep link t.me/<bot>?start=<vault> opens a vault's card in chat. */
+export const TELEGRAM_BOT = process.env.NEXT_PUBLIC_TELEGRAM_BOT || "CoattailVaultsBot";
+
 export const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ||
   (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
