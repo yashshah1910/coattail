@@ -55,6 +55,22 @@ pub fn validate_market(market: &AccountInfo, spline: &AccountInfo, asset_id: u32
     Ok(())
 }
 
+/// Offset of `tick_size: u64` (quote lots per base lot per tick) in the orderbook header.
+const ORDERBOOK_TICK_SIZE_OFFSET: usize = 56;
+
+/// Tick size of the vault's market, read from the orderbook header after re-checking that the
+/// header is still the layout this program was written for (discriminator and asset id), so a
+/// Phoenix layout change makes trades fail instead of mis-measuring costs.
+pub fn orderbook_tick_size(market: &AccountInfo, asset_id: u32) -> Result<u64> {
+    let data = market.try_borrow_data()?;
+    require!(data.len() >= ORDERBOOK_TICK_SIZE_OFFSET + 8, CoattailError::PhoenixDataError);
+    require!(data[..8] == ORDERBOOK_DISCRIMINATOR, CoattailError::PhoenixDataError);
+    require!(read_u32(&data, ORDERBOOK_ASSET_ID_OFFSET) == asset_id, CoattailError::PhoenixDataError);
+    let tick = read_u64(&data, ORDERBOOK_TICK_SIZE_OFFSET);
+    require!(tick > 0, CoattailError::PhoenixDataError);
+    Ok(tick)
+}
+
 /// Accounts shared by every Phoenix call the vault makes.
 pub struct PhoenixAccounts<'a, 'info> {
     pub phoenix_program: &'a AccountInfo<'info>,
