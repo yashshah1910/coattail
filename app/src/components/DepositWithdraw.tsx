@@ -114,7 +114,7 @@ export function DepositWithdraw({
     const usdcAta = getAssociatedTokenAddressSync(vault.usdcMint, owner, true);
     const readUsdc = async () => {
       const info = await connection.getAccountInfo(usdcAta).catch(() => null);
-      return info && info.data.length >= 72 ? Buffer.from(info.data).readBigUInt64LE(64) : 0n;
+      return info && info.data.length >= 72 ? new DataView(info.data.buffer, info.data.byteOffset, info.data.byteLength).getBigUint64(64, true) : 0n;
     };
     const usdcBefore = mode === "withdraw" ? await readUsdc() : 0n;
     const verb = mode === "deposit" ? "Deposit" : "Withdrawal";
