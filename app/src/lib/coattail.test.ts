@@ -127,7 +127,7 @@ describe("instruction encoding", () => {
     expect(findVaultAddress(caller, 2n).equals(expected)).toBe(true);
   });
 
-  it("deposit/withdraw: 5 named + 16 rails + arenas, counts appended", () => {
+  it("deposit/withdraw: 5 named + 17 rails + arenas, counts appended", () => {
     const v = decodeVault(findVaultAddress(key(), 1n), vaultBytes(key(), config(), 0));
     const owner = key();
     const arenas = { gti: [key(), key()], atb: [key()] };
@@ -136,7 +136,9 @@ describe("instruction encoding", () => {
       // Withdrawals also pass the market and spline (writable) to close the withdrawer's slice.
       [withdrawIx(v, owner, 5n, 7n, 25, arenas), 2],
     ] as const) {
-      expect(ix.keys).toHaveLength(5 + 16 + extra + 3);
+      expect(ix.keys).toHaveLength(5 + 17 + extra + 3);
+      // The rails end with the instructions sysvar: nothing earlier in the transaction may move the mark.
+      expect(ix.keys[5 + 16].pubkey.toBase58()).toBe("Sysvar1nstructions1111111111111111111111111");
       // Withdrawals carry a minimum payout and an unwind cost limit after the share count.
       const argBytes = extra ? 18 : 8;
       expect(ix.data.length).toBe(8 + argBytes + 2);
@@ -145,8 +147,8 @@ describe("instruction encoding", () => {
       if (extra) expect(ix.data.readUInt16LE(24)).toBe(25);
       expect(ix.keys[0]).toMatchObject({ pubkey: owner, isSigner: true, isWritable: false });
       if (extra) {
-        expect(ix.keys[21]).toMatchObject({ pubkey: v.phoenix.market, isWritable: true });
-        expect(ix.keys[22]).toMatchObject({ pubkey: v.phoenix.spline, isWritable: true });
+        expect(ix.keys[22]).toMatchObject({ pubkey: v.phoenix.market, isWritable: true });
+        expect(ix.keys[23]).toMatchObject({ pubkey: v.phoenix.spline, isWritable: true });
       }
     }
   });

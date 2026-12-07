@@ -200,6 +200,8 @@ export function railsMetas(v: VaultKeys): AccountMeta[] {
     w(v.phoenix.globalVault),
     w(v.phoenix.withdrawQueue),
     ro(TOKEN_PROGRAM_ID),
+    // Read by the program: nothing earlier in the transaction may move the mark.
+    ro(INSTRUCTIONS_SYSVAR_ID),
   ];
 }
 
@@ -443,6 +445,7 @@ export const PROGRAM_ERRORS: { name: string; message: string }[] = [
   { name: "VaultClosed", message: "This vault is closed: no more trades or deposits" },
   { name: "PositionOpen", message: "Close the vault's position first; it can only be closed while flat" },
   { name: "MonthlyBudgetExceeded", message: "This trade would push what fills away from the mark handed to counterparties in the last 30 days past 2% of the vault" },
+  { name: "NotAlone", message: "Deposits and withdrawals may only follow compute-budget and token-account setup instructions in their transaction" },
 ];
 
 /** Turn a custom program error code (e.g. 0x1773) into a readable message, if it is one of ours. */
