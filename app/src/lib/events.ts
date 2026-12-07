@@ -180,8 +180,9 @@ export async function fetchVaultEvents(
   limit = 200,
 ): Promise<EventRecord[]> {
   const sigs = (await connection.getSignaturesForAddress(vault, { limit })).filter((s) => s.err === null);
-  const records: EventRecord[] = [];
+  const records: (EventRecord & { order: number })[] = [];
   const CHUNK = 25;
+  let emitted = 0;
   for (let i = 0; i < sigs.length; i += CHUNK) {
     const chunk = sigs.slice(i, i + CHUNK);
     const txs = await connection.getTransactions(
@@ -193,12 +194,21 @@ export async function fetchVaultEvents(
       if (!tx || !logs) return;
       for (const event of parseEventsFromLogs(logs)) {
         if (!event.vault.equals(vault)) continue;
-        records.push({ event, signature: chunk[j].signature, slot: tx.slot, blockTime: tx.blockTime ?? null });
+        // order: older signatures (later in the newest-first list) first; emission order within a tx.
+        records.push({
+          event,
+          signature: chunk[j].signature,
+          slot: tx.slot,
+          blockTime: tx.blockTime ?? null,
+          order: (sigs.length - (i + j)) * 1_000 + emitted++,
+        });
       }
     });
   }
-  // Signatures come newest first; within a transaction keep emission order.
-  return records.sort((a, b) => a.slot - b.slot);
+  // Oldest first by slot; within a slot by signature age, then emission order.
+  return records
+    .sort((a, b) => a.slot - b.slot || a.order - b.order)
+    .map((r): EventRecord => ({ event: r.event, signature: r.signature, slot: r.slot, blockTime: r.blockTime }));
 }
 
 export type NavPoint = { time: number | null; slot: number; nav: number; navPerShare: number; source: EventName };
