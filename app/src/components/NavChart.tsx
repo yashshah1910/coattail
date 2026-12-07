@@ -23,9 +23,13 @@ export function NavChart({ points, current, hwm }: { points: NavPoint[]; current
     );
   }
 
-  const lo = Math.min(...series, hwm);
-  const hi = Math.max(...series, hwm);
-  const span = hi - lo || Math.max(0.01, hi * 0.01);
+  // Keep at least a 2% window so a 0.1% move reads as small, not as a crash.
+  const minSpan = Math.max(...series, hwm) * 0.02;
+  const rawLo = Math.min(...series, hwm);
+  const rawHi = Math.max(...series, hwm);
+  const mid = (rawLo + rawHi) / 2;
+  const span = Math.max(rawHi - rawLo, minSpan);
+  const lo = Math.min(rawLo, mid - span / 2);
   const x = (i: number) => PAD.l + (i / (series.length - 1)) * (W - PAD.l - PAD.r);
   const y = (v: number) => PAD.t + (1 - (v - (lo - span * 0.1)) / (span * 1.2)) * (H - PAD.t - PAD.b);
   const d = series.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
@@ -45,7 +49,7 @@ export function NavChart({ points, current, hwm }: { points: NavPoint[]; current
         </p>
         <p className={`tabular text-sm font-medium ${change >= 0 ? "text-gain" : "text-loss"}`}>
           {change >= 0 ? "+" : ""}
-          {(change * 100).toFixed(2)}% over {series.length} points
+          {(change * 100).toFixed(2)}% since the first deposit
         </p>
       </div>
       <svg
