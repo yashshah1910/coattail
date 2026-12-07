@@ -1,0 +1,96 @@
+import { PublicKey } from "@solana/web3.js";
+
+import { aiEnabled, aiErrorMessage, anthropic, rateLimited } from "@/lib/ai/client";
+import { vaultFacts } from "@/lib/ai/vaultFacts";
+
+export const runtime = "nodejs";
+
+/**
+ * How Coattail works, in the program's own terms. Stable text first so it can be cached; the
+ * per-vault facts go in the user turn.
+ */
+const SYSTEM = `You answer questions about one Coattail vault, for someone deciding whether to follow it or already in it.
+
+How Coattail works (this is enforced by an on-chain Solana program, not by people):
+- A caller runs a vault that trades one perpetual futures market on Phoenix. Followers deposit USDC and get shares at the current value per share. Shares started at 1.0000 USDC.
+- Every trade is a single immediate-or-cancel order from the vault's own Phoenix account, so the caller and every follower get the same fill. Each holder owns their share of the one position.
+- On every trade the program checks, in order: the signer is the caller; the market is the vault's one market; the limit price is within the price band around the mark read just before the order; Phoenix fills or cancels; leverage after the fill is within the cap (reduce-only orders skip the cap). If any check fails the whole transaction is undone.
+- The caller must keep at least the minimum stake, which also caps the vault's size. The caller earns the profit share only on gains above the high-water mark, paid in new shares when someone deposits or withdraws.
+- Followers can withdraw any time. If the vault has an open position, the program first closes the withdrawing follower's slice of it at a price within the band, and they get their share after that cost and Phoenix's withdrawal fee. Followers who stay keep the same leverage.
+- To withdraw their stake the caller must announce an exit and wait out the notice period; from the announcement the vault only reduces its position and takes no deposits. The caller can cancel the exit.
+- Nobody can change the rules or move deposits: the program has no admin instruction. The program is unaudited, experimental software; perpetual futures are leveraged and deposits can be lost.
+
+How to answer:
+- Use only the facts given about this vault and the rules above. If the facts don't say, say you can't tell from the chain data.
+- Be plain and short: at most about 120 words, no headings, no tables. Use numbers from the facts with their units.
+- When asked about price moves, show the arithmetic briefly using the position size and vault value, and say it ignores fees and funding.
+- You explain; you don't advise. Don't tell anyone to deposit, withdraw, buy or sell, and don't predict prices. If asked "should I", explain what the rules and numbers mean for them instead.`;
+
+export async function POST(req: Request) {
+  if (!aiEnabled()) return Response.json({ error: "The vault assistant isn't set up on this server." }, { status: 503 });
+  if (rateLimited(req, 12)) return Response.json({ error: "Too many questions. Wait a minute and try again." }, { status: 429 });
+
+  let body: { vault?: unknown; question?: unknown; wallet?: unknown };
+  try {
+    body = await req.json();
+  } catch {
+    return Response.json({ error: "Send JSON." }, { status: 400 });
+  }
+  const question = typeof body.question === "string" ? body.question.trim() : "";
+  if (!question || question.length > 500) return Response.json({ error: "Ask a question of up to 500 characters." }, { status: 400 });
+  let vault: PublicKey;
+  let wallet: PublicKey | null = null;
+  try {
+    vault = new PublicKey(String(body.vault));
+    if (typeof body.wallet === "string" && body.wallet) wallet = new PublicKey(body.wallet);
+  } catch {
+    return Response.json({ error: "Not a valid address." }, { status: 400 });
+  }
+
+  let facts: string | null;
+  try {
+    facts = await vaultFacts(vault, wallet);
+  } catch {
+    return Response.json({ error: "Couldn't read the vault from Solana." }, { status: 502 });
+  }
+  if (!facts) return Response.json({ error: "No Coattail vault at this address." }, { status: 404 });
+
+  const stream = anthropic().beta.messages.stream({
+    model: "claude-sonnet-5-5",
+    max_tokens: 2000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    output_config: { effort: "low" },
+    system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
+    messages: [
+      {
+        role: "user",
+        content: `Facts about this vault, read from Solana just now:\n${facts}\n\nQuestion: ${question}`,
+      },
+    ],
+  });
+
+  const encoder = new TextEncoder();
+  const body$ = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      stream.on("text", (t) => controller.enqueue(encoder.encode(t)));
+      try {
+        const final = await stream.finalMessage();
+        if (final.stop_reason === "refusal") controller.enqueue(encoder.encode("\n\nI can't help with that one. Try asking about the vault's rules or numbers."));
+        else if (final.stop_reason === "max_tokens") controller.enqueue(encoder.encode("…"));
+      } catch (err) {
+        controller.enqueue(encoder.encode(`\n\n${aiErrorMessage(err)}`));
+      } finally {
+        controller.close();
+      }
+    },
+    cancel() {
+      stream.abort();
+    },
+  });
+  return new Response(body$, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+}
+
+export function GET() {
+  return Response.json({ enabled: aiEnabled() });
+}
