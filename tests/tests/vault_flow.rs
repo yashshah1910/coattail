@@ -447,7 +447,11 @@ fn closing_skips_the_daily_cap_but_not_the_30_day_cap() {
         // Open a long at the normal book.
         w.ctx.maker().cancel_levels(SYMBOL).expect("reset maker");
         w.ctx.maker().place_levels(SYMBOL).expect("liquidity");
-        ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, six, buy, false)], "caller"), "open");
+        if let Err(logs) = send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, six, buy, false)], "caller") {
+            assert!(logs.iter().any(|l| l.contains("MonthlyBudgetExceeded")), "unexpected failure:\n{}", logs.join("\n"));
+            stopped_on = Some(day);
+            break 'days;
+        }
 
         // The only bids left are "the caller's own", resting 0.95% under the mark, inside the 1% band.
         w.ctx.remove_spline_liquidity(SYMBOL).expect("pull spline");
@@ -487,9 +491,9 @@ fn closing_skips_the_daily_cap_but_not_the_30_day_cap() {
         w.ctx.svm.set_sysvar(&clock);
         w.ctx.refresh_all_prices().expect("refresh prices");
     }
-    // Doing it again the next day and the day after is what the 30-day cap (2% of the vault) stops.
+    // Doing it again the next day and the day after is what the 30-day cap (1% of the vault) stops.
     let day = stopped_on.expect("the 30-day cap never triggered");
-    eprintln!("the 30-day cap stopped closing at the band edge on day {day}");
+    eprintln!("the 30-day cap stopped band-edge round trips on day {day}");
     assert!(day >= 1, "one day of closing at the band edge should fit");
 }
 

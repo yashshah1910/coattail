@@ -218,11 +218,12 @@ pub fn revalue(position_value: i64, from_mark: u64, to_mark: u64) -> Option<i128
 
 /// Daily buckets kept for the 30-day cap: the current day plus the 30 before it.
 pub const BUDGET_DAYS: usize = 31;
-/// What fills away from the mark may hand to counterparties over any 30 days: 2% of the vault.
+/// What fills away from the mark may hand to counterparties over any 30 days: 1% of the vault.
+/// The demo vault's ordinary trading used about a quarter of that in four weeks.
 /// The daily caps stop a caller draining the vault quickly; this stops them doing it day after day.
 /// Only the price paid away from the mark counts here, not Phoenix's fees, because that is the part
 /// a counterparty (possibly the caller) receives.
-pub const MAX_30_DAY_COST_BPS: u64 = 200;
+pub const MAX_30_DAY_COST_BPS: u64 = 100;
 
 /// The 30-day ceiling for a vault with this much equity (quote lots).
 pub fn monthly_budget_cap(equity: u64) -> u64 {
@@ -364,7 +365,7 @@ mod tests {
 
     #[test]
     fn closing_trades_have_headroom_above_the_opening_limit() {
-        assert_eq!(monthly_budget_cap(10_000 * USDC), 200 * USDC);
+        assert_eq!(monthly_budget_cap(10_000 * USDC), 100 * USDC);
     }
 
     #[test]
