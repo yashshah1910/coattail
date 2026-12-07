@@ -14,12 +14,12 @@ export type RailStep = { key: string; label: React.ReactNode; detail?: React.Rea
 export type RailState =
   | { phase: "idle" }
   | { phase: "running" }
-  | { phase: "passed"; signature: string }
+  | { phase: "passed"; signature?: string }
   | { phase: "failed"; at: number; errorName: string; message: string };
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
-export function ConstraintRail({ steps, state }: { steps: RailStep[]; state: RailState }) {
+export function ConstraintRail({ steps, state, title = "What the program checks on this order" }: { steps: RailStep[]; state: RailState; title?: string }) {
   const reduce = useReducedMotion();
   const statusOf = (i: number): "idle" | "running" | "pass" | "fail" | "skip" => {
     if (state.phase === "idle") return "idle";
@@ -32,7 +32,7 @@ export function ConstraintRail({ steps, state }: { steps: RailStep[]; state: Rai
 
   return (
     <div className="rounded-md border border-line bg-sunken">
-      <p className="border-b border-line px-4 py-2.5 text-sm text-ink-2">What the program checks on this order</p>
+      <p className="border-b border-line px-4 py-2.5 text-sm text-ink-2">{title}</p>
       <ol className="relative px-4 py-3">
         {/* Rail */}
         <span aria-hidden className="absolute bottom-6 left-[1.6rem] top-6 w-px bg-line-strong" />
@@ -85,9 +85,11 @@ export function ConstraintRail({ steps, state }: { steps: RailStep[]; state: Rai
             {state.phase === "passed" ? (
               <>
                 Settled. One fill for everyone in the vault.{" "}
-                <a className="underline underline-offset-2" href={explorerTxUrl(state.signature)} target="_blank" rel="noreferrer">
-                  View transaction
-                </a>
+                {state.signature ? (
+                  <a className="underline underline-offset-2" href={explorerTxUrl(state.signature)} target="_blank" rel="noreferrer">
+                    View transaction
+                  </a>
+                ) : null}
               </>
             ) : (
               <>Reverted. The whole transaction was undone and nothing changed on-chain.</>
