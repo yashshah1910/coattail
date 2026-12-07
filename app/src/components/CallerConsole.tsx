@@ -269,7 +269,9 @@ function TradePanel({
 
   // Never convert prices and sizes with guessed units: wait until the market's orderbook has been read.
   const unitsKnown = market.verified !== false;
-  const ready = unitsKnown && lots !== null && lots > 0n && ticks !== null && !priceError && mark !== null;
+  // A reduce-only order on a flat vault has nothing to reduce; Phoenix would refuse it.
+  const nothingToReduce = reduceOnly && live?.asset?.baseLots === 0n;
+  const ready = unitsKnown && lots !== null && lots > 0n && ticks !== null && !priceError && mark !== null && !nothingToReduce;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -536,7 +538,15 @@ function TradePanel({
         </Button>
         {!ready && unitsKnown && tx.kind !== "pending" ? (
           <p className="mt-2 text-xs text-ink-2">
-            {!(lots !== null && lots > 0n) ? "Enter a size" : ticks === null ? "Enter a limit price, or use the band edge" : priceError ? "Bring the limit price inside the band" : "Waiting for the mark"} to place the order.
+            {nothingToReduce
+              ? "The vault is flat and can only reduce risk, so there is nothing to trade."
+              : !(lots !== null && lots > 0n)
+                ? "Enter a size to place the order."
+                : ticks === null
+                  ? "Enter a limit price, or use the band edge, to place the order."
+                  : priceError
+                    ? "Bring the limit price inside the band to place the order."
+                    : "Waiting for the mark price."}
           </p>
         ) : null}
         <TxNotice state={tx} />
