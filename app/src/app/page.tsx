@@ -91,7 +91,7 @@ function SameFill() {
   return (
     <figure className="rounded-xl border border-line bg-surface p-5 sm:p-6">
       <figcaption className="text-sm text-ink-2">Example: one trade in a vault</figcaption>
-      <p className="mt-3 font-serif text-2xl font-semibold tracking-tight">Bought 10 SOL at $150.42</p>
+      <p className="mt-3 font-serif text-2xl font-semibold tracking-tight">Bought 10 SOL at $62.38</p>
       <div className="mt-5 flex h-3 overflow-hidden rounded-full" aria-hidden>
         {parts.map((p, i) => (
           <span
@@ -117,7 +117,7 @@ function SameFill() {
               <td className="py-2 text-ink">{p.who}</td>
               <td className="py-2 text-right text-ink-2">{p.pct}%</td>
               <td className="py-2 text-right text-ink-2">{p.size} SOL</td>
-              <td className="py-2 text-right font-medium text-ink">$150.42</td>
+              <td className="py-2 text-right font-medium text-ink">$62.38</td>
             </tr>
           ))}
         </tbody>

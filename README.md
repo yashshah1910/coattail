@@ -65,6 +65,7 @@ Phoenix has no devnet, so the demo runs on a local fork of Solana mainnet made w
 ```bash
 scripts/fork.sh                                   # start the fork, deploy Coattail, keep Phoenix markets usable
 cd app && npm install && cp .env.example .env.local && npm run dev
+# for recording, use a production build: npm run build && npm start
 ```
 
 Open `http://localhost:3000/create?as=caller` and `http://localhost:3000/?as=follower` in two tabs and connect the **Demo wallet** in each (a local-only burner key per tab). Then:
