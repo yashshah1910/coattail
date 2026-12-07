@@ -60,7 +60,27 @@ async function loadHoldings(connection: ReturnType<typeof useConnection>["connec
   );
 }
 
+/** Callers' display names, from their signed profiles. */
+function useCallerNames(): Record<string, string> {
+  const [names, setNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/profiles")
+      .then((r) => r.json())
+      .then((j: { profiles?: Record<string, { name?: string }> }) => {
+        if (!alive) return;
+        setNames(Object.fromEntries(Object.entries(j.profiles ?? {}).flatMap(([k, p]) => (p.name ? [[k, p.name]] : []))));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return names;
+}
+
 export function Portfolio() {
+  const names = useCallerNames();
   const { connection } = useConnection();
   const { publicKey } = useWallet();
   // Results are tagged with the wallet they belong to, so switching wallets shows loading, not stale rows.
@@ -141,7 +161,7 @@ export function Portfolio() {
       <ul className="mt-8 space-y-3">
         {rows.map((r) => (
           <li key={r.vault.address.toBase58()}>
-            <HoldingRow h={r} />
+            <HoldingRow h={r} name={names[r.vault.address.toBase58()]} />
           </li>
         ))}
       </ul>
@@ -153,7 +173,7 @@ export function Portfolio() {
   );
 }
 
-function HoldingRow({ h }: { h: Holding }) {
+function HoldingRow({ h, name }: { h: Holding; name?: string }) {
   const address = h.vault.address.toBase58();
   return (
     <div className="grid gap-4 rounded-lg border border-line bg-surface p-5 sm:grid-cols-[minmax(0,1.3fr)_repeat(3,minmax(0,1fr))_auto] sm:items-center">
@@ -166,7 +186,17 @@ function HoldingRow({ h }: { h: Holding }) {
           {h.role === "caller" ? <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent-strong">You call</span> : null}
         </div>
         <p className="mt-0.5 text-sm text-ink-2">
-          {h.role === "caller" ? "Your vault" : <>Caller <span className="chain text-ink">{shortAddress(h.vault.caller)}</span></>}
+          {h.role === "caller" ? (
+            "Your vault"
+          ) : name ? (
+            <>
+              Run by <span className="font-medium text-ink">{name}</span>
+            </>
+          ) : (
+            <>
+              Caller <span className="chain text-ink">{shortAddress(h.vault.caller)}</span>
+            </>
+          )}
           {h.since ? `, since ${timeAgo(h.since)}` : null}
         </p>
       </div>

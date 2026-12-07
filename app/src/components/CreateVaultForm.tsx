@@ -166,7 +166,7 @@ export function CreateVaultForm() {
     <div className="pt-6 sm:pt-10">
       <h1 className="text-3xl font-semibold sm:text-4xl">Create a vault</h1>
       <p className="mt-3 max-w-[62ch] leading-relaxed text-ink-2">
-        You set the rules once. After this transaction nobody can change them, including you. Followers will see every
+        You set the rules once. No instruction can change them afterwards, including yours. Followers will see every
         rule on the vault page before they deposit.
       </p>
 

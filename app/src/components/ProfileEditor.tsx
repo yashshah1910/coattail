@@ -4,6 +4,8 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import { useState } from "react";
 
 import { cleanProfile, encodeSignature, profileMessage, profileProblems, proofText, type CallerProfile, type StoredProfile } from "@/lib/social";
+import { SNAPSHOT } from "@/lib/snapshot";
+
 import { useCallerProfile } from "./CallerProfile";
 import { Button, Field, Panel, cx, inputClass } from "./ui";
 
@@ -57,7 +59,9 @@ function ProfileForm({ address, saved, onSaved }: { address: string; saved: Stor
 
   return (
     <Panel title="Your public profile" description="Shown on the vault page. Your wallet signs it, so followers know it came from you.">
-      <form onSubmit={save} className="space-y-4">
+      <form onSubmit={save}>
+        {/* Profiles are stored server-side; the hosted demo shows them but can't save changes. */}
+        <fieldset disabled={SNAPSHOT} className="space-y-4">
         <Field label="Name">{(id) => <input id={id} className={inputClass} maxLength={40} value={form.name} onChange={set("name")} placeholder="How followers know you" />}</Field>
         <Field label="About you" hint="What you trade and how. Up to 280 characters.">
           {(id, d) => (
@@ -69,13 +73,18 @@ function ProfileForm({ address, saved, onSaved }: { address: string; saved: Stor
         <Field label="Website">{(id) => <input id={id} className={inputClass} value={form.website} onChange={set("website")} placeholder="https://" autoComplete="off" />}</Field>
         {problems.length ? <p className="text-sm text-loss">{problems[0]}</p> : null}
         {msg ? <p className={cx("text-sm", msg.tone === "error" ? "text-loss" : "text-gain")}>{msg.text}</p> : null}
-        <Button type="submit" className="w-full" busy={busy} disabled={!signMessage || problems.length > 0}>
+        <Button type="submit" className="w-full" busy={busy} disabled={SNAPSHOT || !signMessage || problems.length > 0}>
           {saved ? "Sign and update" : "Sign and save"}
         </Button>
-        {saved ? <p className="text-xs text-ink-2">Saved. Changing a handle removes its verification.</p> : null}
+        {SNAPSHOT ? (
+          <p className="text-xs text-ink-2">Profiles are read-only in the hosted demo.</p>
+        ) : saved ? (
+          <p className="text-xs text-ink-2">Saved. Changing a handle removes its verification.</p>
+        ) : null}
+        </fieldset>
       </form>
 
-      {saved && (saved.x || saved.telegram) ? (
+      {saved && !SNAPSHOT && (saved.x || saved.telegram) ? (
         <div className="mt-6 border-t border-line pt-5">
           <h3 className="text-sm font-semibold">Verify your accounts</h3>
           <p className="mt-1 text-sm leading-relaxed text-ink-2">Post this from the account, then paste the post&rsquo;s link:</p>

@@ -316,7 +316,7 @@ function TradePanel({
       title="Trade for the vault"
       description="Immediate-or-cancel order for the whole vault. Your stake and every follower's get the same fill."
       action={
-        <Button type="button" variant="quiet" onClick={onDone} className="h-8 px-2">
+        <Button type="button" variant="quiet" onClick={onDone} className="h-8 whitespace-nowrap px-2">
           Refresh mark
         </Button>
       }

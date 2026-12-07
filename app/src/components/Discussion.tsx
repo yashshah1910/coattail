@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { shortAddress, timeAgo } from "@/lib/format";
 import { commentMessage, encodeSignature, type Comment } from "@/lib/social";
+import { SNAPSHOT } from "@/lib/snapshot";
 import { Button, cx } from "./ui";
 
 export function useComments(address: string) {
@@ -89,7 +90,12 @@ export function Discussion({ address, comments, onPosted }: { address: string; c
         </div>
       </div>
 
-      {publicKey ? (
+      {SNAPSHOT ? (
+        <p className="mt-5 rounded-md bg-sunken px-3 py-2.5 text-sm text-ink-2">
+          Comments are read-only in the hosted demo. Each one below is signed by the wallet that wrote it, and marked when that
+          wallet held shares.
+        </p>
+      ) : publicKey ? (
         signMessage ? (
           <form onSubmit={post} className="mt-5">
             <label htmlFor="comment" className="sr-only">
