@@ -114,6 +114,27 @@ pub fn leverage_ok(notional: u64, equity: u64, max_leverage_bps: u32) -> bool {
     (notional as u128) * BPS <= (equity as u128) * (max_leverage_bps as u128)
 }
 
+/// A withdrawer's pro-rata slice of the open position, in base lots (rounded down).
+pub fn pro_rata_lots(position_abs: u64, shares: u64, total_shares: u64) -> Option<u64> {
+    if total_shares == 0 {
+        return None;
+    }
+    to_u64((position_abs as u128).checked_mul(shares as u128)? / total_shares as u128)
+}
+
+/// Worst acceptable price for an order that stays inside the band around `mark`.
+/// Buying (`up`): at most mark * (1 + band). Selling: at least mark * (1 - band).
+pub fn band_edge(mark: u64, band_bps: u16, up: bool) -> Option<u64> {
+    let m = mark as u128;
+    let b = band_bps as u128;
+    if up {
+        to_u64(m.checked_mul(BPS + b)? / BPS)
+    } else {
+        // Round up so the price never falls below the band.
+        to_u64((m.checked_mul(BPS.checked_sub(b)?)? + BPS - 1) / BPS)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,6 +209,25 @@ mod tests {
         assert!(!within_band(100_501, 100_000, 50));
         assert!(within_band(99_500, 100_000, 50));
         assert!(!within_band(100_000, 0, 50));
+    }
+
+    #[test]
+    fn pro_rata_slice_of_position() {
+        // 20 SOL (2000 lots), withdrawing 800 of 2000 shares closes 40%: 800 lots.
+        assert_eq!(pro_rata_lots(2_000, 800, 2_000), Some(800));
+        assert_eq!(pro_rata_lots(2_000, 1, 3), Some(666));
+        assert_eq!(pro_rata_lots(0, 5, 10), Some(0));
+        assert_eq!(pro_rata_lots(10, 5, 0), None);
+    }
+
+    #[test]
+    fn band_edges_stay_inside_the_band() {
+        let mark = 6_201; // $62.01 in ticks
+        let up = band_edge(mark, 100, true).unwrap();
+        let down = band_edge(mark, 100, false).unwrap();
+        assert!(within_band(up, mark, 100) && within_band(down, mark, 100));
+        assert_eq!(up, 6_263);
+        assert_eq!(down, 6_139);
     }
 
     #[test]
