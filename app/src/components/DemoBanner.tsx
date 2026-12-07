@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { SANDBOX_EVENT, resetSandbox, sandboxTxs } from "@/lib/sandboxClient";
+import { SANDBOX_EVENT, movePrice, resetSandbox, sandboxTxs } from "@/lib/sandboxClient";
 import { SNAPSHOT } from "@/lib/snapshot";
 
 /**
@@ -11,6 +11,15 @@ import { SNAPSHOT } from "@/lib/snapshot";
  */
 export function DemoBanner() {
   const [count, setCount] = useState(0);
+  const [moving, setMoving] = useState(false);
+  const [moveError, setMoveError] = useState<string | null>(null);
+  const move = async (bps: number) => {
+    setMoving(true);
+    setMoveError(null);
+    const err = await movePrice(bps);
+    setMoving(false);
+    setMoveError(err);
+  };
   useEffect(() => {
     if (!SNAPSHOT) return;
     const update = () => setCount(sandboxTxs().length);
@@ -39,10 +48,27 @@ export function DemoBanner() {
           caller
         </a>
         .
+        {" "}
+        <span className="whitespace-nowrap">
+          Move SOL:{" "}
+          {[-500, 500].map((bps) => (
+            <button
+              key={bps}
+              type="button"
+              disabled={moving}
+              onClick={() => move(bps)}
+              className="ml-1 rounded border border-caution/40 px-1.5 font-medium tabular hover:bg-caution/10 disabled:opacity-50"
+              title="Phoenix's oracles report the new price and the market makers move their quotes with it"
+            >
+              {bps > 0 ? "+5%" : "−5%"}
+            </button>
+          ))}
+        </span>
+        {moveError ? <span className="ml-2 text-loss">{moveError}</span> : null}
         {count > 0 ? (
           <>
             {" "}
-            You&rsquo;ve sent {count} transaction{count === 1 ? "" : "s"}.{" "}
+            {count} change{count === 1 ? "" : "s"} in your sandbox.{" "}
             <button
               type="button"
               onClick={() => {

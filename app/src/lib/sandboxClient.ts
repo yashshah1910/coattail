@@ -35,6 +35,22 @@ export function resetSandbox() {
 
 type RpcCall = { method?: string; params?: unknown[] };
 
+/**
+ * Move SOL's price in this browser's sandbox by `bps` (500 = +5%): Phoenix's oracles report the new
+ * price and the market makers re-centre their quotes on it. Returns an error message on failure.
+ */
+export async function movePrice(bps: number): Promise<string | null> {
+  const res = await fetch("/api/rpc", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ sandbox: sandboxTxs(), call: { jsonrpc: "2.0", id: 1, method: "sandbox_movePrice", params: [bps] } }),
+  });
+  const body = (await res.json().catch(() => null)) as { result?: { entry?: string }; error?: { message?: string } } | null;
+  if (!body?.result?.entry) return body?.error?.message ?? "The price move failed.";
+  save([...sandboxTxs(), `${Math.floor(Date.now() / 1000)}:${body.result.entry}`]);
+  return null;
+}
+
 /** fetch for web3.js's Connection: wraps each JSON-RPC body with the session and records sends. */
 export const sandboxFetch: typeof fetch = async (input, init) => {
   const call = JSON.parse(String(init?.body ?? "null")) as RpcCall | RpcCall[];
