@@ -37,7 +37,7 @@ export function NetworkStats() {
       label: "Held in vaults",
       value: stats ? <NumberFlow value={stats.value} format={{ style: "currency", currency: "USD", maximumFractionDigits: 0 }} /> : "–",
     },
-    { label: "Admin keys", value: "0" },
+    { label: "Admin instructions", value: "0" },
   ];
 
   // A fresh network has nothing to count. Say so plainly instead of a row of zeros.
@@ -48,7 +48,7 @@ export function NetworkStats() {
           <span className="font-medium text-ink">No vaults on this network yet.</span> The first caller sets the rules.
         </p>
         <div className="flex items-center gap-6 text-sm">
-          <span className="text-ink-2">No admin keys, so nobody can change them later.</span>
+          <span className="text-ink-2">No admin instructions, so the program gives nobody a way to change them.</span>
           <Link href="/create" className="font-medium text-accent-strong underline-offset-4 hover:underline">
             Create a vault
           </Link>

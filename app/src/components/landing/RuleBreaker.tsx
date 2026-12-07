@@ -17,6 +17,7 @@ const STEPS: RailStep[] = [
   { key: "band", label: "Limit price within 1% of the mark, read before the order", detail: "Mark $62.00, allowed $61.38 to $62.62" },
   { key: "fill", label: "Phoenix fills one order for the whole vault, or cancels it" },
   { key: "leverage", label: "Leverage after the fill is at most 3x", detail: "Vault equity $5,000" },
+  { key: "budget", label: "Fills away from the mark stay within 0.5% of the vault per day", detail: "Used today $6 of $25" },
 ];
 
 type Attempt = {
@@ -49,6 +50,12 @@ const ATTEMPTS: Attempt[] = [
     label: "Trade a thin market instead",
     order: "Caller buys a small-cap perp",
     fail: { at: 1, errorName: "MarketNotAllowed", message: "Market is not allowed by this vault's mandate" },
+  },
+  {
+    key: "drain",
+    label: "Trade against your own orders all day",
+    order: "Caller's 8th round trip at the band edge today",
+    fail: { at: 5, errorName: "TradeBudgetExceeded", message: "This trade would exceed the vault's daily limit on fills away from the mark" },
   },
   {
     key: "signer",

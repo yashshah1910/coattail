@@ -12,7 +12,7 @@ export function FinalCta() {
       <SplitLines className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-[46%] opacity-40 md:block" />
       <div className="relative max-w-[30rem]">
         <h2 id="final-title" className="text-3xl font-semibold leading-tight sm:text-[2.5rem]">
-          Same trade. Same price. Rules nobody can change.
+          Same trade. Same price. Rules the caller can&rsquo;t bend.
         </h2>
         <p className="mt-4 text-[1.0625rem] leading-relaxed text-ink-2">
           Find a caller whose rules you like, or open a vault for the people who already follow you.

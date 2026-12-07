@@ -37,7 +37,7 @@ export default function Home() {
           </h1>
           <p className="mt-6 max-w-[46ch] text-[1.0625rem] leading-relaxed text-ink-2">
             A caller runs one Phoenix perps account for everyone in their vault. A Solana program holds the money and
-            checks every trade. There is no admin key, not even ours.
+            checks every trade. It has no admin instruction, so nobody can move deposits or rewrite a vault&rsquo;s rules.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <PrimaryCta href="/vaults">Browse vaults</PrimaryCta>

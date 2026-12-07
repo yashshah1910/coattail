@@ -3,7 +3,7 @@
 const QA: [string, React.ReactNode][] = [
   [
     "Can the caller take my deposit?",
-    "No. The vault's Phoenix account belongs to the vault program, and the program only sends money back to the people who deposited it. The caller can trade within the rules and nothing else. That still leaves trust in two places: a caller can trade badly, and a dishonest caller could trade the vault against their own orders at up to the price band (at most 1%) away from the mark on each trade. Their own stake takes the same hit, and every trade is public.",
+    "No. The vault's Phoenix account belongs to the vault program, and the program only sends money back to the people who deposited it. The caller can trade within the rules and nothing else. That still leaves trust in two places: a caller can trade badly, and a dishonest caller could trade the vault against their own orders at up to the price band (at most 1%) away from the mark. The program caps what fills away from the mark can cost the vault at 0.5% of its value per day, the caller's own stake takes the same hit, and every trade is public.",
   ],
   [
     "What if the caller wants out, or disappears?",
@@ -19,7 +19,7 @@ const QA: [string, React.ReactNode][] = [
   ],
   [
     "Can the rules change after I deposit?",
-    "No. The mandate is fixed when the vault is created and the program has no admin instruction. Not the caller, not us.",
+    "Not through the program. A vault's mandate is fixed when it's created and the program has no admin instruction, so neither the caller nor we can change it. The program code itself is still upgradeable while it's in testing; before mainnet its upgrade authority is removed, so the code can't change either.",
   ],
   [
     "Is this audited?",
