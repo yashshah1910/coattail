@@ -49,7 +49,8 @@ export async function POST(req: Request) {
       text: alertText(a, who, true),
       parse_mode: "HTML",
       link_preview_options: { is_disabled: true },
-      reply_markup: { inline_keyboard: [[{ text: "Open the vault", web_app: { url: `${SITE_URL}/vault/${vault}` } }]] },
+      // Mini App buttons only work in private chats; groups get a plain link.
+      reply_markup: { inline_keyboard: [[chatId > 0 ? { text: "Open the vault", web_app: { url: `${SITE_URL}/vault/${vault}` } } : { text: "Open the vault", url: `${SITE_URL}/vault/${vault}` }]] },
     });
   }
   return Response.json({ sent: alerts.length });

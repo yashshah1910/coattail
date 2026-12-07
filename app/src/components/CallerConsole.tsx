@@ -4,7 +4,7 @@ import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { PHOENIX_COMPUTE_UNITS, marketParamsFor, type MarketParams } from "@/config";
+import { PHOENIX_COMPUTE_UNITS, TELEGRAM_BOT, marketParamsFor, type MarketParams } from "@/config";
 import { useNow, useVaultData } from "@/hooks/useVaultData";
 import { useTokenBalance } from "@/hooks/useTokenBalance";
 import {
@@ -128,10 +128,32 @@ export function CallerConsole({ address }: { address: string }) {
         <div className="space-y-6">
           <StakePanel vault={vault} live={live} onDone={data.refresh} />
           <ProfileEditor address={address} />
+          <GroupAlertsPanel address={address} />
           <ExitPanel vault={vault} live={live} onDone={data.refresh} />
         </div>
       </fieldset>
     </div>
+  );
+}
+
+/** Add the bot to the caller's Telegram group: every trade, exit notice and closing is posted there. */
+function GroupAlertsPanel({ address }: { address: string }) {
+  return (
+    <Panel title="Post your trades in Telegram" description="Add the bot to your group, and every trade, exit notice and closing is posted there with the fill followers got.">
+      <a
+        href={`https://t.me/${TELEGRAM_BOT}?startgroup=a_${address}`}
+        target="_blank"
+        rel="noreferrer"
+        className="inline-flex h-9 items-center rounded-md border border-line-strong px-3 text-sm font-medium text-ink transition-colors hover:border-ink-2"
+      >
+        Add the bot to a group
+      </a>
+      {SNAPSHOT ? (
+        <p className="mt-3 text-xs leading-relaxed text-ink-2">
+          In the sandbox, tap the bot&rsquo;s &ldquo;Connect my sandbox&rdquo; button once so this browser&rsquo;s trades reach the group.
+        </p>
+      ) : null}
+    </Panel>
   );
 }
 

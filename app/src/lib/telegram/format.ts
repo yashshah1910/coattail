@@ -88,7 +88,7 @@ export function alertText(e: AlertEvent, vault: { market: string; callerName: st
       if (e.units === 0) return `${head}\nAn order didn't fill. Position unchanged: ${pos}.`;
       const verb = e.side === 0 ? "Bought" : "Sold";
       const price = e.avgPrice ? ` at ${formatUsd(e.avgPrice)}` : "";
-      return `${head}\n${verb} ${units(e.units)}${price} (mark ${formatUsd(e.markPrice)}). Your share got the same fill.\nPosition now: ${pos}.`;
+      return `${head}\n${verb} ${units(e.units)}${price} (mark ${formatUsd(e.markPrice)}). Every follower got the same fill.\nPosition now: ${pos}.`;
     }
     case "ExitRequested":
       return `${head}\n⚠️ The caller announced an exit. From now the vault only reduces risk and takes no deposits. Their stake unlocks ${new Date(e.unlockTs * 1000).toUTCString().replace(/:\d\d GMT$/, " UTC")}. You can withdraw your share any time.`;

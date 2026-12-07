@@ -142,7 +142,6 @@ async function replyAsk(chatId: number, rest: string): Promise<void> {
 
 async function replyAlerts(chatId: number, address: string | null, privateChat: boolean): Promise<void> {
   if (!address) return send(chatId, "Send it like this: /alerts &lt;vault address or link&gt;");
-  if (!privateChat) return send(chatId, "Alerts go to private chats. Message me directly and send /alerts there.");
   const v = await oneVault(address);
   if (!v) return send(chatId, "No Coattail vault at that address.");
   const title = `<b>Alerts for the ${v.market} vault by ${v.callerName ? v.callerName.replace(/[<>&]/g, "") : "its caller"}</b>`;
@@ -156,7 +155,7 @@ async function replyAlerts(chatId: number, address: string | null, privateChat: 
   const link = `${SITE_URL}/vault/${v.address}?alerts=${alertToken(chatId, v.address)}`;
   return send(
     chatId,
-    `${title}\nYou'll get a message here when the caller trades, announces an exit or closes the vault, with the fill your share got.\n\nThis is the hosted sandbox, where trades happen in your browser: tap below once to connect it, then trade as the caller.`,
+    `${title}\n${privateChat ? "You'll get a message here" : "This group will get a message"} when the caller trades, announces an exit or closes the vault, with the fill followers got.\n\nThis is the hosted sandbox, where trades happen in your browser: tap below once to connect it, then trade as the caller.`,
     [[{ text: "Connect my sandbox", url: link }]],
   );
 }

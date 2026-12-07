@@ -15,6 +15,11 @@ describe("alert tokens", () => {
     expect(verifyAlertToken(`${(42).toString(36)}.${sig}`, vault)).toBeNull();
     expect(verifyAlertToken("nonsense", vault)).toBeNull();
   });
+  it("works for group chats, whose ids are negative", () => {
+    const t = alertToken(-1001234567890, vault);
+    expect(verifyAlertToken(t, vault)).toBe(-1001234567890);
+    expect(verifyAlertToken(t.slice(1), vault)).toBeNull();
+  });
   it("rate-limits each token", () => {
     const t = alertToken(7, vault);
     for (let i = 0; i < 3; i++) expect(allowAlert(t, 3)).toBe(true);
