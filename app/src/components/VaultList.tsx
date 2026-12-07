@@ -56,7 +56,20 @@ export function VaultList() {
       </div>
     );
   }
-  if (!rows) return <p className="py-10 text-ink-2">Loading vaults…</p>;
+  if (!rows) {
+    return (
+      <div aria-busy="true" aria-label="Loading vaults" className="overflow-hidden rounded-lg border border-line">
+        {[0, 1].map((i) => (
+          <div key={i} className="flex items-center gap-6 border-b border-line px-5 py-5 last:border-b-0">
+            <div className="h-4 w-32 animate-pulse rounded bg-raised" />
+            <div className="ml-auto h-4 w-20 animate-pulse rounded bg-raised" />
+            <div className="h-4 w-24 animate-pulse rounded bg-raised" />
+            <div className="hidden h-1.5 w-24 animate-pulse rounded bg-raised md:block" />
+          </div>
+        ))}
+      </div>
+    );
+  }
   if (rows.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-line-strong px-5 py-12 text-center">
