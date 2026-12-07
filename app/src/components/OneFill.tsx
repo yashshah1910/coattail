@@ -56,7 +56,7 @@ export function OneFill() {
   return (
     <figure className="relative">
       <div
-        className="relative grid grid-cols-[9.5rem_minmax(3rem,1fr)_11.5rem] sm:grid-cols-[10.5rem_minmax(4rem,1fr)_13rem]"
+        className="relative grid grid-cols-[6.75rem_minmax(1.5rem,1fr)_8.25rem] sm:grid-cols-[10.5rem_minmax(4rem,1fr)_13rem]"
         style={{ height: H }}
         aria-hidden
       >
@@ -69,13 +69,13 @@ export function OneFill() {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -8 }}
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-              className="w-full rounded-md border border-line-strong bg-raised px-3.5 py-3"
+              className="w-full rounded-md border border-line-strong bg-raised px-2.5 py-2.5 sm:px-3.5 sm:py-3"
             >
               <p className="text-sm text-ink-2">Vault order</p>
-              <p className="mt-1 text-lg font-semibold tabular">
+              <p className="mt-1 text-sm font-semibold tabular sm:text-lg">
                 <span className={sideTone}>{order.side}</span> {order.size.toFixed(2)} SOL
               </p>
-              <p className="mt-0.5 text-sm tabular text-ink-2">Limit ${order.limit.toFixed(2)}</p>
+              <p className="mt-0.5 text-xs tabular text-ink-2 sm:text-sm">Limit ${order.limit.toFixed(2)}</p>
             </motion.div>
           </AnimatePresence>
         </div>
@@ -117,8 +117,8 @@ export function OneFill() {
             animate={{ opacity: stage >= 2 ? 1 : 0, scale: stage >= 2 ? 1 : 0.85 }}
             transition={{ duration: 0.2 }}
           >
-            <span className="block whitespace-nowrap rounded bg-accent px-2 py-1 text-xs font-semibold tabular text-on-accent">
-              Filled ${order.fill.toFixed(2)}
+            <span className="block whitespace-nowrap rounded bg-accent px-1.5 py-0.5 text-[0.6875rem] font-semibold tabular text-on-accent sm:px-2 sm:py-1 sm:text-xs">
+              <span className="hidden sm:inline">Filled </span>${order.fill.toFixed(2)}
             </span>
           </motion.div>
         </div>
@@ -133,10 +133,10 @@ export function OneFill() {
             >
               <div className="min-w-0">
                 <p className="text-sm text-ink">{h.who}</p>
-                <p className="text-xs tabular text-ink-3">{Math.round(h.share * 100)}% of vault</p>
+                <p className="text-xs tabular text-ink-3">{Math.round(h.share * 100)}%<span className="hidden sm:inline"> of vault</span></p>
               </div>
               <div className="text-right">
-                <p className="text-sm font-medium tabular text-ink">
+                <p className="text-xs font-medium tabular text-ink sm:text-sm">
                   <NumberFlow value={split ? h.share * order.size : 0} format={sol} willChange /> SOL
                 </p>
                 <p className={`text-xs tabular transition-colors duration-300 ${split ? "text-accent-strong" : "text-ink-3"}`}>

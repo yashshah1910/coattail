@@ -49,7 +49,7 @@ export default function Home() {
             </Link>
           </div>
         </div>
-        <div className="rounded-lg border border-line bg-surface p-5 sm:p-7">
+        <div className="min-w-0 rounded-lg border border-line bg-surface p-4 sm:p-7">
           <OneFill />
         </div>
       </section>
