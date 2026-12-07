@@ -6,7 +6,9 @@
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { READ_ONLY_MESSAGE, SNAPSHOT } from "@/lib/snapshot";
 import type { Comment, StoredProfile } from "@/lib/social";
+import seeded from "@/snapshot/social.json";
 
 const DIR = process.env.COATTAIL_DATA_DIR || path.join(process.cwd(), ".data");
 
@@ -19,6 +21,7 @@ let cachedMtime = -1;
 let queue: Promise<unknown> = Promise.resolve();
 
 async function load(): Promise<Db> {
+  if (SNAPSHOT) return seeded as unknown as Db;
   const file = path.join(DIR, "social.json");
   let mtime = 0;
   try {
@@ -45,6 +48,7 @@ async function save(db: Db) {
 
 /** Serialize writes so two requests can't overwrite each other's changes. */
 function mutate<T>(fn: (db: Db) => T): Promise<T> {
+  if (SNAPSHOT) return Promise.reject(new Error(READ_ONLY_MESSAGE));
   const run = queue.then(async () => {
     const db = await load();
     const out = fn(db);

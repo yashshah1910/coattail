@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Host_Grotesk, Martian_Mono } from "next/font/google";
 
+import { DemoBanner } from "@/components/DemoBanner";
 import { Header } from "@/components/Header";
 import { Providers } from "@/components/Providers";
 import "./globals.css";
@@ -26,6 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${sans.variable} ${mono.variable}`}>
       <body className="antialiased">
         <Providers>
+          <DemoBanner />
           <Header />
           <main className="mx-auto w-full max-w-6xl px-4 pb-24 sm:px-6">{children}</main>
           <footer className="border-t border-line">

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { IS_LOCAL_RPC } from "@/config";
 import { DEMO_WALLET_NAME, demoProfile, resetDemoWallet } from "@/lib/demoWallet";
+import { SNAPSHOT } from "@/lib/snapshot";
 import { shortAddress } from "@/lib/format";
 import { Button, cx } from "./ui";
 
@@ -160,7 +161,11 @@ export function WalletButton() {
                         <span className="block text-sm font-medium">{w.adapter.name}</span>
                         {isDemo ? (
                           <span className="block text-xs text-caution">
-                            Local demo only. A throwaway key stored in this browser.
+                            {SNAPSHOT
+                              ? demoProfile() === "caller"
+                                ? "Read-only: see the app as the caller of the first vault."
+                                : "Read-only: see the app as a follower of the first vault."
+                              : "Local demo only. A throwaway key stored in this browser."}
                           </span>
                         ) : w.readyState === WalletReadyState.Installed ? (
                           <span className="block text-xs text-ink-2">Detected</span>

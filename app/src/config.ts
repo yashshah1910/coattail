@@ -1,7 +1,18 @@
 import { PublicKey } from "@solana/web3.js";
 
-/** JSON-RPC endpoint. Set NEXT_PUBLIC_RPC_URL to point at devnet, mainnet or a local fork. */
-export const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL || "http://127.0.0.1:8899";
+/** This site's own origin, for server code that has to call back into it. */
+export const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
+
+/**
+ * JSON-RPC endpoint. Set NEXT_PUBLIC_RPC_URL to point at devnet, mainnet or a local fork. In the
+ * read-only demo (NEXT_PUBLIC_SNAPSHOT=1) it is this site's /api/rpc, which replays a recording.
+ */
+export const RPC_URL =
+  process.env.NEXT_PUBLIC_SNAPSHOT === "1"
+    ? `${typeof window !== "undefined" ? window.location.origin : SITE_URL}/api/rpc`
+    : process.env.NEXT_PUBLIC_RPC_URL || "http://127.0.0.1:8899";
 
 /** True when the RPC endpoint is on this machine (local validator or fork). */
 export const IS_LOCAL_RPC = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?/i.test(RPC_URL);
@@ -103,4 +114,5 @@ export const CREATE_DEFAULTS = {
  * Show the browser "Demo wallet" (a burner key in localStorage). On by default only for a local
  * RPC; set NEXT_PUBLIC_ENABLE_DEMO_WALLET=1 to show it elsewhere (for example a hosted test cluster).
  */
-export const SHOW_DEMO_WALLET = IS_LOCAL_RPC || process.env.NEXT_PUBLIC_ENABLE_DEMO_WALLET === "1";
+export const SHOW_DEMO_WALLET =
+  IS_LOCAL_RPC || process.env.NEXT_PUBLIC_ENABLE_DEMO_WALLET === "1" || process.env.NEXT_PUBLIC_SNAPSHOT === "1";

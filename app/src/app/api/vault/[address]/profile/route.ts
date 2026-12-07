@@ -3,6 +3,7 @@ import { Connection, PublicKey } from "@solana/web3.js";
 import { RPC_URL } from "@/config";
 import { rateLimited } from "@/lib/ai/client";
 import { getProfile, putProfile } from "@/lib/server/store";
+import { READ_ONLY_MESSAGE, SNAPSHOT } from "@/lib/snapshot";
 import { cleanProfile, freshTimestamp, profileMessage, profileProblems, verifySignature, type StoredProfile } from "@/lib/social";
 import { fetchVault } from "@/lib/vault";
 
@@ -15,6 +16,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ address
 
 /** Save the caller's profile. Only the vault's caller wallet can sign it. */
 export async function POST(req: Request, { params }: { params: Promise<{ address: string }> }) {
+  if (SNAPSHOT) return Response.json({ error: READ_ONLY_MESSAGE }, { status: 403 });
   if (rateLimited(req, 10)) return Response.json({ error: "Too many requests. Wait a minute." }, { status: 429 });
   const { address } = await params;
   let body: { profile?: Record<string, unknown>; signedAt?: unknown; signature?: unknown };

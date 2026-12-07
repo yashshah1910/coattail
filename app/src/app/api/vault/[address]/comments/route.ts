@@ -5,6 +5,7 @@ import { RPC_URL } from "@/config";
 import { rateLimited } from "@/lib/ai/client";
 import { fetchBalances } from "@/lib/phoenix";
 import { addComment, listComments } from "@/lib/server/store";
+import { READ_ONLY_MESSAGE, SNAPSHOT } from "@/lib/snapshot";
 import { commentMessage, freshTimestamp, verifySignature, type Comment } from "@/lib/social";
 import { fetchVault, totalShares } from "@/lib/vault";
 
@@ -21,6 +22,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ address
  * caller or holds shares, so readers can tell holders from passers-by.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ address: string }> }) {
+  if (SNAPSHOT) return Response.json({ error: READ_ONLY_MESSAGE }, { status: 403 });
   if (rateLimited(req, 6)) return Response.json({ error: "You're posting fast. Wait a minute." }, { status: 429 });
   const { address } = await params;
   let body: { wallet?: unknown; text?: unknown; signedAt?: unknown; signature?: unknown };

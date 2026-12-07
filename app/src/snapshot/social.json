@@ -1,0 +1,108 @@
+{
+  "comments": {
+    "2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD": [
+      {
+        "id": "seed01",
+        "role": "holder",
+        "share": 0.38885051397480125,
+        "signature": "3e964Pkbxg9yLo7k8yAS9MWATv5vLVHdc6CbuL7okT4YSpJQsFjHzVH9PRDxmd4hjvZAdWXtHDjzjftrbqQCoeWA",
+        "signedAt": "2026-12-07T16:10:29.000Z",
+        "text": "In with 2,500. What's the plan if SOL loses 60?",
+        "vault": "2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD",
+        "wallet": "GQBiwRTyetMHYbY19FC8BaWmzBHnsmofYxgk4vnjTuDF"
+      },
+      {
+        "id": "seed02",
+        "role": "caller",
+        "share": 0.1615479517858188,
+        "signature": "4AHtSypJWPAvXjUkvGtmqe9cpqk8TX5ehA5TbP7YDneH6EDDnwJshxCJ85n2VYeBB9S76VVGnQAhVAk5NnGbGTk8",
+        "signedAt": "2026-12-07T16:13:49.000Z",
+        "text": "Cut to half size under 61 and flat under 59.5. I'll post here before I add again.",
+        "vault": "2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD",
+        "wallet": "4FPhuoextHPVRGx5PgsNAwCaADDqPgZnZLisf8E1MzEG"
+      },
+      {
+        "id": "seed03",
+        "role": "holder",
+        "share": 0.0918590613825628,
+        "signature": "n64jRQn7ysBUGfGx12GGyUzQAXHrPW9CtRkGy64oMUSmatANxVQ6V94tMqT2mpiaCiGwTvwniaSHSR6wZUUCigm",
+        "signedAt": "2026-12-07T16:25:29.000Z",
+        "text": "Joined after the first leg. Nice to see the profit share only kicked in above the old high.",
+        "vault": "2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD",
+        "wallet": "6RtCCRcEG4Jnyi6r426swBndT23dVfhGrDwRAo7WLTdC"
+      },
+      {
+        "id": "seed04",
+        "role": "holder",
+        "share": 0.23331030838488076,
+        "signature": "nMbQPXp6Z7DHZw2oJDJQypoZoUtm5tPDoUr7Goam1tCyJh1sVDS8CDo2P3RhX14P94uK113XfU6AwSG7evUvJi1",
+        "signedAt": "2026-12-07T16:35:29.000Z",
+        "text": "Trimming 40 into 66 was a good call.",
+        "vault": "2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD",
+        "wallet": "28av5JiqLbFMVY5fpNsuQBdYuY1sEDsbUkJ5ksjf9X1e"
+      }
+    ],
+    "2vF1pG4HAHajNJMvjhuk3tnHaQfZbRoiLB69rHPzNo3s": [
+      {
+        "id": "seed05",
+        "role": "holder",
+        "share": 0.46153846153846156,
+        "signature": "549Lq3CW9ncBD1UbKRbga81bHHTit4fB7jCv4ysvdyQV1D53ZTyKSNqdFDePN5b63y7MADFQLnYd5fuJ7MwHptHd",
+        "signedAt": "2026-12-07T16:30:29.000Z",
+        "text": "Two trades, both flat by the end of the day. Exactly what I wanted from this one.",
+        "vault": "2vF1pG4HAHajNJMvjhuk3tnHaQfZbRoiLB69rHPzNo3s",
+        "wallet": "C48vA4E3KuAjYhsCKnhTVgjTzxkePVkR9LKHcteNuKRP"
+      }
+    ],
+    "9Hcrm2XsRDEmMJCFAKVaKKAN7hTH4JBhbxWjjrnYdGh8": [
+      {
+        "id": "seed06",
+        "role": "holder",
+        "share": 0.375,
+        "signature": "4Ru5Kqj6MYP7MBCYJFFSGAEkubp3gnWcDwT3Mjycu3xSLCrrEzKgWv8LcteLZqxrYWd9vTpfK7ZzQwGcUzkNMaFp",
+        "signedAt": "2026-12-07T16:40:29.000Z",
+        "text": "Small start. Following to see how the first week goes.",
+        "vault": "9Hcrm2XsRDEmMJCFAKVaKKAN7hTH4JBhbxWjjrnYdGh8",
+        "wallet": "4LhR5UveWfyTCBmXMGxDxoUEgjtjrSd5vgUdmjsad1KF"
+      }
+    ]
+  },
+  "profiles": {
+    "2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD": {
+      "bio": "SOL swing trades, 1 to 3 day holds. I size in steps and trim into strength.",
+      "caller": "4FPhuoextHPVRGx5PgsNAwCaADDqPgZnZLisf8E1MzEG",
+      "name": "Rahul",
+      "signature": "5GQsU1xr7MjrkdbpaN7r4FvYmwXVrGG42hq53FxRP6chqi75ZEyQ6mHuUdZhdA9fzKUmaV399tLgceKzPsCjx7Rb",
+      "signedAt": "2026-12-07T16:00:29.000Z",
+      "telegram": "",
+      "vault": "2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD",
+      "verified": {},
+      "website": "",
+      "x": ""
+    },
+    "2vF1pG4HAHajNJMvjhuk3tnHaQfZbRoiLB69rHPzNo3s": {
+      "bio": "Short-term SOL trades at low leverage. Flat most nights.",
+      "caller": "9vtRHgUYaJUQpBw6neAUYm8dPuvVmap66cQj9j5rseS1",
+      "name": "Mei",
+      "signature": "65eRfuqQcChjm7sHBMeSGH2HX9UeNzXEdJoVbPE1EKugCKwN3EFRvn2DqLHuYSkbmjaBezPxWJ3vrsVQwBzrMiXa",
+      "signedAt": "2026-12-07T16:02:09.000Z",
+      "telegram": "",
+      "vault": "2vF1pG4HAHajNJMvjhuk3tnHaQfZbRoiLB69rHPzNo3s",
+      "verified": {},
+      "website": "",
+      "x": ""
+    },
+    "9Hcrm2XsRDEmMJCFAKVaKKAN7hTH4JBhbxWjjrnYdGh8": {
+      "bio": "New vault. Trend following on SOL, small size while I build a record.",
+      "caller": "2p9H6HFuVQ5ZLRqDHf3dwKi7hzHrxqgnnz6cfQkf7cmg",
+      "name": "Arjun",
+      "signature": "k89UCobUrRmex3MvBGjuU4w1dLw1QodSWV2WonfBt2Bk4JSjiUeDkDSGQ7QtaVsY4kM2VQ5MMtevPg2PjcWS3Ck",
+      "signedAt": "2026-12-07T16:03:49.000Z",
+      "telegram": "",
+      "vault": "9Hcrm2XsRDEmMJCFAKVaKKAN7hTH4JBhbxWjjrnYdGh8",
+      "verified": {},
+      "website": "",
+      "x": ""
+    }
+  }
+}

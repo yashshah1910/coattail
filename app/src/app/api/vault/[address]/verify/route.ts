@@ -1,6 +1,7 @@
 import { rateLimited } from "@/lib/ai/client";
 import { getProfile, markVerified } from "@/lib/server/store";
 import { checkTelegramProof, checkXProof } from "@/lib/server/verifySocial";
+import { READ_ONLY_MESSAGE, SNAPSHOT } from "@/lib/snapshot";
 
 export const runtime = "nodejs";
 
@@ -9,6 +10,7 @@ export const runtime = "nodejs";
  * address. Anyone may trigger a check; it can only confirm what the post already proves.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ address: string }> }) {
+  if (SNAPSHOT) return Response.json({ error: READ_ONLY_MESSAGE }, { status: 403 });
   if (rateLimited(req, 10)) return Response.json({ error: "Too many checks. Wait a minute." }, { status: 429 });
   const { address } = await params;
   let body: { kind?: unknown; url?: unknown };

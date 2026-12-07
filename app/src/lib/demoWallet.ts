@@ -16,6 +16,8 @@ import {
 } from "@solana/wallet-adapter-base";
 import { Keypair, PublicKey } from "@solana/web3.js";
 
+import { READ_ONLY_MESSAGE, SNAPSHOT, SNAPSHOT_META } from "./snapshot";
+
 export const DEMO_WALLET_NAME = "Demo wallet" as WalletName<"Demo wallet">;
 const STORAGE_KEY_BASE = "coattail.demo-wallet.v1";
 const PROFILE_KEY = "coattail.demo-profile";
@@ -78,10 +80,12 @@ export class DemoWalletAdapter extends BaseMessageSignerWalletAdapter<"Demo wall
   supportedTransactionVersions = new Set(["legacy", 0] as const);
 
   private _keypair: Keypair | null = null;
+  /** Read-only demo: the seeded wallet this tab looks through. It holds no key. */
+  private _watch: PublicKey | null = null;
   private _connecting = false;
 
   get publicKey(): PublicKey | null {
-    return this._keypair?.publicKey ?? null;
+    return this._watch ?? this._keypair?.publicKey ?? null;
   }
   get connecting(): boolean {
     return this._connecting;
@@ -92,6 +96,11 @@ export class DemoWalletAdapter extends BaseMessageSignerWalletAdapter<"Demo wall
   }
 
   async connect(): Promise<void> {
+    if (SNAPSHOT) {
+      this._watch = new PublicKey(demoProfile() === "caller" ? SNAPSHOT_META.caller : SNAPSHOT_META.follower);
+      this.emit("connect", this._watch);
+      return;
+    }
     if (this._keypair) {
       // Already connected (e.g. the provider remounted): announce it again so the UI picks it up.
       this.emit("connect", this._keypair.publicKey);
@@ -108,12 +117,14 @@ export class DemoWalletAdapter extends BaseMessageSignerWalletAdapter<"Demo wall
 
   async disconnect(): Promise<void> {
     this._keypair = null;
+    this._watch = null;
     this.emit("disconnect");
   }
 
   async signTransaction<T extends TransactionOrVersionedTransaction<this["supportedTransactionVersions"]>>(
     tx: T,
   ): Promise<T> {
+    if (SNAPSHOT) throw new Error(READ_ONLY_MESSAGE);
     const kp = this._keypair;
     if (!kp) throw new WalletNotConnectedError();
     if (isVersionedTransaction(tx)) tx.sign([kp]);
@@ -122,6 +133,7 @@ export class DemoWalletAdapter extends BaseMessageSignerWalletAdapter<"Demo wall
   }
 
   async signMessage(message: Uint8Array): Promise<Uint8Array> {
+    if (SNAPSHOT) throw new Error(READ_ONLY_MESSAGE);
     const kp = this._keypair;
     if (!kp) throw new WalletNotConnectedError();
     // A Solana secret key is the 32-byte ed25519 seed followed by the public key.

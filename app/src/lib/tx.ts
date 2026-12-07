@@ -3,6 +3,7 @@ import type { WalletContextState } from "@solana/wallet-adapter-react";
 
 import { IS_LOCAL_RPC, RPC_URL } from "@/config";
 import { describeProgramError } from "./coattail";
+import { READ_ONLY_MESSAGE, SNAPSHOT } from "./snapshot";
 
 /** Build, sign (via the connected wallet), send and confirm a transaction. Returns the signature. */
 export async function sendAndConfirm(
@@ -10,6 +11,7 @@ export async function sendAndConfirm(
   wallet: WalletContextState,
   instructions: TransactionInstruction[],
 ): Promise<string> {
+  if (SNAPSHOT) throw new Error(READ_ONLY_MESSAGE);
   if (!wallet.publicKey) throw new Error("Connect a wallet first.");
   const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
   const tx = new Transaction({ feePayer: wallet.publicKey, blockhash, lastValidBlockHeight }).add(...instructions);

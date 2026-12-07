@@ -27,7 +27,12 @@ check() {
 
 check "private key block"        'BEGIN [A-Z ]*PRIVATE KEY'
 check "Solana keypair array"     '\[([0-9]{1,3}, ?){63}[0-9]{1,3}\]'
-check "base58 secret key"        '[1-9A-HJ-NP-Za-km-z]{80,90}'
+# The demo's recorded chain data is full of transaction and wallet signatures, which are the same
+# length as secret keys; only this check skips those two generated files. The others still apply.
+added_no_snapshot=$(git diff --cached -U0 --diff-filter=ACM -- . ':(exclude).githooks/pre-commit' ':(exclude)**/package-lock.json' ':(exclude)Cargo.lock' ':(exclude)app/src/snapshot/rpc.json' ':(exclude)app/src/snapshot/social.json' | grep -E '^\+' | grep -vE '^\+\+\+' || true)
+if echo "$added_no_snapshot" | grep -Eq -- '[1-9A-HJ-NP-Za-km-z]{80,90}'; then
+  echo "blocked: possible base58 secret key in staged changes"; fail=1
+fi
 check "API key"                  '(sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})'
 check "RPC URL with api key"     'api[-_]?key=[A-Za-z0-9-]{16,}'
 check "personal email address"   '[A-Za-z0-9._%+-]+@(gmail|yahoo|hotmail|outlook|icloud|proton)\.[a-z]+'
