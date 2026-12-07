@@ -113,11 +113,11 @@ pub fn check_arena_headers(global_config: &AccountInfo, gti: &[AccountInfo], atb
 
 pub const INSTRUCTIONS_SYSVAR: Pubkey = pubkey!("Sysvar1nstructions1111111111111111111111111");
 const COMPUTE_BUDGET_PROGRAM: Pubkey = pubkey!("ComputeBudget111111111111111111111111111111");
-const SYSTEM_PROGRAM: Pubkey = pubkey!("11111111111111111111111111111111");
 
 /// The cost cap measures fills against the mark read just before the order. Nothing earlier in the
-/// transaction may be able to move that mark, so only compute-budget, System and Coattail instructions
-/// may come before a trade (any other program could reach Phoenix through a CPI).
+/// transaction may be able to move that mark, so only compute-budget instructions may come before a
+/// trade: any other program, Coattail included (another vault's trade), could reach Phoenix. Earlier
+/// transactions in the same block or bundle are outside what one transaction can check.
 pub fn require_trade_runs_alone(ix_sysvar: &AccountInfo) -> Result<()> {
     require_keys_eq!(*ix_sysvar.key, INSTRUCTIONS_SYSVAR, CoattailError::TradeNotAlone);
     let d = ix_sysvar.try_borrow_data()?;
@@ -134,10 +134,7 @@ pub fn require_trade_runs_alone(ix_sysvar: &AccountInfo) -> Result<()> {
         let program_at = start + 2 + 33 * accounts;
         require!(program_at + 32 <= d.len(), CoattailError::TradeNotAlone);
         let program = Pubkey::new_from_array(d[program_at..program_at + 32].try_into().unwrap());
-        require!(
-            program == COMPUTE_BUDGET_PROGRAM || program == SYSTEM_PROGRAM || program == crate::ID,
-            CoattailError::TradeNotAlone
-        );
+        require_keys_eq!(program, COMPUTE_BUDGET_PROGRAM, CoattailError::TradeNotAlone);
     }
     Ok(())
 }

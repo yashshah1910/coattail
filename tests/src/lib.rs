@@ -374,6 +374,32 @@ impl VaultKeys {
         }
     }
 
+    pub fn cancel_exit(&self) -> Instruction {
+        Instruction {
+            program_id: self.program,
+            accounts: vec![AccountMeta::new_readonly(self.caller, true), AccountMeta::new(self.vault, false)],
+            data: disc("cancel_exit").to_vec(),
+        }
+    }
+
+    /// Wind the vault down for good (after an exit's notice, with the position flat).
+    pub fn close_vault(&self) -> Instruction {
+        let mut data = disc("close_vault").to_vec();
+        data.extend_from_slice(&self.counts());
+        let mut accounts = vec![
+            AccountMeta::new_readonly(self.caller, true),
+            AccountMeta::new(self.vault, false),
+            AccountMeta::new_readonly(pk(PHOENIX), false),
+            AccountMeta::new_readonly(self.log_authority, false),
+            AccountMeta::new_readonly(self.global_config, false),
+            AccountMeta::new_readonly(pk(HAWKEYE), false),
+            AccountMeta::new_readonly(self.trader, false),
+            AccountMeta::new_readonly(self.perp_asset_map, false),
+        ];
+        accounts.extend(self.arenas());
+        Instruction { program_id: self.program, accounts, data }
+    }
+
     /// Caller shares, read from vault state (8 disc + caller 32 + vault_id 8 + share_mint 32).
     pub fn caller_shares(&self, ctx: &SdkLocalnetContext) -> u64 {
         let a = ctx.svm.get_account(&self.vault).expect("vault");

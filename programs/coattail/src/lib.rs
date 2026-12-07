@@ -78,6 +78,11 @@ pub mod coattail {
         instructions::withdraw::caller_withdraw_handler(ctx, shares, min_usdc_out, max_unwind_bps, gti_count, atb_count)
     }
 
+    /// After an exit's notice period, with the position closed, wind the vault down for good.
+    pub fn close_vault<'info>(ctx: Context<'info, CloseVault<'info>>, gti_count: u8, atb_count: u8) -> Result<()> {
+        instructions::close::close_handler(ctx, gti_count, atb_count)
+    }
+
     /// Caller places an immediate-or-cancel order for the whole vault, within the mandate.
     pub fn trade<'info>(
         ctx: Context<'info, Trade<'info>>,

@@ -44,4 +44,8 @@ pub enum CoattailError {
     UnwindTooCostly,
     #[msg("A trade may only follow compute-budget instructions in its transaction")]
     TradeNotAlone,
+    #[msg("This vault is closed: no more trades or deposits")]
+    VaultClosed,
+    #[msg("Close the vault's position first; it can only be closed while flat")]
+    PositionOpen,
 }

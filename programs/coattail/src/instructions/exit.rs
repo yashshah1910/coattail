@@ -23,6 +23,7 @@ pub struct ExitCancelled {
 
 pub fn request(ctx: Context<CallerOnly>) -> Result<()> {
     let v = &mut ctx.accounts.vault;
+    require!(v.status != VaultStatus::Closed, CoattailError::VaultClosed);
     let now = Clock::get()?.unix_timestamp;
     v.status = VaultStatus::WindingDown;
     v.caller_unlock_ts = now
@@ -34,6 +35,7 @@ pub fn request(ctx: Context<CallerOnly>) -> Result<()> {
 
 pub fn cancel(ctx: Context<CallerOnly>) -> Result<()> {
     let v = &mut ctx.accounts.vault;
+    require!(v.status == VaultStatus::WindingDown, CoattailError::NoPendingWithdrawal);
     v.status = VaultStatus::Active;
     v.caller_unlock_ts = 0;
     emit!(ExitCancelled { vault: v.key() });

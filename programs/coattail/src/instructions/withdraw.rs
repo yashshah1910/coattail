@@ -250,7 +250,8 @@ pub fn caller_withdraw_handler<'info>(
     a.market.check(&a.vault)?;
 
     // Exit notice: the caller must announce an exit and wait it out before taking money out.
-    require!(a.vault.status == VaultStatus::WindingDown, CoattailError::NoPendingWithdrawal);
+    let closed = a.vault.status == VaultStatus::Closed;
+    require!(closed || a.vault.status == VaultStatus::WindingDown, CoattailError::NoPendingWithdrawal);
     let now = Clock::get()?.unix_timestamp;
     require!(now >= a.vault.caller_unlock_ts, CoattailError::NoticePeriodActive);
 
@@ -258,9 +259,10 @@ pub fn caller_withdraw_handler<'info>(
     phoenix::check_arena_headers(a.rails.global_config.as_ref(), gti, atb)?;
     let followers = a.share_mint.supply;
     require!(shares <= a.vault.caller_shares, CoattailError::MathError);
-    // While followers remain, the caller keeps their minimum stake.
+    // While followers remain, the caller keeps their minimum stake, unless the vault is closed (flat,
+    // no trading), when the stake has nothing left to back.
     let caller_after = a.vault.caller_shares - shares;
-    if followers > 0 {
+    if followers > 0 && !closed {
         require!(
             math::caller_stake_ok(caller_after, followers + caller_after, a.vault.mandate.min_caller_stake_bps),
             CoattailError::CallerStakeTooLow

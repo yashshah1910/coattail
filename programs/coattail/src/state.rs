@@ -26,7 +26,7 @@ impl Mandate {
             && (1..=100).contains(&self.price_band_bps)
             && (500..=5_000).contains(&self.min_caller_stake_bps)
             && self.profit_share_bps <= 5_000
-            && self.caller_notice_secs >= 3_600
+            && self.caller_notice_secs >= 86_400
     }
 }
 
@@ -54,6 +54,9 @@ pub enum VaultStatus {
     Active,
     /// Caller announced an exit: only position-reducing trades are allowed.
     WindingDown,
+    /// Wound down for good: flat, no trading, no deposits. Followers withdraw whenever they like and
+    /// the caller may take out their whole stake.
+    Closed,
 }
 
 #[account]

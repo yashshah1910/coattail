@@ -15,7 +15,7 @@ const MANDATE: Mandate = Mandate {
     price_band_bps: 100,          // 1% from mark
     min_caller_stake_bps: 1_000,  // caller keeps >= 10%
     profit_share_bps: 2_000,      // 20% of gains above high-water mark
-    caller_notice_secs: 3_600,    // 1 hour exit notice
+    caller_notice_secs: 86_400,   // 24 hour exit notice (the minimum)
 };
 
 struct World {
@@ -209,7 +209,7 @@ fn caller_exits_after_notice_but_keeps_minimum_stake() {
     ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
     ok(send(&mut w.ctx, vec![w.keys.request_exit()], "caller"), "request exit");
 
-    // Move the chain clock past the 1-hour notice.
+    // Move the chain clock past the 24-hour notice.
     let mut clock: solana_clock::Clock = w.ctx.svm.get_sysvar();
     clock.unix_timestamp += MANDATE.caller_notice_secs + 1;
     w.ctx.svm.set_sysvar(&clock);
@@ -327,9 +327,9 @@ fn weak_mandates_are_refused() {
     // A 1% stake would let a vault grow to 100x the caller's own money.
     let keys = VaultKeys::new(&w.ctx, w.caller, 4, SYMBOL);
     expect_err(send(&mut w.ctx, vec![keys.create_vault(4, Mandate { min_caller_stake_bps: 100, ..MANDATE })], "caller"), "InvalidMandate");
-    // A one-minute exit notice gives followers no time to react.
+    // Less than a day of exit notice gives followers too little time to react.
     let keys = VaultKeys::new(&w.ctx, w.caller, 5, SYMBOL);
-    expect_err(send(&mut w.ctx, vec![keys.create_vault(5, Mandate { caller_notice_secs: 60, ..MANDATE })], "caller"), "InvalidMandate");
+    expect_err(send(&mut w.ctx, vec![keys.create_vault(5, Mandate { caller_notice_secs: 3_600, ..MANDATE })], "caller"), "InvalidMandate");
 }
 
 #[test]
@@ -485,6 +485,8 @@ fn a_trade_must_not_follow_other_programs() {
     let usdc = w.ctx.fake_usdc_mint();
     let before = create_ata_ix(payer, w.caller, usdc);
     expect_err(send(&mut w.ctx, vec![before, w.keys.trade(w.caller, 0, size, limit, false)], "caller"), "TradeNotAlone");
+    // Not even another Coattail instruction: a trade on another vault would reach Phoenix too.
+    expect_err(send(&mut w.ctx, vec![w.keys.caller_deposit(10 * USDC), w.keys.trade(w.caller, 0, size, limit, false)], "caller"), "TradeNotAlone");
     // (send() puts a compute-budget instruction first, which is allowed.)
     ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, size, limit, false)], "caller"), "trade after compute budget");
 }
@@ -498,6 +500,44 @@ fn deposits_and_withdrawals_leave_a_spread_for_other_holders() {
     ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 1_000 * USDC)], "follower"), "follower deposit");
     let shares = token_balance(&w.ctx, &shares_ata);
     assert_eq!(shares, 999 * USDC, "1,000 USDC buys 999 shares at 1.0 after the spread");
+}
+
+#[test]
+fn a_flat_vault_can_be_wound_down_for_good() {
+    let Some(mut w) = setup() else { return };
+    let shares_ata = follower_share_account(&mut w);
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
+    let size = units_to_lots(&w.ctx, SYMBOL, 5.0);
+    let buy = usd_to_ticks(&w.ctx, SYMBOL, 151.0);
+    let sell = usd_to_ticks(&w.ctx, SYMBOL, 148.5);
+    ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, size, buy, false)], "caller"), "open");
+
+    // Not before an exit, nor before its notice is over.
+    expect_err(send(&mut w.ctx, vec![w.keys.close_vault()], "caller"), "NoPendingWithdrawal");
+    ok(send(&mut w.ctx, vec![w.keys.request_exit()], "caller"), "request exit");
+    expect_err(send(&mut w.ctx, vec![w.keys.close_vault()], "caller"), "NoticePeriodActive");
+    let mut clock: solana_clock::Clock = w.ctx.svm.get_sysvar();
+    clock.unix_timestamp += MANDATE.caller_notice_secs + 1;
+    w.ctx.svm.set_sysvar(&clock);
+    w.ctx.refresh_all_prices().expect("refresh prices");
+    w.ctx.maker().place_levels(SYMBOL).expect("liquidity");
+
+    // Not while a position is open: the caller closes it first (reduce-only is still allowed).
+    expect_err(send(&mut w.ctx, vec![w.keys.close_vault()], "caller"), "PositionOpen");
+    ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 1, size, sell, true)], "caller"), "close position");
+    ok(send(&mut w.ctx, vec![w.keys.close_vault()], "caller"), "close vault");
+
+    // Closed for good: no trading, no new deposits, the exit can't be cancelled.
+    expect_err(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, size, buy, false)], "caller"), "VaultClosed");
+    expect_err(send(&mut w.ctx, vec![w.keys.cancel_exit()], "caller"), "NoPendingWithdrawal");
+    // The caller can take out the whole stake even though a follower remains...
+    let all = w.keys.caller_shares(&w.ctx);
+    ok(send(&mut w.ctx, vec![w.keys.caller_withdraw(all)], "caller"), "caller takes the whole stake");
+    assert_eq!(w.keys.caller_shares(&w.ctx), 0);
+    // ...and the follower can still leave with everything.
+    let shares = token_balance(&w.ctx, &shares_ata);
+    ok(send(&mut w.ctx, vec![w.keys.withdraw(w.follower, shares)], "follower"), "follower leaves");
 }
 
 #[test]
