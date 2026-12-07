@@ -145,6 +145,7 @@ function TradePanel({
   const [reduceOnlyChoice, setReduceOnly] = useState(false);
   const [tx, setTx] = useState<TxState>({ kind: "idle" });
   const [rail, setRail] = useState<RailState>({ phase: "idle" });
+  const [lastFill, setLastFill] = useState<{ side: "buy" | "sell"; units: number; limit: number; reduceOnly: boolean } | null>(null);
 
   const winding = vault.status === "WindingDown";
   const reduceOnly = reduceOnlyChoice || winding;
@@ -222,6 +223,7 @@ function TradePanel({
       ]);
       setTx({ kind: "idle" });
       setRail({ phase: "passed", signature });
+      setLastFill({ side, units: lotsToUnits(lots, market), limit: ticksToUsd(ticks, market), reduceOnly });
       onDone();
     } catch (err) {
       const code = programErrorCode(err);
@@ -264,7 +266,7 @@ function TradePanel({
       label: reduceOnly
         ? "Leverage cap does not apply: the order can only reduce risk"
         : `Leverage after the fill is at most ${bpsToMultiple(vault.mandate.maxLeverageBps)}`,
-      detail: !reduceOnly && leverageNote ? leverageNote.replace(/ It will fail with LeverageTooHigh\.$/, "") : undefined,
+      detail: rail.phase !== "passed" && !reduceOnly && leverageNote ? leverageNote.replace(/ It will fail with LeverageTooHigh\.$/, "") : undefined,
     },
   ];
 
@@ -442,6 +444,20 @@ function TradePanel({
         </Button>
         <TxNotice state={tx} />
         <ConstraintRail steps={steps} state={rail} />
+        {rail.phase === "passed" && lastFill ? (
+          <SharePost
+            text={[
+              `${lastFill.side === "buy" ? "Bought" : "Sold"} ${formatNumber(lastFill.units, 2)} ${market.symbol} for the vault, limit ${formatUsd(lastFill.limit)}${lastFill.reduceOnly ? " (reducing)" : ""}.`,
+              live?.asset
+                ? `Vault is now ${live.asset.baseLots === 0n ? "flat" : `${live.asset.baseLots > 0n ? "long" : "short"} ${formatNumber(Math.abs(lotsToUnits(live.asset.baseLots, market)), 2)} ${market.symbol}`}.`
+                : "",
+              "Every follower got the same fill. Rules enforced on-chain:",
+              typeof window !== "undefined" ? `${window.location.origin}/vault/${vault.address.toBase58()}` : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          />
+        ) : null}
       </form>
     </Panel>
   );
@@ -776,6 +792,47 @@ function DescribeOrder({ symbol, context, onFill }: { symbol: string; context: O
       ) : (
         <p className="mt-2 text-xs text-ink-2">Fills the form below. Nothing is sent until you place the order.</p>
       )}
+    </div>
+  );
+}
+
+/** A ready-to-post update for the caller's group after a trade settles. */
+function SharePost({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="rounded-md border border-line bg-sunken p-3">
+      <p className="text-sm font-medium text-ink">Tell your group</p>
+      <p className="mt-1.5 text-sm leading-relaxed text-ink-2">{text}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() =>
+            navigator.clipboard?.writeText(text).then(() => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            })
+          }
+        >
+          {copied ? "Copied" : "Copy"}
+        </Button>
+        <a
+          href={`https://x.com/intent/post?text=${encodeURIComponent(text)}`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex h-10 items-center rounded-md border border-line-strong px-4 text-sm font-medium text-ink transition-colors hover:border-ink-2"
+        >
+          Post on X
+        </a>
+        <a
+          href={`https://t.me/share/url?text=${encodeURIComponent(text)}`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex h-10 items-center rounded-md border border-line-strong px-4 text-sm font-medium text-ink transition-colors hover:border-ink-2"
+        >
+          Send on Telegram
+        </a>
+      </div>
     </div>
   );
 }
