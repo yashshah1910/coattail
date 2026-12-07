@@ -2,7 +2,7 @@
 
 **Trade alongside a caller without handing them your money.**
 
-**Live demo (read-only):** https://coattail-seven.vercel.app — recorded from a Solana mainnet fork with Phoenix's real programs; three seeded vaults, followers, trades and comments. Connect the *Demo wallet* to see it as a follower (add `?as=caller` to a URL to see it as the caller). Deposits, trades and withdrawals are switched off there; see the demo video and [Run the demo on a mainnet fork](#run-the-demo-on-a-mainnet-fork) for live transactions.
+**Live demo:** https://coattail-seven.vercel.app — three seeded vaults on a copy of a Solana mainnet fork. Open [a vault as the follower](https://coattail-seven.vercel.app/vault/2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD?as=follower) or [its caller console](https://coattail-seven.vercel.app/vault/2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD/caller?as=caller) and deposit, trade or withdraw: each transaction runs the real Coattail program and Phoenix's mainnet programs in a sandbox kept for your browser. Try breaking a rule (a trade above the leverage cap, a limit outside the band) to see the program refuse it. Telegram: [@CoattailVaultsBot](https://t.me/CoattailVaultsBot).
 
 Coattail is a vault program for [Phoenix](https://phoenix.trade) perpetuals on Solana. A trader (the *caller*) runs a vault; followers deposit USDC and own shares of it. Every trade the caller makes is one trade for the whole vault, so the caller and every follower always get the same fill at the same moment.
 
@@ -102,7 +102,13 @@ Integration tests load the real Phoenix, Ember and Hawkeye program binaries from
 
 ## Run the demo on a mainnet fork
 
-The hosted demo is built from such a fork: `cargo run -p coattail-tests --bin seed` creates the demo vaults, then the app runs with `NEXT_PUBLIC_SNAPSHOT=1 SNAPSHOT_RECORD_UPSTREAM=<fork RPC>` while every page is visited, recording what it reads into `app/src/snapshot/`. With only `NEXT_PUBLIC_SNAPSHOT=1` it replays that recording from `/api/rpc`.
+The hosted demo is built from such a fork, with no validator to run:
+
+1. `cargo run -p coattail-tests --bin seed` creates the demo vaults, followers and trades on the fork.
+2. `scripts/build-sandbox.ts` copies the Coattail program, Phoenix's mainnet programs and every account the demo's deposits, trades and withdrawals touch into one [LiteSVM](https://github.com/LiteSVM/litesvm) state (`app/src/snapshot/sandbox.bin.gz`, 1.8 MB), with the fork's clock, restart slot and mainnet's runtime feature set.
+3. The app runs with `NEXT_PUBLIC_SNAPSHOT=1 SNAPSHOT_RECORD_UPSTREAM=<fork RPC>` while every page is visited, recording history from the fork and account reads from that same LiteSVM state into `app/src/snapshot/rpc.json`.
+
+With only `NEXT_PUBLIC_SNAPSHOT=1`, `/api/rpc` replays the recording. Once a visitor sends a transaction from a demo wallet, the browser keeps it and sends its list with every RPC call; the server replays the list on a fresh copy of the LiteSVM state and answers account reads, simulations (Phoenix's margin views) and history from the result. Signatures aren't checked (the demo wallets hold no keys); everything else is the real runtime and the real programs, so rule-breaking trades fail with the program's own errors. Nothing is shared between visitors.
 
 
 Phoenix has no devnet, so the demo runs on a local fork of Solana mainnet made with [Surfpool](https://github.com/solana-foundation/surfpool). Phoenix's real programs, markets and SOL order book are copied from mainnet on demand; no real funds are used.
