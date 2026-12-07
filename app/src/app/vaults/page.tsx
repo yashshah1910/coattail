@@ -20,7 +20,7 @@ export default function VaultsPage() {
           href="/create"
           className="inline-flex h-10 items-center rounded-md border border-line-strong px-4 text-sm font-medium text-ink transition-colors hover:border-ink-2"
         >
-          Run a vault
+          Create a vault
         </Link>
       </div>
       <div className="mt-6">
