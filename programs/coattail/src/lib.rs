@@ -16,7 +16,7 @@ pub mod state;
 use instructions::*;
 use state::{Mandate, PhoenixConfig};
 
-declare_id!("11111111111111111111111111111111");
+declare_id!("7JZsEEpHFbjE6RpmwcWzoucuL6vuhP9h72VfM5WAJ4Cc");
 
 #[program]
 pub mod coattail {

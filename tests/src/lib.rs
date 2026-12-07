@@ -1,0 +1,329 @@
+//! Helpers for Coattail integration tests. Instructions are encoded by hand (Anchor discriminator +
+//! borsh args) so the tests exercise the exact bytes a client would send.
+
+use std::str::FromStr;
+
+use phoenix_rise_litesvm_test::{SdkLocalnetContext, parse_pubkey, parse_pubkeys};
+use sha2::{Digest, Sha256};
+use solana_instruction::{AccountMeta, Instruction};
+use solana_pubkey::Pubkey;
+
+pub const USDC: u64 = 1_000_000;
+
+pub const PHOENIX: &str = "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih";
+pub const HAWKEYE: &str = "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj";
+pub const EMBER: &str = "EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy";
+pub const TOKEN: &str = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+pub const ATA: &str = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+pub const SYSTEM: &str = "11111111111111111111111111111111";
+pub const COMPUTE_BUDGET: &str = "ComputeBudget111111111111111111111111111111";
+
+pub fn pk(s: &str) -> Pubkey {
+    Pubkey::from_str(s).unwrap()
+}
+
+pub fn program_id() -> Pubkey {
+    let raw = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../programs/coattail/src/lib.rs")).unwrap();
+    let start = raw.find("declare_id!(\"").unwrap() + 13;
+    pk(&raw[start..start + raw[start..].find('"').unwrap()])
+}
+
+fn disc(name: &str) -> [u8; 8] {
+    let h = Sha256::digest(format!("global:{name}").as_bytes());
+    h[..8].try_into().unwrap()
+}
+
+pub fn compute_budget(units: u32) -> Instruction {
+    let mut data = vec![2u8];
+    data.extend_from_slice(&units.to_le_bytes());
+    Instruction { program_id: pk(COMPUTE_BUDGET), accounts: vec![], data }
+}
+
+pub fn ata_address(owner: &Pubkey, mint: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[owner.as_ref(), pk(TOKEN).as_ref(), mint.as_ref()], &pk(ATA)).0
+}
+
+pub fn create_ata_ix(payer: Pubkey, owner: Pubkey, mint: Pubkey) -> Instruction {
+    Instruction {
+        program_id: pk(ATA),
+        accounts: vec![
+            AccountMeta::new(payer, true),
+            AccountMeta::new(ata_address(&owner, &mint), false),
+            AccountMeta::new_readonly(owner, false),
+            AccountMeta::new_readonly(mint, false),
+            AccountMeta::new_readonly(pk(SYSTEM), false),
+            AccountMeta::new_readonly(pk(TOKEN), false),
+        ],
+        data: vec![1], // CreateIdempotent
+    }
+}
+
+/// SPL token account balance (amount is at byte 64).
+pub fn token_balance(ctx: &SdkLocalnetContext, account: &Pubkey) -> u64 {
+    let a = ctx.svm.get_account(account).expect("token account");
+    u64::from_le_bytes(a.data[64..72].try_into().unwrap())
+}
+
+/// SPL mint supply (supply is at byte 36).
+pub fn mint_supply(ctx: &SdkLocalnetContext, mint: &Pubkey) -> u64 {
+    let a = ctx.svm.get_account(mint).expect("mint");
+    u64::from_le_bytes(a.data[36..44].try_into().unwrap())
+}
+
+#[derive(Clone, Copy)]
+pub struct Mandate {
+    pub max_leverage_bps: u32,
+    pub price_band_bps: u16,
+    pub min_caller_stake_bps: u16,
+    pub profit_share_bps: u16,
+    pub caller_notice_secs: i64,
+}
+
+/// Everything a test needs to address one vault.
+pub struct VaultKeys {
+    pub program: Pubkey,
+    pub caller: Pubkey,
+    pub vault: Pubkey,
+    pub share_mint: Pubkey,
+    pub vault_usdc: Pubkey,
+    pub vault_phusd: Pubkey,
+    pub trader: Pubkey,
+    pub usdc_mint: Pubkey,
+    pub phusd_mint: Pubkey,
+    pub market: Pubkey,
+    pub spline: Pubkey,
+    pub asset_id: u32,
+    pub perp_asset_map: Pubkey,
+    pub global_vault: Pubkey,
+    pub withdraw_queue: Pubkey,
+    pub ember_state: Pubkey,
+    pub ember_vault: Pubkey,
+    pub global_config: Pubkey,
+    pub log_authority: Pubkey,
+    pub gti: Vec<Pubkey>,
+    pub atb: Vec<Pubkey>,
+}
+
+impl VaultKeys {
+    pub fn new(ctx: &SdkLocalnetContext, caller: Pubkey, vault_id: u64, symbol: &str) -> Self {
+        let program = program_id();
+        let (vault, _) = Pubkey::find_program_address(
+            &[b"vault", caller.as_ref(), &vault_id.to_le_bytes()],
+            &program,
+        );
+        let pda = |seed: &[u8]| Pubkey::find_program_address(&[seed, vault.as_ref()], &program).0;
+        let a = &ctx.fixture.addresses;
+        let m = ctx.market(symbol);
+        let asset_id = ctx
+            .metadata_unchecked()
+            .unwrap()
+            .get_market(symbol)
+            .unwrap()
+            .asset_id as u32;
+        let trader = Pubkey::find_program_address(&[b"trader", vault.as_ref(), &[0, 0]], &pk(PHOENIX)).0;
+        VaultKeys {
+            program,
+            caller,
+            vault,
+            share_mint: pda(b"shares"),
+            vault_usdc: pda(b"vault_usdc"),
+            vault_phusd: pda(b"vault_phusd"),
+            trader,
+            usdc_mint: ctx.fake_usdc_mint(),
+            phusd_mint: ctx.phoenix_collateral_mint(),
+            market: parse_pubkey(&m.orderbook).unwrap(),
+            spline: parse_pubkey(&m.spline).unwrap(),
+            asset_id,
+            perp_asset_map: parse_pubkey(&a.perp_asset_map).unwrap(),
+            global_vault: parse_pubkey(&a.global_vault).unwrap(),
+            withdraw_queue: parse_pubkey(&a.withdraw_queue).unwrap(),
+            ember_state: parse_pubkey(&a.ember_state).unwrap(),
+            ember_vault: parse_pubkey(&a.ember_vault).unwrap(),
+            global_config: parse_pubkey(&a.global_config).unwrap(),
+            log_authority: parse_pubkey(&a.log_authority).unwrap(),
+            gti: parse_pubkeys(&a.global_trader_index),
+            atb: parse_pubkeys(&a.active_trader_buffer),
+        }
+    }
+
+    fn arenas(&self) -> Vec<AccountMeta> {
+        self.gti
+            .iter()
+            .chain(self.atb.iter())
+            .map(|k| AccountMeta::new(*k, false))
+            .collect()
+    }
+
+    fn counts(&self) -> [u8; 2] {
+        [self.gti.len() as u8, self.atb.len() as u8]
+    }
+
+    fn rails(&self) -> Vec<AccountMeta> {
+        vec![
+            AccountMeta::new(self.vault_usdc, false),
+            AccountMeta::new(self.vault_phusd, false),
+            AccountMeta::new_readonly(self.usdc_mint, false),
+            AccountMeta::new(self.phusd_mint, false),
+            AccountMeta::new_readonly(pk(EMBER), false),
+            AccountMeta::new_readonly(self.ember_state, false),
+            AccountMeta::new(self.ember_vault, false),
+            AccountMeta::new_readonly(pk(PHOENIX), false),
+            AccountMeta::new_readonly(self.log_authority, false),
+            AccountMeta::new(self.global_config, false),
+            AccountMeta::new_readonly(pk(HAWKEYE), false),
+            AccountMeta::new(self.trader, false),
+            AccountMeta::new(self.perp_asset_map, false),
+            AccountMeta::new(self.global_vault, false),
+            AccountMeta::new(self.withdraw_queue, false),
+            AccountMeta::new_readonly(pk(TOKEN), false),
+        ]
+    }
+
+    pub fn create_vault(&self, vault_id: u64, m: Mandate) -> Instruction {
+        let mut data = disc("create_vault").to_vec();
+        data.extend_from_slice(&vault_id.to_le_bytes());
+        data.extend_from_slice(&m.max_leverage_bps.to_le_bytes());
+        data.extend_from_slice(&m.price_band_bps.to_le_bytes());
+        data.extend_from_slice(&m.min_caller_stake_bps.to_le_bytes());
+        data.extend_from_slice(&m.profit_share_bps.to_le_bytes());
+        data.extend_from_slice(&m.caller_notice_secs.to_le_bytes());
+        // PhoenixConfig
+        data.extend_from_slice(self.market.as_ref());
+        data.extend_from_slice(self.spline.as_ref());
+        data.extend_from_slice(&self.asset_id.to_le_bytes());
+        data.extend_from_slice(self.perp_asset_map.as_ref());
+        data.extend_from_slice(self.global_vault.as_ref());
+        data.extend_from_slice(self.withdraw_queue.as_ref());
+        data.extend_from_slice(self.ember_state.as_ref());
+        data.extend_from_slice(self.ember_vault.as_ref());
+        data.extend_from_slice(self.phusd_mint.as_ref());
+        Instruction {
+            program_id: self.program,
+            accounts: vec![
+                AccountMeta::new(self.caller, true),
+                AccountMeta::new(self.vault, false),
+                AccountMeta::new(self.share_mint, false),
+                AccountMeta::new_readonly(self.usdc_mint, false),
+                AccountMeta::new_readonly(self.phusd_mint, false),
+                AccountMeta::new(self.vault_usdc, false),
+                AccountMeta::new(self.vault_phusd, false),
+                AccountMeta::new_readonly(pk(SYSTEM), false),
+                AccountMeta::new_readonly(pk(TOKEN), false),
+            ],
+            data,
+        }
+    }
+
+    pub fn caller_deposit(&self, amount: u64) -> Instruction {
+        let mut data = disc("caller_deposit").to_vec();
+        data.extend_from_slice(&amount.to_le_bytes());
+        data.extend_from_slice(&self.counts());
+        let mut accounts = vec![
+            AccountMeta::new_readonly(self.caller, true),
+            AccountMeta::new(self.vault, false),
+            AccountMeta::new_readonly(self.share_mint, false),
+            AccountMeta::new(ata_address(&self.caller, &self.usdc_mint), false),
+        ];
+        accounts.extend(self.rails());
+        accounts.extend(self.arenas());
+        Instruction { program_id: self.program, accounts, data }
+    }
+
+    pub fn deposit(&self, owner: Pubkey, amount: u64) -> Instruction {
+        let mut data = disc("deposit").to_vec();
+        data.extend_from_slice(&amount.to_le_bytes());
+        data.extend_from_slice(&self.counts());
+        let mut accounts = vec![
+            AccountMeta::new_readonly(owner, true),
+            AccountMeta::new(self.vault, false),
+            AccountMeta::new(self.share_mint, false),
+            AccountMeta::new(ata_address(&owner, &self.usdc_mint), false),
+            AccountMeta::new(ata_address(&owner, &self.share_mint), false),
+        ];
+        accounts.extend(self.rails());
+        accounts.extend(self.arenas());
+        Instruction { program_id: self.program, accounts, data }
+    }
+
+    pub fn withdraw(&self, owner: Pubkey, shares: u64) -> Instruction {
+        let mut data = disc("withdraw").to_vec();
+        data.extend_from_slice(&shares.to_le_bytes());
+        data.extend_from_slice(&self.counts());
+        let mut accounts = vec![
+            AccountMeta::new_readonly(owner, true),
+            AccountMeta::new(self.vault, false),
+            AccountMeta::new(self.share_mint, false),
+            AccountMeta::new(ata_address(&owner, &self.usdc_mint), false),
+            AccountMeta::new(ata_address(&owner, &self.share_mint), false),
+        ];
+        accounts.extend(self.rails());
+        accounts.extend(self.arenas());
+        Instruction { program_id: self.program, accounts, data }
+    }
+
+    pub fn caller_withdraw(&self, shares: u64) -> Instruction {
+        let mut data = disc("caller_withdraw").to_vec();
+        data.extend_from_slice(&shares.to_le_bytes());
+        data.extend_from_slice(&self.counts());
+        let mut accounts = vec![
+            AccountMeta::new_readonly(self.caller, true),
+            AccountMeta::new(self.vault, false),
+            AccountMeta::new_readonly(self.share_mint, false),
+            AccountMeta::new(ata_address(&self.caller, &self.usdc_mint), false),
+        ];
+        accounts.extend(self.rails());
+        accounts.extend(self.arenas());
+        Instruction { program_id: self.program, accounts, data }
+    }
+
+    /// `signer` is normally the caller; tests pass someone else to prove they are rejected.
+    pub fn trade(&self, signer: Pubkey, side: u8, base_lots: u64, limit_ticks: u64, reduce_only: bool) -> Instruction {
+        let mut data = disc("trade").to_vec();
+        data.push(side);
+        data.extend_from_slice(&base_lots.to_le_bytes());
+        data.extend_from_slice(&limit_ticks.to_le_bytes());
+        data.push(reduce_only as u8);
+        data.extend_from_slice(&self.counts());
+        let mut accounts = vec![
+            AccountMeta::new_readonly(signer, true),
+            AccountMeta::new_readonly(self.vault, false),
+            AccountMeta::new_readonly(pk(PHOENIX), false),
+            AccountMeta::new_readonly(self.log_authority, false),
+            AccountMeta::new(self.global_config, false),
+            AccountMeta::new_readonly(pk(HAWKEYE), false),
+            AccountMeta::new(self.trader, false),
+            AccountMeta::new(self.perp_asset_map, false),
+            AccountMeta::new(self.market, false),
+            AccountMeta::new(self.spline, false),
+        ];
+        accounts.extend(self.arenas());
+        Instruction { program_id: self.program, accounts, data }
+    }
+
+    pub fn request_exit(&self) -> Instruction {
+        Instruction {
+            program_id: self.program,
+            accounts: vec![AccountMeta::new_readonly(self.caller, true), AccountMeta::new(self.vault, false)],
+            data: disc("request_exit").to_vec(),
+        }
+    }
+
+    /// Caller shares, read from vault state (8 disc + caller 32 + vault_id 8 + share_mint 32).
+    pub fn caller_shares(&self, ctx: &SdkLocalnetContext) -> u64 {
+        let a = ctx.svm.get_account(&self.vault).expect("vault");
+        u64::from_le_bytes(a.data[80..88].try_into().unwrap())
+    }
+}
+
+/// Price in USD to Phoenix ticks for a market.
+pub fn usd_to_ticks(ctx: &SdkLocalnetContext, symbol: &str, usd: f64) -> u64 {
+    let m = ctx.market(symbol);
+    let lot_scale = 10f64.powi(m.base_lot_decimals as i32);
+    (usd * 1e6 / (m.tick_size_in_quote_lots_per_base_lot as f64 * lot_scale)).round() as u64
+}
+
+/// Base units (e.g. SOL) to base lots for a market.
+pub fn units_to_lots(ctx: &SdkLocalnetContext, symbol: &str, units: f64) -> u64 {
+    let m = ctx.market(symbol);
+    (units * 10f64.powi(m.base_lot_decimals as i32)).round() as u64
+}

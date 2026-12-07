@@ -1,0 +1,15 @@
+[package]
+name = "coattail-tests"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+phoenix-rise-litesvm-test = "=0.17.0"
+sha2 = "0.10"
+solana-instruction = "3.4"
+solana-pubkey = ">=3.0.0, <5"

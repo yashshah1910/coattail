@@ -17,7 +17,6 @@ pub const HAWKEYE_PROGRAM_ID: Pubkey = pubkey!("RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNN
 pub const EMBER_PROGRAM_ID: Pubkey = pubkey!("EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy");
 
 // Instruction discriminators: sha256("global:<name>")[..8]
-const REGISTER_TRADER: [u8; 8] = [75, 243, 224, 167, 1, 5, 51, 32];
 const DEPOSIT_FUNDS: [u8; 8] = [202, 39, 52, 211, 53, 20, 250, 88];
 const WITHDRAW_FUNDS: [u8; 8] = [241, 36, 29, 111, 208, 31, 104, 217];
 const PLACE_MARKET_ORDER: [u8; 8] = [90, 118, 192, 252, 192, 99, 39, 145];
@@ -111,34 +110,6 @@ fn put_opt_u64(d: &mut Vec<u8>, v: Option<u64>) {
         }
         None => d.push(0),
     }
-}
-
-/// Create the vault's Phoenix trader account (cross margin, subaccount 0). The authority does not sign.
-#[allow(clippy::too_many_arguments)]
-pub fn register_trader<'info>(
-    phoenix_program: &AccountInfo<'info>,
-    log_authority: &AccountInfo<'info>,
-    global_config: &AccountInfo<'info>,
-    payer: &AccountInfo<'info>,
-    authority: &AccountInfo<'info>,
-    trader_account: &AccountInfo<'info>,
-    system_program: &AccountInfo<'info>,
-    max_positions: u32,
-) -> Result<()> {
-    let mut d = REGISTER_TRADER.to_vec();
-    d.extend_from_slice(&max_positions.to_le_bytes());
-    d.extend_from_slice(&0u32.to_le_bytes()); // trader preference bits
-    d.push(0); // pda_index
-    d.push(0); // subaccount_index (cross margin)
-    let mut c = Cpi::new();
-    c.ro(phoenix_program)
-        .ro(log_authority)
-        .ro(global_config)
-        .w_signer(payer)
-        .ro(authority)
-        .w(trader_account)
-        .ro(system_program);
-    c.invoke(phoenix_program, d, &[])
 }
 
 pub struct EmberAccounts<'a, 'info> {

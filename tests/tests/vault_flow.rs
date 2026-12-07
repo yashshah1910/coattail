@@ -1,0 +1,197 @@
+//! End-to-end tests against the real Phoenix, Ember and Hawkeye programs running in LiteSVM.
+//!
+//! Run with: `anchor build && PHOENIX_MAINNET_BPF_PROGRAMS=1 cargo test -p coattail-tests -- --nocapture`
+
+use coattail_tests::*;
+use phoenix_rise_litesvm_test::{SdkLocalnetContext, SdkLocalnetProgram, find_sdk_localnet_program_paths};
+use solana_instruction::Instruction;
+use solana_pubkey::Pubkey;
+
+const SYMBOL: &str = "SOL";
+const VAULT_ID: u64 = 1;
+
+const MANDATE: Mandate = Mandate {
+    max_leverage_bps: 30_000,     // 3x
+    price_band_bps: 100,          // 1% from mark
+    min_caller_stake_bps: 1_000,  // caller keeps >= 10%
+    profit_share_bps: 2_000,      // 20% of gains above high-water mark
+    caller_notice_secs: 3_600,    // 1 hour exit notice
+};
+
+struct World {
+    ctx: SdkLocalnetContext,
+    keys: VaultKeys,
+    caller: Pubkey,
+    follower: Pubkey,
+}
+
+fn send(ctx: &mut SdkLocalnetContext, ixs: Vec<Instruction>, fee_payer_seed: &str) -> Result<Vec<String>, Vec<String>> {
+    let mut all = vec![compute_budget(1_400_000)];
+    all.extend(ixs);
+    match ctx.try_send_instructions_with_metadata(all, fee_payer_seed) {
+        Ok(meta) => Ok(meta.logs),
+        Err(e) => Err(e.meta.logs),
+    }
+}
+
+fn expect_err(r: Result<Vec<String>, Vec<String>>, name: &str) {
+    match r {
+        Ok(_) => panic!("expected {name}, but the transaction succeeded"),
+        Err(logs) => assert!(
+            logs.iter().any(|l| l.contains(name)),
+            "expected error {name}, logs:\n{}",
+            logs.join("\n")
+        ),
+    }
+}
+
+fn ok(r: Result<Vec<String>, Vec<String>>, what: &str) -> Vec<String> {
+    r.unwrap_or_else(|logs| panic!("{what} failed:\n{}", logs.join("\n")))
+}
+
+fn setup() -> Option<World> {
+    let Some(paths) = find_sdk_localnet_program_paths() else {
+        eprintln!("skipping: Phoenix programs unavailable (set PHOENIX_MAINNET_BPF_PROGRAMS=1)");
+        return None;
+    };
+    let so = concat!(env!("CARGO_MANIFEST_DIR"), "/../target/deploy/coattail.so");
+    assert!(std::path::Path::new(so).exists(), "run `anchor build` first");
+
+    let mut ctx = SdkLocalnetContext::builder(paths)
+        .extra_program(SdkLocalnetProgram::new(program_id(), so))
+        .build()
+        .expect("local exchange");
+
+    let caller = ctx.add_signer("caller", 10_000_000_000);
+    let follower = ctx.add_signer("follower", 10_000_000_000);
+    let usdc = ctx.fake_usdc_mint();
+    for who in [caller, follower] {
+        ctx.send_instructions(vec![create_ata_ix(ctx.signer_pubkey("payer"), who, usdc)], "payer", "ata");
+        ctx.mint_fake_usdc_to_token_account(ata_address(&who, &usdc), 100_000 * USDC);
+    }
+
+    let keys = VaultKeys::new(&ctx, caller, VAULT_ID, SYMBOL);
+    ok(send(&mut ctx, vec![keys.create_vault(VAULT_ID, MANDATE)], "caller"), "create_vault");
+
+    // Phoenix onboarding registers the vault PDA's trader account and enables it. On mainnet this is
+    // Phoenix's onboarding API; locally the harness plays the exchange's onboarder.
+    ctx.add_pda_trader(keys.vault, 0).expect("onboard vault trader");
+
+    ctx.set_mark_price(SYMBOL, 150.0).expect("mark");
+    ctx.maker().place_levels(SYMBOL).expect("liquidity");
+    Some(World { ctx, keys, caller, follower })
+}
+
+fn follower_share_account(w: &mut World) -> Pubkey {
+    let payer = w.ctx.signer_pubkey("payer");
+    w.ctx.send_instructions(vec![create_ata_ix(payer, w.follower, w.keys.share_mint)], "payer", "share ata");
+    ata_address(&w.follower, &w.keys.share_mint)
+}
+
+#[test]
+fn deposits_respect_caller_stake() {
+    let Some(mut w) = setup() else { return };
+    let shares_ata = follower_share_account(&mut w);
+
+    // Before the caller has any stake, followers cannot deposit at all.
+    expect_err(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 100 * USDC)], "follower"), "VaultAtCapacity");
+
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    assert_eq!(w.keys.caller_shares(&w.ctx), 1_000 * USDC);
+
+    // With a 10% minimum stake, $1,000 from the caller allows a $10,000 vault: $9,000 from followers.
+    expect_err(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 9_001 * USDC)], "follower"), "VaultAtCapacity");
+    ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
+    assert_eq!(token_balance(&w.ctx, &shares_ata), 4_000 * USDC);
+
+    let margin = w.ctx.margin(&phoenix_actor(&w)).expect("margin");
+    assert_eq!(margin.collateral_quote_lots, 5_000 * USDC as i64, "all deposits reach Phoenix");
+}
+
+#[test]
+fn trades_are_mandate_checked() {
+    let Some(mut w) = setup() else { return };
+    follower_share_account(&mut w);
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
+
+    let ten_sol = units_to_lots(&w.ctx, SYMBOL, 10.0);
+    let limit_ok = usd_to_ticks(&w.ctx, SYMBOL, 151.0); // +0.67% from the $150 mark
+    let limit_far = usd_to_ticks(&w.ctx, SYMBOL, 153.0); // +2%, outside the 1% band
+
+    // Only the caller can trade the vault.
+    expect_err(
+        send(&mut w.ctx, vec![w.keys.trade(w.follower, 0, ten_sol, limit_ok, false)], "follower"),
+        "NotCaller",
+    );
+    // Orders priced far from the mark are refused (stops pump-and-dump fills).
+    expect_err(
+        send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, ten_sol, limit_far, false)], "caller"),
+        "OutsidePriceBand",
+    );
+    // 120 SOL at $150 is $18,000 on $5,000 of equity: 3.6x, above the 3x cap.
+    let too_big = units_to_lots(&w.ctx, SYMBOL, 120.0);
+    expect_err(
+        send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, too_big, limit_ok, false)], "caller"),
+        "LeverageTooHigh",
+    );
+
+    // A normal trade goes through as one order for the whole vault.
+    let logs = ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, ten_sol, limit_ok, false)], "caller"), "trade");
+    eprintln!("trade logs:\n{}", logs.join("\n"));
+    let pos = w.ctx.position(&phoenix_actor(&w), SYMBOL).expect("position");
+    assert_eq!(pos.base_lots, ten_sol as i64, "vault holds the full position");
+}
+
+#[test]
+fn followers_exit_pro_rata_and_caller_is_paid_only_on_profit() {
+    let Some(mut w) = setup() else { return };
+    let shares_ata = follower_share_account(&mut w);
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
+
+    let ten_sol = units_to_lots(&w.ctx, SYMBOL, 10.0);
+    let open_limit = usd_to_ticks(&w.ctx, SYMBOL, 151.0);
+    ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, ten_sol, open_limit, false)], "caller"), "open long");
+
+    // SOL rallies 10%: the vault makes money, then the caller closes the position.
+    w.ctx.set_mark_price(SYMBOL, 165.0).expect("mark up");
+    w.ctx.maker().place_levels(SYMBOL).expect("liquidity");
+    let close_limit = usd_to_ticks(&w.ctx, SYMBOL, 164.0);
+    ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 1, ten_sol, close_limit, true)], "caller"), "close long");
+
+    let usdc_before = token_balance(&w.ctx, &ata_address(&w.follower, &w.keys.usdc_mint));
+    let follower_shares = token_balance(&w.ctx, &shares_ata);
+    let caller_shares_before = w.keys.caller_shares(&w.ctx);
+    ok(send(&mut w.ctx, vec![w.keys.withdraw(w.follower, follower_shares)], "follower"), "follower withdraw");
+    let received = token_balance(&w.ctx, &ata_address(&w.follower, &w.keys.usdc_mint)) - usdc_before;
+
+    // Profit share was paid to the caller as new shares, so the caller's share count grew.
+    assert!(w.keys.caller_shares(&w.ctx) > caller_shares_before, "caller earned profit share");
+    // The follower got more than they put in (minus fees and the 20% profit share).
+    assert!(received > 4_000 * USDC, "follower received {received}");
+    assert_eq!(mint_supply(&w.ctx, &w.keys.share_mint), 0);
+    eprintln!("follower deposited 4000.00 USDC, withdrew {:.2} USDC", received as f64 / 1e6);
+}
+
+#[test]
+fn caller_cannot_leave_without_notice() {
+    let Some(mut w) = setup() else { return };
+    follower_share_account(&mut w);
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
+
+    // No exit announced: caller funds are locked.
+    expect_err(send(&mut w.ctx, vec![w.keys.caller_withdraw(100 * USDC)], "caller"), "NoPendingWithdrawal");
+    // Announced, but the 1-hour notice has not passed.
+    ok(send(&mut w.ctx, vec![w.keys.request_exit()], "caller"), "request exit");
+    expect_err(send(&mut w.ctx, vec![w.keys.caller_withdraw(100 * USDC)], "caller"), "NoticePeriodActive");
+    // A winding-down vault takes no new followers.
+    expect_err(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 100 * USDC)], "follower"), "WindingDown");
+}
+
+/// The vault's Phoenix account as a harness actor, for Hawkeye margin/position reads.
+fn phoenix_actor(w: &World) -> phoenix_rise_litesvm_test::FixtureActor {
+    let name = format!("pda:{}", w.keys.vault);
+    w.ctx.actor(&name)
+}

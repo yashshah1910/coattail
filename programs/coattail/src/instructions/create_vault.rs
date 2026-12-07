@@ -3,12 +3,14 @@ use anchor_spl::token::{Mint, Token, TokenAccount};
 
 use crate::errors::CoattailError;
 use crate::math::PRICE_SCALE;
-use crate::phoenix::{self, PHOENIX_GLOBAL_CONFIG, PHOENIX_LOG_AUTHORITY, PHOENIX_PROGRAM_ID};
+use crate::phoenix;
 use crate::state::*;
 
-/// Phoenix allows up to 128 positions on a cross-margin account; the vault trades one market.
-const MAX_POSITIONS: u32 = 32;
-
+/// Creates the vault, its share mint and token accounts.
+///
+/// The vault's Phoenix trader account (authority = vault PDA) is registered and onboarded through
+/// Phoenix's own onboarding flow, which needs Phoenix's co-signature while the exchange is gated.
+/// The PDA never signs there, so onboarding cannot grant anyone control over vault funds.
 #[derive(Accounts)]
 #[instruction(vault_id: u64, mandate: Mandate, config: PhoenixConfig)]
 pub struct CreateVault<'info> {
@@ -59,19 +61,6 @@ pub struct CreateVault<'info> {
     )]
     pub vault_phusd: Box<Account<'info, TokenAccount>>,
 
-    /// CHECK: fixed program id.
-    #[account(address = PHOENIX_PROGRAM_ID)]
-    pub phoenix_program: UncheckedAccount<'info>,
-    /// CHECK: fixed address.
-    #[account(address = PHOENIX_LOG_AUTHORITY)]
-    pub log_authority: UncheckedAccount<'info>,
-    /// CHECK: fixed address.
-    #[account(address = PHOENIX_GLOBAL_CONFIG)]
-    pub global_config: UncheckedAccount<'info>,
-    /// CHECK: must be the Phoenix trader PDA for the vault; created by Phoenix in this instruction.
-    #[account(mut)]
-    pub trader_account: UncheckedAccount<'info>,
-
     pub system_program: Program<'info, System>,
     pub token_program: Program<'info, Token>,
 }
@@ -85,20 +74,6 @@ pub fn create_vault_handler(
     require!(mandate.is_valid(), CoattailError::InvalidMandate);
 
     let vault_key = ctx.accounts.vault.key();
-    let expected_trader = phoenix::trader_account_address(&vault_key);
-    require_keys_eq!(ctx.accounts.trader_account.key(), expected_trader, CoattailError::PhoenixDataError);
-
-    phoenix::register_trader(
-        ctx.accounts.phoenix_program.as_ref(),
-        ctx.accounts.log_authority.as_ref(),
-        ctx.accounts.global_config.as_ref(),
-        ctx.accounts.caller.as_ref(),
-        ctx.accounts.vault.to_account_info().as_ref(),
-        ctx.accounts.trader_account.as_ref(),
-        ctx.accounts.system_program.as_ref(),
-        MAX_POSITIONS,
-    )?;
-
     let v = &mut ctx.accounts.vault;
     v.caller = ctx.accounts.caller.key();
     v.vault_id = vault_id;
@@ -107,7 +82,7 @@ pub fn create_vault_handler(
     v.usdc_mint = ctx.accounts.usdc_mint.key();
     v.vault_usdc = ctx.accounts.vault_usdc.key();
     v.vault_phusd = ctx.accounts.vault_phusd.key();
-    v.trader_account = expected_trader;
+    v.trader_account = phoenix::trader_account_address(&vault_key);
     v.phoenix = config;
     v.mandate = mandate;
     v.status = VaultStatus::Active;

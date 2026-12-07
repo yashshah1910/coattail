@@ -6,7 +6,7 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-coattail = "11111111111111111111111111111111"
+coattail = "7JZsEEpHFbjE6RpmwcWzoucuL6vuhP9h72VfM5WAJ4Cc"
 
 [provider]
 cluster = "localnet"
