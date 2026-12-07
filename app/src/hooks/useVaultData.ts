@@ -52,6 +52,9 @@ export function useVaultData(addressStr: string, opts: { events?: boolean } = {}
         if (v) await loadMarket(connection, v.phoenix.market);
         if (cancelled) return;
         if (!v) {
+          // Don't keep showing a previous vault when the address changes to one that isn't a vault.
+          setVault(null);
+          setLive(null);
           setError("No Coattail vault exists at this address on the connected cluster.");
           setLoading(false);
           return;
