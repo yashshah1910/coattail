@@ -51,6 +51,10 @@ fn ok(r: Result<Vec<String>, Vec<String>>, what: &str) -> Vec<String> {
 
 fn setup() -> Option<World> {
     let Some(paths) = find_sdk_localnet_program_paths() else {
+        // scripts/test.sh sets this, so a missing Phoenix binary is a failure there, not a silent pass.
+        if std::env::var("RISE_SDK_LOCALNET_REQUIRE_PROGRAMS").is_ok() {
+            panic!("Phoenix programs unavailable; set PHOENIX_MAINNET_BPF_PROGRAMS=1");
+        }
         eprintln!("skipping: Phoenix programs unavailable (set PHOENIX_MAINNET_BPF_PROGRAMS=1)");
         return None;
     };
