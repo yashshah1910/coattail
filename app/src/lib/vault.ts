@@ -65,9 +65,9 @@ export type Vault = {
 export const MANDATE_LIMITS = {
   maxLeverageBps: { min: 10_000, max: 100_000 },
   priceBandBps: { min: 1, max: 100 },
-  minCallerStakeBps: { min: 100, max: 5_000 },
+  minCallerStakeBps: { min: 500, max: 5_000 },
   profitShareBps: { min: 0, max: 5_000 },
-  callerNoticeSecs: { min: 60 },
+  callerNoticeSecs: { min: 3_600 },
 } as const;
 
 export function mandateProblems(m: Mandate): string[] {
@@ -80,9 +80,9 @@ export function mandateProblems(m: Mandate): string[] {
   if (!inRange(m.priceBandBps, L.priceBandBps.min, L.priceBandBps.max))
     p.push("Price band must be between 0.01% and 1%.");
   if (!inRange(m.minCallerStakeBps, L.minCallerStakeBps.min, L.minCallerStakeBps.max))
-    p.push("Minimum caller stake must be between 1% and 50%.");
+    p.push("Minimum caller stake must be between 5% and 50%.");
   if (!inRange(m.profitShareBps, L.profitShareBps.min, L.profitShareBps.max)) p.push("Profit share must be between 0% and 50%.");
-  if (m.callerNoticeSecs < BigInt(L.callerNoticeSecs.min)) p.push("Exit notice must be at least 1 minute.");
+  if (m.callerNoticeSecs < BigInt(L.callerNoticeSecs.min)) p.push("Exit notice must be at least 1 hour.");
   return p;
 }
 

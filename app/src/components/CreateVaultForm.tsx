@@ -181,7 +181,7 @@ export function CreateVaultForm() {
                 suffix="%"
                 value={stake}
                 onChange={setStake}
-                hint={capacityX ? `The vault can hold up to ${capacityX.toFixed(capacityX % 1 ? 1 : 0)}x your stake.` : "1% to 50%."}
+                hint={capacityX ? `The vault can hold up to ${capacityX.toFixed(capacityX % 1 ? 1 : 0)}x your stake.` : "5% to 50%."}
               />
               <NumberField label="Profit share" suffix="%" value={fee} onChange={setFee} hint="Your cut of gains above the high-water mark. Up to 50%." />
               <NumberField
@@ -189,7 +189,7 @@ export function CreateVaultForm() {
                 suffix="hours"
                 value={noticeHours}
                 onChange={setNoticeHours}
-                hint={Number(noticeHours) > 0 ? `${formatDuration(Number(noticeHours) * 3600)} between announcing an exit and withdrawing.` : "At least 1 minute."}
+                hint={Number(noticeHours) > 0 ? `${formatDuration(Number(noticeHours) * 3600)} between announcing an exit and withdrawing.` : "At least 1 hour."}
               />
               <Field
                 label="Vault id"

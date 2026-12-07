@@ -252,10 +252,12 @@ export function depositIx(
   });
 }
 
+/** Withdraw `shares`; the program reverts unless the payout is at least `minUsdcOut` (micro-USDC). */
 export function withdrawIx(
   v: VaultKeys,
   owner: PublicKey,
   shares: bigint,
+  minUsdcOut: bigint,
   arenas = DEFAULT_ARENAS,
   programId = PROGRAM_ID,
 ) {
@@ -271,11 +273,11 @@ export function withdrawIx(
       ...marketMetas(v),
       ...arenaMetas(arenas),
     ],
-    data: counts(disc("withdraw").u64(shares), arenas).toBuffer(),
+    data: counts(disc("withdraw").u64(shares).u64(minUsdcOut), arenas).toBuffer(),
   });
 }
 
-export function callerWithdrawIx(v: VaultKeys, shares: bigint, arenas = DEFAULT_ARENAS, programId = PROGRAM_ID) {
+export function callerWithdrawIx(v: VaultKeys, shares: bigint, minUsdcOut: bigint, arenas = DEFAULT_ARENAS, programId = PROGRAM_ID) {
   return new TransactionInstruction({
     programId,
     keys: [
@@ -287,7 +289,7 @@ export function callerWithdrawIx(v: VaultKeys, shares: bigint, arenas = DEFAULT_
       ...marketMetas(v),
       ...arenaMetas(arenas),
     ],
-    data: counts(disc("caller_withdraw").u64(shares), arenas).toBuffer(),
+    data: counts(disc("caller_withdraw").u64(shares).u64(minUsdcOut), arenas).toBuffer(),
   });
 }
 
@@ -355,6 +357,8 @@ export const PROGRAM_ERRORS: { name: string; message: string }[] = [
   { name: "PhoenixDataError", message: "Phoenix account data could not be read" },
   { name: "WithdrawalQueued", message: "Phoenix queued or shortened this withdrawal; nothing was changed, try again shortly" },
   { name: "BelowMinimumDeposit", message: "Deposits must be at least 1 USDC" },
+  { name: "UnwindIncomplete", message: "Phoenix couldn't close your whole share of the position inside the price band; nothing was changed" },
+  { name: "SlippageExceeded", message: "The payout would be below the minimum you set; nothing was changed" },
 ];
 
 /** Turn a custom program error code (e.g. 0x1773) into a readable message, if it is one of ours. */

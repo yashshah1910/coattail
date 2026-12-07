@@ -12,6 +12,7 @@ import { formatNav, formatNumber, formatShares, formatUnits, formatUsdc, parseUn
 import type { EventRecord } from "@/lib/events";
 import type { LiveState } from "@/lib/phoenix";
 import { holderFlows, holderPnl } from "@/lib/positions";
+import { DEFAULT_UNWIND_TOLERANCE, minPayout } from "@/lib/withdrawals";
 import { explainError, sendAndConfirm } from "@/lib/tx";
 import { USDC_DECIMALS, navPerShareAfterFee, remainingCapacityShares, type Vault } from "@/lib/vault";
 import { Button, Field, Segmented, TxNotice, inputClass, type TxState } from "./ui";
@@ -35,6 +36,8 @@ export function DepositWithdraw({
   const [amount, setAmount] = useState("");
   const [tx, setTx] = useState<TxState>({ kind: "idle" });
   const [refreshKey, setRefreshKey] = useState(0);
+  // Withdrawals: how much the sale of your slice of the position may cost. Widened on request.
+  const [wide, setWide] = useState(false);
 
   const owner = wallet.publicKey;
   const usdcBal = useTokenBalance(owner, vault.usdcMint, refreshKey);
@@ -66,6 +69,18 @@ export function DepositWithdraw({
     } else if (shareBal !== null && raw > shareBal) problem = `You have ${formatShares(shareBal)} shares.`;
   }
 
+  const band = vault.mandate.priceBandBps / 10_000;
+  const floor =
+    mode === "withdraw" && raw && raw > 0n && live?.navKnown
+      ? minPayout({
+          shares: raw,
+          totalShares: live.totalShares,
+          navPerShare: nps,
+          positionValueMicro: live.asset?.positionValue ?? 0n,
+          tolerance: wide ? band : Math.min(band, DEFAULT_UNWIND_TOLERANCE),
+        })
+      : null;
+
   const estimate =
     raw && raw > 0n
       ? mode === "deposit"
@@ -90,7 +105,7 @@ export function DepositWithdraw({
               computeBudgetIx(PHOENIX_COMPUTE_UNITS),
               createAtaIdempotentIx(owner, owner, vault.usdcMint),
               createAtaIdempotentIx(owner, owner, vault.shareMint),
-              withdrawIx(vault, owner, raw),
+              withdrawIx(vault, owner, raw, floor?.minMicro ?? 0n),
             ];
       const signature = await sendAndConfirm(connection, wallet, ixs);
       setTx({ kind: "done", message: `${verb} confirmed.`, signature });
@@ -202,6 +217,23 @@ export function DepositWithdraw({
           )}
         </Field>
         {estimate && !problem ? <p className="text-sm text-ink-2">{estimate}</p> : null}
+        {floor && !problem ? (
+          <p className="rounded-md bg-sunken px-3 py-2 text-sm text-ink-2">
+            You get at least <span className="font-medium tabular text-ink">{formatUsdc(floor.minMicro)}</span>, or nothing
+            happens.
+            {floor.slice > 0 ? (
+              <>
+                {" "}
+                {wide
+                  ? `Allowing the full ±${(band * 100).toFixed(2).replace(/\.?0+$/, "")}% band for closing your slice.`
+                  : "Closing your slice of the position may cost up to 0.25% of it."}{" "}
+                <button type="button" className="font-medium text-accent-strong underline underline-offset-2" onClick={() => setWide((w) => !w)}>
+                  {wide ? "Use the tighter limit" : "Allow the full band"}
+                </button>
+              </>
+            ) : null}
+          </p>
+        ) : null}
         {owner ? (
           <Button type="submit" size="lg" className="w-full" busy={tx.kind === "pending"} disabled={!raw || raw <= 0n || !!problem}>
             {mode === "deposit" ? "Deposit USDC" : "Withdraw"}

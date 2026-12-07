@@ -44,6 +44,7 @@ import {
 } from "@/lib/phoenix";
 import { toFormFill, type FormFill, type OrderContext, type ParsedOrder } from "@/lib/orderText";
 import { explainError, programErrorCode, sendAndConfirm } from "@/lib/tx";
+import { minPayout } from "@/lib/withdrawals";
 import { ConstraintRail, type RailState, type RailStep } from "./ConstraintRail";
 import { ProfileEditor } from "./ProfileEditor";
 import { PageMessage } from "./VaultView";
@@ -617,7 +618,19 @@ function StakePanel({ vault, live, onDone }: { vault: Vault; live: LiveState | n
           : [
               computeBudgetIx(PHOENIX_COMPUTE_UNITS),
               createAtaIdempotentIx(wallet.publicKey, wallet.publicKey, vault.usdcMint),
-              callerWithdrawIx(vault, raw),
+              callerWithdrawIx(
+                vault,
+                raw,
+                live?.navKnown
+                  ? minPayout({
+                      shares: raw,
+                      totalShares: live.totalShares,
+                      navPerShare: nps,
+                      positionValueMicro: live.asset?.positionValue ?? 0n,
+                      tolerance: vault.mandate.priceBandBps / 10_000,
+                    }).minMicro
+                  : 0n,
+              ),
             ];
       const signature = await sendAndConfirm(connection, wallet, ixs);
       setTx({ kind: "done", message: mode === "add" ? "Stake added." : "Withdrawal confirmed.", signature });

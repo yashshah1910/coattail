@@ -127,11 +127,14 @@ describe("instruction encoding", () => {
     for (const [ix, extra] of [
       [depositIx(v, owner, 5n, arenas), 0],
       // Withdrawals also pass the market and spline (writable) to close the withdrawer's slice.
-      [withdrawIx(v, owner, 5n, arenas), 2],
+      [withdrawIx(v, owner, 5n, 7n, arenas), 2],
     ] as const) {
       expect(ix.keys).toHaveLength(5 + 16 + extra + 3);
-      expect(ix.data.length).toBe(8 + 8 + 2);
-      expect([...ix.data.subarray(16)]).toEqual([2, 1]);
+      // Withdrawals carry a minimum payout after the share count.
+      const argBytes = extra ? 16 : 8;
+      expect(ix.data.length).toBe(8 + argBytes + 2);
+      expect([...ix.data.subarray(8 + argBytes)]).toEqual([2, 1]);
+      if (extra) expect(ix.data.readBigUInt64LE(16)).toBe(7n);
       expect(ix.keys[0]).toMatchObject({ pubkey: owner, isSigner: true, isWritable: false });
       if (extra) {
         expect(ix.keys[21]).toMatchObject({ pubkey: v.phoenix.market, isWritable: true });
