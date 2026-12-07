@@ -61,6 +61,13 @@ pub struct CreateVault<'info> {
     )]
     pub vault_phusd: Box<Account<'info, TokenAccount>>,
 
+    /// CHECK: must be a Phoenix orderbook; validated in the handler.
+    #[account(address = config.market @ CoattailError::MarketNotAllowed)]
+    pub market: UncheckedAccount<'info>,
+    /// CHECK: must be that market's spline collection PDA; validated in the handler.
+    #[account(address = config.spline @ CoattailError::MarketNotAllowed)]
+    pub spline: UncheckedAccount<'info>,
+
     pub system_program: Program<'info, System>,
     pub token_program: Program<'info, Token>,
 }
@@ -72,6 +79,7 @@ pub fn create_vault_handler(
     config: PhoenixConfig,
 ) -> Result<()> {
     require!(mandate.is_valid(), CoattailError::InvalidMandate);
+    phoenix::validate_market(&ctx.accounts.market, &ctx.accounts.spline, config.asset_id)?;
 
     let vault_key = ctx.accounts.vault.key();
     let v = &mut ctx.accounts.vault;

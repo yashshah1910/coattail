@@ -36,6 +36,25 @@ pub fn trader_account_address(authority: &Pubkey) -> Pubkey {
     Pubkey::find_program_address(&[b"trader", authority.as_ref(), &[0u8, 0u8]], &PHOENIX_PROGRAM_ID).0
 }
 
+/// Account discriminator of a Phoenix orderbook: sha256("account:orderbook")[..8].
+const ORDERBOOK_DISCRIMINATOR: [u8; 8] = [65, 1, 40, 241, 166, 14, 86, 188];
+/// Offset of `asset_id: u32` in the orderbook header.
+const ORDERBOOK_ASSET_ID_OFFSET: usize = 32;
+
+/// The vault's market must be a real Phoenix orderbook for `asset_id`, and `spline` must be its
+/// spline collection. Otherwise the price band and leverage cap would read a different market
+/// than the one orders go to.
+pub fn validate_market(market: &AccountInfo, spline: &AccountInfo, asset_id: u32) -> Result<()> {
+    require_keys_eq!(*market.owner, PHOENIX_PROGRAM_ID, CoattailError::MarketNotAllowed);
+    let data = market.try_borrow_data()?;
+    require!(data.len() >= ORDERBOOK_ASSET_ID_OFFSET + 4, CoattailError::MarketNotAllowed);
+    require!(data[..8] == ORDERBOOK_DISCRIMINATOR, CoattailError::MarketNotAllowed);
+    require!(read_u32(&data, ORDERBOOK_ASSET_ID_OFFSET) == asset_id, CoattailError::MarketNotAllowed);
+    let (expected_spline, _) = Pubkey::find_program_address(&[b"spline", market.key.as_ref()], &PHOENIX_PROGRAM_ID);
+    require_keys_eq!(*spline.key, expected_spline, CoattailError::MarketNotAllowed);
+    Ok(())
+}
+
 /// Accounts shared by every Phoenix call the vault makes.
 pub struct PhoenixAccounts<'a, 'info> {
     pub phoenix_program: &'a AccountInfo<'info>,
