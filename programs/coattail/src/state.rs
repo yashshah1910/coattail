@@ -92,3 +92,16 @@ impl Vault {
         follower_supply.checked_add(self.caller_shares)
     }
 }
+
+/// How much the vault has paid, versus the mark read before each order, in the current 24-hour
+/// window. Kept in its own account so the vault's layout never changes.
+#[account]
+#[derive(InitSpace)]
+pub struct TradeBudget {
+    pub vault: Pubkey,
+    /// Start of the current window (unix seconds).
+    pub window_start: i64,
+    /// Cost in quote lots (micro-USD) of fills away from the mark in this window.
+    pub used: u64,
+    pub bump: u8,
+}

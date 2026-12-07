@@ -316,3 +316,66 @@ fn weak_mandates_are_refused() {
     let keys = VaultKeys::new(&w.ctx, w.caller, 5, SYMBOL);
     expect_err(send(&mut w.ctx, vec![keys.create_vault(5, Mandate { caller_notice_secs: 60, ..MANDATE })], "caller"), "InvalidMandate");
 }
+
+#[test]
+fn withdrawal_charges_phoenix_fee_once() {
+    let Some(mut w) = setup() else { return };
+    let shares_ata = follower_share_account(&mut w);
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
+    let usdc = ata_address(&w.follower, &w.keys.usdc_mint);
+    let before = token_balance(&w.ctx, &usdc);
+    let shares = token_balance(&w.ctx, &shares_ata);
+    ok(send(&mut w.ctx, vec![w.keys.withdraw(w.follower, shares)], "follower"), "follower withdraws all");
+    let received = token_balance(&w.ctx, &usdc) - before;
+    let charged = 4_000 * USDC - received;
+    eprintln!("deposited 4000.000000, received {:.6}, charged {:.6} USDC", received as f64 / 1e6, charged as f64 / 1e6);
+    // With no trades the only cost is Phoenix's withdrawal fee (0.50 USDC today), charged once.
+    assert!(charged <= 600_000, "charged {charged} micro-USDC: the fee was taken more than once");
+}
+
+#[test]
+fn self_dealing_is_capped_per_day() {
+    let Some(mut w) = setup() else { return };
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    // Round trips at the band edge: each one pays the spread away from the mark. A caller trading
+    // against their own orders would do this on purpose; the daily cap (0.5% of equity) stops it.
+    let size = units_to_lots(&w.ctx, SYMBOL, 6.0);
+    let buy = usd_to_ticks(&w.ctx, SYMBOL, 151.5);
+    let sell = usd_to_ticks(&w.ctx, SYMBOL, 148.5);
+    let mut stopped_after = None;
+    for i in 0..200 {
+        let r = send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, size, buy, false)], "caller");
+        let r = match r { Ok(_) => send(&mut w.ctx, vec![w.keys.trade(w.caller, 1, size, sell, true)], "caller"), e => e };
+        if let Err(logs) = r {
+            assert!(logs.iter().any(|l| l.contains("TradeBudgetExceeded")), "unexpected failure:\n{}", logs.join("\n"));
+            stopped_after = Some(i);
+            break;
+        }
+        w.ctx.refresh_all_prices().expect("refresh");
+    }
+    let n = stopped_after.expect("the daily cap never triggered");
+    eprintln!("daily cap stopped round trips after {n}");
+    assert!(n >= 1, "an ordinary first round trip should fit in the cap");
+
+    // A day later the window resets and trading is allowed again.
+    let mut clock: solana_clock::Clock = w.ctx.svm.get_sysvar();
+    clock.unix_timestamp += 86_400;
+    w.ctx.svm.set_sysvar(&clock);
+    w.ctx.refresh_all_prices().expect("refresh prices");
+    w.ctx.maker().place_levels(SYMBOL).expect("liquidity");
+    let pos = w.ctx.position(&phoenix_actor(&w), SYMBOL).expect("position").base_lots;
+    let (side, limit) = if pos > 0 { (1, sell) } else { (0, buy) };
+    ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, side, size, limit, pos != 0)], "caller"), "trade after the window resets");
+}
+
+#[test]
+fn arena_accounts_must_belong_to_phoenix() {
+    let Some(mut w) = setup() else { return };
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    let mut fake = w.keys.clone();
+    fake.gti = vec![w.caller];
+    let size = units_to_lots(&w.ctx, SYMBOL, 1.0);
+    let limit = usd_to_ticks(&w.ctx, SYMBOL, 151.0);
+    expect_err(send(&mut w.ctx, vec![fake.trade(w.caller, 0, size, limit, false)], "caller"), "PhoenixDataError");
+}

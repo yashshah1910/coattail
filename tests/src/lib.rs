@@ -80,6 +80,7 @@ pub struct Mandate {
 }
 
 /// Everything a test needs to address one vault.
+#[derive(Clone)]
 pub struct VaultKeys {
     pub program: Pubkey,
     pub caller: Pubkey,
@@ -333,7 +334,7 @@ impl VaultKeys {
         data.push(reduce_only as u8);
         data.extend_from_slice(&self.counts());
         let mut accounts = vec![
-            AccountMeta::new_readonly(signer, true),
+            AccountMeta::new(signer, true),
             AccountMeta::new_readonly(self.vault, false),
             AccountMeta::new_readonly(pk(PHOENIX), false),
             AccountMeta::new_readonly(self.log_authority, false),
@@ -343,9 +344,16 @@ impl VaultKeys {
             AccountMeta::new(self.perp_asset_map, false),
             AccountMeta::new(self.market, false),
             AccountMeta::new(self.spline, false),
+            AccountMeta::new(self.trade_budget(), false),
+            AccountMeta::new_readonly(pk(SYSTEM), false),
         ];
         accounts.extend(self.arenas());
         Instruction { program_id: self.program, accounts, data }
+    }
+
+    /// The vault's trade-budget account (daily cap on fills away from the mark).
+    pub fn trade_budget(&self) -> Pubkey {
+        Pubkey::find_program_address(&[b"budget", self.vault.as_ref()], &self.program).0
     }
 
     pub fn request_exit(&self) -> Instruction {

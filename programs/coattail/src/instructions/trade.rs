@@ -12,6 +12,8 @@ use crate::vault_seeds;
 
 #[derive(Accounts)]
 pub struct Trade<'info> {
+    /// Pays for the trade-budget account the first time the vault trades.
+    #[account(mut)]
     pub caller: Signer<'info>,
     #[account(has_one = caller @ CoattailError::NotCaller)]
     pub vault: Box<Account<'info, Vault>>,
@@ -39,6 +41,15 @@ pub struct Trade<'info> {
     /// CHECK: that market's spline collection.
     #[account(mut, address = vault.phoenix.spline @ CoattailError::MarketNotAllowed)]
     pub spline: UncheckedAccount<'info>,
+    #[account(
+        init_if_needed,
+        payer = caller,
+        space = 8 + TradeBudget::INIT_SPACE,
+        seeds = [b"budget", vault.key().as_ref()],
+        bump,
+    )]
+    pub budget: Box<Account<'info, TradeBudget>>,
+    pub system_program: Program<'info, System>,
 }
 
 pub fn trade_handler<'info>(
@@ -99,12 +110,40 @@ pub fn trade_handler<'info>(
     let post = phoenix::view_asset(&p, v.phoenix.asset_id)?;
     let equity = margin.equity().max(0);
     let equity_u64 = u64::try_from(equity).map_err(|_| error!(CoattailError::MathError))?;
+
+
     let notional = post.position_value.unsigned_abs();
     if !reduce_only {
         require!(
             math::leverage_ok(notional, equity_u64, v.mandate.max_leverage_bps),
             CoattailError::LeverageTooHigh
         );
+    }
+
+    // 4. Daily cost cap, after the leverage check. The band limits each order; this limits what fills away from the mark can
+    // cost the vault over a day, so a caller can't drain it by trading against their own orders.
+    let tick_size = {
+        let d = a.orderbook.try_borrow_data()?;
+        require!(d.len() >= 64, CoattailError::PhoenixDataError);
+        u64::from_le_bytes(d[56..64].try_into().unwrap())
+    };
+    let cost = math::fill_cost(side == SIDE_BID, fill.base_lots, fill.quote_lots, pre.mark_price_ticks, tick_size)
+        .ok_or(error!(CoattailError::MathError))?;
+    let now = Clock::get()?.unix_timestamp;
+    let b = &mut a.budget;
+    if b.vault == Pubkey::default() {
+        b.vault = v.key();
+        b.bump = ctx.bumps.budget;
+    }
+    if now >= b.window_start.saturating_add(math::TRADE_BUDGET_WINDOW_SECS) {
+        b.window_start = now;
+        b.used = 0;
+    }
+    b.used = b.used.checked_add(cost).ok_or(error!(CoattailError::MathError))?;
+    // Reducing risk is never blocked (a caller must be able to cut a position in a crash), but it
+    // still counts, so opening trades stop once the day's allowance is used.
+    if !reduce_only {
+        require!(b.used <= math::trade_budget_cap(equity_u64), CoattailError::TradeBudgetExceeded);
     }
 
     emit!(Traded {

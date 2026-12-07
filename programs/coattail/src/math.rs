@@ -135,6 +135,26 @@ pub fn band_edge(mark: u64, band_bps: u16, up: bool) -> Option<u64> {
     }
 }
 
+/// Largest total cost of fills away from the pre-trade mark a vault may pay per day: 0.5% of its
+/// equity. Ordinary spread costs stay well inside it; a caller trading against their own orders at
+/// the band edge, trade after trade, hits it quickly.
+pub const MAX_DAILY_TRADE_COST_BPS: u64 = 50;
+pub const TRADE_BUDGET_WINDOW_SECS: i64 = 86_400;
+
+/// What a fill cost the vault versus the mark read before the order, in quote lots: buying above or
+/// selling below the mark costs; the better side counts as zero.
+pub fn fill_cost(buy: bool, filled_base_lots: u64, filled_quote_lots: u64, mark_ticks: u64, tick_size: u64) -> Option<u64> {
+    let at_mark = (filled_base_lots as u128).checked_mul(mark_ticks as u128)?.checked_mul(tick_size as u128)?;
+    let paid = filled_quote_lots as u128;
+    let cost = if buy { paid.saturating_sub(at_mark) } else { at_mark.saturating_sub(paid) };
+    u64::try_from(cost).ok()
+}
+
+/// The daily allowance for a vault with this much equity (quote lots).
+pub fn trade_budget_cap(equity: u64) -> u64 {
+    ((equity as u128 * MAX_DAILY_TRADE_COST_BPS as u128) / BPS as u128) as u64
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,5 +256,20 @@ mod tests {
         assert!(!leverage_ok(301 * USDC, 100 * USDC, 30_000));
         assert!(leverage_ok(0, 0, 30_000));
         assert!(!leverage_ok(1, 0, 30_000));
+    }
+
+    #[test]
+    fn fill_cost_counts_only_the_worse_side_of_the_mark() {
+        // 10 SOL (1000 lots) at a $62.00 mark (6200 ticks, tick size 100): $620 at the mark.
+        let at_mark = 1000 * 6200 * 100;
+        assert_eq!(fill_cost(true, 1000, at_mark + 5 * USDC, 6200, 100), Some(5 * USDC));
+        assert_eq!(fill_cost(true, 1000, at_mark - 5 * USDC, 6200, 100), Some(0));
+        assert_eq!(fill_cost(false, 1000, at_mark - 3 * USDC, 6200, 100), Some(3 * USDC));
+        assert_eq!(fill_cost(false, 1000, at_mark + 3 * USDC, 6200, 100), Some(0));
+    }
+
+    #[test]
+    fn daily_budget_is_half_a_percent_of_equity() {
+        assert_eq!(trade_budget_cap(10_000 * USDC), 50 * USDC);
     }
 }

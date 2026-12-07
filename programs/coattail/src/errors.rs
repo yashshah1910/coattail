@@ -38,4 +38,6 @@ pub enum CoattailError {
     UnwindIncomplete,
     #[msg("The payout would be below the minimum you set; nothing was changed")]
     SlippageExceeded,
+    #[msg("This trade would exceed the vault's daily limit on fills away from the mark")]
+    TradeBudgetExceeded,
 }
