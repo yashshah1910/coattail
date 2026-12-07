@@ -99,9 +99,11 @@ impl Vault {
 #[derive(InitSpace)]
 pub struct TradeBudget {
     pub vault: Pubkey,
-    /// Start of the current window (unix seconds).
-    pub window_start: i64,
-    /// Cost in quote lots (micro-USD) of fills away from the mark in this window.
-    pub used: u64,
+    /// Unix hour (seconds / 3600) of the newest bucket.
+    pub hour: i64,
+    /// Cost in quote lots (micro-USD) of fills away from the mark, one bucket per hour for the
+    /// current hour and the 24 before it, indexed by `hour % BUDGET_HOURS`. Covering 25 hours means
+    /// every fill in the last 24 hours is always counted.
+    pub buckets: [u64; crate::math::BUDGET_HOURS],
     pub bump: u8,
 }

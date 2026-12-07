@@ -45,7 +45,7 @@ pub struct Trade<'info> {
         init_if_needed,
         payer = caller,
         space = 8 + TradeBudget::INIT_SPACE,
-        seeds = [b"budget", vault.key().as_ref()],
+        seeds = [b"trade_budget", vault.key().as_ref()],
         bump,
     )]
     pub budget: Box<Account<'info, TradeBudget>>,
@@ -122,28 +122,27 @@ pub fn trade_handler<'info>(
 
     // 4. Daily cost cap, after the leverage check. The band limits each order; this limits what fills away from the mark can
     // cost the vault over a day, so a caller can't drain it by trading against their own orders.
-    let tick_size = {
-        let d = a.orderbook.try_borrow_data()?;
-        require!(d.len() >= 64, CoattailError::PhoenixDataError);
-        u64::from_le_bytes(d[56..64].try_into().unwrap())
-    };
+    let tick_size = phoenix::orderbook_tick_size(a.orderbook.as_ref(), v.phoenix.asset_id)?;
     let cost = math::fill_cost(side == SIDE_BID, fill.base_lots, fill.quote_lots, pre.mark_price_ticks, tick_size)
         .ok_or(error!(CoattailError::MathError))?;
-    let now = Clock::get()?.unix_timestamp;
+    let now_hour = Clock::get()?.unix_timestamp.div_euclid(3_600);
     let b = &mut a.budget;
     if b.vault == Pubkey::default() {
         b.vault = v.key();
         b.bump = ctx.bumps.budget;
     }
-    if now >= b.window_start.saturating_add(math::TRADE_BUDGET_WINDOW_SECS) {
-        b.window_start = now;
-        b.used = 0;
-    }
-    b.used = b.used.checked_add(cost).ok_or(error!(CoattailError::MathError))?;
-    // Reducing risk is never blocked (a caller must be able to cut a position in a crash), but it
-    // still counts, so opening trades stop once the day's allowance is used.
-    if !reduce_only {
-        require!(b.used <= math::trade_budget_cap(equity_u64), CoattailError::TradeBudgetExceeded);
+    let last_hour = b.hour;
+    let used = math::roll_budget(&mut b.buckets, last_hour, now_hour);
+    b.hour = now_hour;
+    let slot = now_hour.rem_euclid(math::BUDGET_HOURS as i64) as usize;
+    b.buckets[slot] = b.buckets[slot].checked_add(cost).ok_or(error!(CoattailError::MathError))?;
+    let used = used.checked_add(cost).ok_or(error!(CoattailError::MathError))?;
+    // Fills at or better than the mark cost nothing and are never refused. Trades that add risk
+    // stop at the opening limit; closing trades may use the reserve above it, up to a hard ceiling,
+    // so a caller can always cut risk but can't keep trading the vault against their own orders.
+    if cost > 0 {
+        let cap = if reduce_only { math::total_budget_cap(equity_u64) } else { math::trade_budget_cap(equity_u64) };
+        require!(used <= cap, CoattailError::TradeBudgetExceeded);
     }
 
     emit!(Traded {

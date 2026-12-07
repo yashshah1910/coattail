@@ -137,9 +137,29 @@ pub fn band_edge(mark: u64, band_bps: u16, up: bool) -> Option<u64> {
 
 /// Largest total cost of fills away from the pre-trade mark a vault may pay per day: 0.5% of its
 /// equity. Ordinary spread costs stay well inside it; a caller trading against their own orders at
-/// the band edge, trade after trade, hits it quickly.
+/// the band edge, trade after trade, hits it quickly. Trades that add risk stop here.
 pub const MAX_DAILY_TRADE_COST_BPS: u64 = 50;
-pub const TRADE_BUDGET_WINDOW_SECS: i64 = 86_400;
+/// Hard ceiling for all trades, closing ones included. The gap above the opening limit is held back
+/// so a caller can still cut risk after the opening limit is used, without leaving reduce-only
+/// trades uncapped.
+pub const MAX_DAILY_TOTAL_COST_BPS: u64 = 100;
+/// Hourly buckets kept: the current hour plus the 24 before it.
+pub const BUDGET_HOURS: usize = 25;
+
+/// Move the bucket ring forward to `now_hour`, clearing hours that fell out of the window, and
+/// return the total cost still inside it.
+pub fn roll_budget(buckets: &mut [u64; BUDGET_HOURS], last_hour: i64, now_hour: i64) -> u64 {
+    if now_hour > last_hour {
+        if now_hour - last_hour >= BUDGET_HOURS as i64 {
+            *buckets = [0; BUDGET_HOURS];
+        } else {
+            for h in (last_hour + 1)..=now_hour {
+                buckets[h.rem_euclid(BUDGET_HOURS as i64) as usize] = 0;
+            }
+        }
+    }
+    buckets.iter().fold(0u64, |s, b| s.saturating_add(*b))
+}
 
 /// What a fill cost the vault versus the mark read before the order, in quote lots: buying above or
 /// selling below the mark costs; the better side counts as zero.
@@ -153,6 +173,11 @@ pub fn fill_cost(buy: bool, filled_base_lots: u64, filled_quote_lots: u64, mark_
 /// The daily allowance for a vault with this much equity (quote lots).
 pub fn trade_budget_cap(equity: u64) -> u64 {
     ((equity as u128 * MAX_DAILY_TRADE_COST_BPS as u128) / BPS as u128) as u64
+}
+
+/// The ceiling for all trades, closing ones included.
+pub fn total_budget_cap(equity: u64) -> u64 {
+    ((equity as u128 * MAX_DAILY_TOTAL_COST_BPS as u128) / BPS as u128) as u64
 }
 
 #[cfg(test)]
@@ -271,5 +296,25 @@ mod tests {
     #[test]
     fn daily_budget_is_half_a_percent_of_equity() {
         assert_eq!(trade_budget_cap(10_000 * USDC), 50 * USDC);
+    }
+
+    #[test]
+    fn budget_window_keeps_the_last_24_hours() {
+        let mut b = [0u64; BUDGET_HOURS];
+        // Fresh account: hour 0, so everything is cleared.
+        assert_eq!(roll_budget(&mut b, 0, 1_000), 0);
+        b[(1_000 % 25) as usize] = 7;
+        // 24 hours later the cost still counts.
+        assert_eq!(roll_budget(&mut b, 1_000, 1_024), 7);
+        b[(1_024 % 25) as usize] += 3;
+        // At hour 1025 the bucket from hour 1000 is reused and cleared; hour 1024 remains.
+        assert_eq!(roll_budget(&mut b, 1_024, 1_025), 3);
+        // A long gap clears everything.
+        assert_eq!(roll_budget(&mut b, 1_025, 2_000), 0);
+    }
+
+    #[test]
+    fn closing_trades_have_headroom_above_the_opening_limit() {
+        assert_eq!(total_budget_cap(10_000 * USDC), 2 * trade_budget_cap(10_000 * USDC));
     }
 }
