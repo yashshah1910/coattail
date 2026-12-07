@@ -92,6 +92,46 @@ export async function movePrice(bps: number): Promise<string | null> {
   return action("sandbox_movePrice", [bps]);
 }
 
+// ---------- Telegram alerts ----------
+
+const ALERTS_KEY = "coattail.alerts.v1";
+export const ALERTS_EVENT = "coattail-alerts";
+
+/** Alert tokens the bot issued to this browser, by vault address. */
+export function alertTokens(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const v = JSON.parse(window.localStorage.getItem(ALERTS_KEY) ?? "{}") as unknown;
+    return v && typeof v === "object" ? (v as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function setAlertToken(vault: string, token: string | null) {
+  const all = alertTokens();
+  if (token) all[vault] = token;
+  else delete all[vault];
+  try {
+    window.localStorage.setItem(ALERTS_KEY, JSON.stringify(all));
+  } catch {
+    // Storage blocked: alerts stay off.
+  }
+  window.dispatchEvent(new Event(ALERTS_EVENT));
+}
+
+/** Ask the server to tell each connected Telegram chat what this transaction did (if it was about their vault). */
+function notifyAlerts(signature: string) {
+  const sandbox = sandboxTxs();
+  for (const [vault, token] of Object.entries(alertTokens())) {
+    void fetch("/api/telegram/alert", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token, vault, signature, sandbox }),
+    }).catch(() => {});
+  }
+}
+
 /** fetch for web3.js's Connection: wraps each JSON-RPC body with the session and records sends. */
 export const sandboxFetch: typeof fetch = async (input, init) => {
   const call = JSON.parse(String(init?.body ?? "null")) as RpcCall | RpcCall[];
@@ -100,7 +140,10 @@ export const sandboxFetch: typeof fetch = async (input, init) => {
   if (single?.method === "sendTransaction") {
     const body = (await res.clone().json()) as { result?: unknown };
     const raw = single.params?.[0];
-    if (typeof body.result === "string" && typeof raw === "string") save([...sandboxTxs(), `${Math.floor(Date.now() / 1000)}:${raw}`]);
+    if (typeof body.result === "string" && typeof raw === "string") {
+      save([...sandboxTxs(), `${Math.floor(Date.now() / 1000)}:${raw}`]);
+      notifyAlerts(body.result);
+    }
   }
   return res;
 };
