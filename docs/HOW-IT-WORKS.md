@@ -63,6 +63,8 @@ The band limits each order. Two caps limit what bad fills can cost **in total**:
 2. Close **your slice** of the open position (reduce-only, inside the band), so the people who stay keep the same leverage.
 3. Pay you your share, less what closing your slice cost and Phoenix's withdrawal fee.
 
+What closing your slice cost is measured at the mark read **before** the order: your slice's fill and fees, not the revaluation of everyone else's position if your order moves Phoenix's mark. Trades are measured the same way for the cost caps.
+
 You choose two limits, and if either is missed nothing happens:
 
 | Limit | Default in the app | Error |
@@ -121,7 +123,7 @@ In the hosted sandbox the card is shown as read-only.
 | `/vaults` | Lists vaults with performance and value |
 | `/vault <address or link>` | The vault's rules and live numbers, with buttons to open or share it |
 | `/ask <address> <question>` | Answers a question from the vault's on-chain data (same assistant as the site) |
-| `/alerts <address>` | A message in this chat whenever the caller trades (with the fill your share got), announces an exit, cancels it or closes the vault |
+| `/alerts <address>` | A message in this chat (private or group) whenever the caller trades (with the fill followers got), announces an exit, cancels it or closes the vault. Callers add the bot to their group from the caller console. |
 | A pasted vault link | Replies with the vault's card. In groups it stays quiet unless the address is a vault. |
 
 The bot runs as a webhook on the same Next.js app (`app/src/lib/telegram/`). It turns on when `TELEGRAM_BOT_TOKEN` is set.

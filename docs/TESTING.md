@@ -4,9 +4,9 @@
 
 | Suite | Count | Runs | Command |
 |---|---|---|---|
-| Program unit tests (share, NAV, profit share, cost cap math) | 20 | CI | `cargo test -p coattail --lib` |
-| **Integration tests on Phoenix's mainnet programs** | 22 | CI | `scripts/test.sh` |
-| App tests (instruction encoding, payout math, parsing, alert tokens) | 56 | CI | `cd app && npx vitest run` |
+| Program unit tests (share, NAV, profit share, cost cap math) | 21 | CI | `cargo test -p coattail --lib` |
+| **Integration tests on Phoenix's mainnet programs** | 23 | CI | `scripts/test.sh` |
+| App tests (instruction encoding, payout math, parsing, alert tokens) | 57 | CI | `cd app && npx vitest run` |
 
 The integration tests download Phoenix's real **Eternal, Ember and Hawkeye** binaries from mainnet, load them into [LiteSVM](https://github.com/LiteSVM/litesvm) with an exchange and market makers, and drive the Coattail program through them.
 
@@ -28,6 +28,7 @@ The integration tests download Phoenix's real **Eternal, Ember and Hawkeye** bin
 **Withdrawals**
 - A follower who deposits 4,000 USDC and stays through a 10% SOL rally on a 10 SOL long gets back more than they put in, after Phoenix's fees, the spread and the caller's 20% profit share (4,089.11 USDC in the current run), and the caller's share count grows only by that profit share.
 - Withdrawing mid-trade closes exactly the withdrawer's slice; the rest keep the same exposure.
+- A small withdrawal (about 1.4 SOL of a 90 SOL position) against a thin book goes through at the default 0.5% unwind limit and pays the withdrawer their share, less only their slice's cost.
 - Asking for more than the slice is worth is refused (`SlippageExceeded`); with no liquidity inside the band the withdrawal is refused (`UnwindIncomplete`), and nothing changes.
 - Closing a slice against band-edge bids is refused at the 0.5% default (`UnwindTooCostly`), whatever minimum the client sends; allowing the full band lets the follower leave.
 - With no trades, a withdrawal costs only the spread and Phoenix's fee, charged once.

@@ -41,6 +41,9 @@ If Phoenix can't close your slice inside the band at your cost limit, or queues 
 **Deposits and withdrawals price at Phoenix's mark.**
 If the mark lagged the market, someone could time a round trip. The 0.1% spread each way and Phoenix's fee make that cost at least 0.2% plus the fee. There's no lockup: shares are ordinary tokens, so a per-wallet lockup could be bypassed by moving them.
 
+**A withdrawal's market impact falls on those who stay.**
+A withdrawer pays for their own slice's fill and fees, measured at the mark before the order. If closing the slice moves Phoenix's mark, the change in value of the remaining position is shared by the holders who stay, as with any fund redemption. The 0.1% exit spread they keep offsets typical impact.
+
 **Profit share timing.**
 Profit share is paid at the current mark (including unrealized gains) whenever someone deposits or withdraws, so a caller could time it with a deposit.
 
