@@ -60,7 +60,9 @@ fn main() {
     send(&c, "share ATA", vec![create_ata_ix(follower.pubkey(), follower.pubkey(), keys.share_mint)], &follower);
     send(&c, "follower deposit 1000", vec![keys.deposit(follower.pubkey(), 1_000 * USDC)], &follower);
 
-    // SOL-PERP: 1 tick = $0.01, 1 lot = 0.01 SOL.
+    // SOL-PERP: 1 tick = $0.01, 1 lot = 0.01 SOL. The fork's mark drifts over time, so pin it
+    // right before trading; the program rejects limits more than 1% from the pre-trade mark.
+    run_demo(&["price", "62"]);
     send(&c, "long 5 SOL @<=62.30", vec![keys.trade(caller.pubkey(), 0, 500, 6_230, false)], &caller);
     run_demo(&["price", "66"]);
     send(&c, "close 5 SOL @>=65.80", vec![keys.trade(caller.pubkey(), 1, 500, 6_580, true)], &caller);
