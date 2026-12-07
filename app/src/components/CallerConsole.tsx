@@ -96,15 +96,25 @@ export function CallerConsole({ address }: { address: string }) {
         </div>
       ) : null}
 
+      {isCaller && vault.callerShares === 0n ? (
+        <div role="status" className="mt-6 rounded-lg border border-accent/40 bg-accent-soft px-5 py-4 text-sm leading-relaxed">
+          <p className="font-medium text-ink">Start by adding your stake.</p>
+          <p className="mt-1 text-ink-2">
+            The vault opens to followers once you put in your own USDC, and it can hold up to{" "}
+            {formatNumber(10_000 / vault.mandate.minCallerStakeBps, 0)}x your stake. Until then there is nothing to trade.
+          </p>
+        </div>
+      ) : null}
+
       <fieldset disabled={!isCaller} className="mt-6 grid min-w-0 gap-6 disabled:opacity-60 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
         <legend className="sr-only">Caller controls</legend>
         <div className="min-w-0 space-y-6">
           <TradePanel vault={vault} live={live} market={market} onDone={data.refresh} />
-          <MarketParamsEditor value={market} onChange={setParams} />
+          {market.verified === false ? <MarketParamsEditor value={market} onChange={setParams} /> : null}
         </div>
         <div className="space-y-6">
-          <ExitPanel vault={vault} onDone={data.refresh} />
           <StakePanel vault={vault} live={live} onDone={data.refresh} />
+          <ExitPanel vault={vault} onDone={data.refresh} />
         </div>
       </fieldset>
     </div>
@@ -143,11 +153,27 @@ function TradePanel({
   const priceNum = Number(price);
   const ticks = price && Number.isFinite(priceNum) && priceNum > 0 ? usdToTicks(priceNum, market) : null;
 
+  const markUsd = mark !== null ? ticksToUsd(mark, market) : null;
   let sizeError: string | null = null;
-  let sizeHint = lots ? `${lots.toString()} base lots` : `Steps of ${lotsToUnits(1, market)} ${market.symbol}`;
+  let sizeHint: string =
+    lots && markUsd !== null
+      ? `About ${formatUsd(lotsToUnits(lots, market) * markUsd)} at the mark.`
+      : `Steps of ${lotsToUnits(1, market)} ${market.symbol}.`;
   if (size && (lots === null || lots <= 0n)) sizeError = `Enter a size of at least ${lotsToUnits(1, market)} ${market.symbol}.`;
   else if (lots !== null && Math.abs(lotsToUnits(lots, market) - sizeNum) > 1e-9)
-    sizeHint = `Rounded to ${lotsToUnits(lots, market)} ${market.symbol} (${lots.toString()} base lots); size moves in steps of ${lotsToUnits(1, market)}.`;
+    sizeHint = `Rounded to ${lotsToUnits(lots, market)} ${market.symbol}; size moves in steps of ${lotsToUnits(1, market)}.`;
+
+  // Largest order on this side that keeps leverage under the cap, with a 2% cushion for fees and
+  // the mark moving. A reduce-only order can at most close the position.
+  let maxUnits: number | null = null;
+  if (live?.margin && live.asset && markUsd !== null && markUsd > 0) {
+    const pos = lotsToUnits(live.asset.baseLots, market);
+    const equity = Number(live.margin.equity) / 1e6;
+    const maxPos = ((vault.mandate.maxLeverageBps / BPS) * equity * 0.98) / markUsd;
+    const raw = reduceOnly || winding ? (side === "buy" ? Math.max(0, -pos) : Math.max(0, pos)) : side === "buy" ? maxPos - pos : maxPos + pos;
+    const step = lotsToUnits(1, market);
+    maxUnits = Math.max(0, Math.floor(raw / step) * step);
+  }
 
   let priceError: string | null = null;
   if (price && ticks === null) priceError = "Enter a price in USD.";
@@ -287,7 +313,23 @@ function TradePanel({
             label="Size"
             suffix={market.symbol}
             error={sizeError}
-            hint={sizeHint}
+            hint={
+              <>
+                {sizeHint}{" "}
+                {maxUnits !== null && maxUnits > 0 ? (
+                  <button
+                    type="button"
+                    className="font-medium text-accent-strong underline underline-offset-2"
+                    onClick={() => {
+                      setSize(String(Number(maxUnits.toFixed(6))));
+                      setRail({ phase: "idle" });
+                    }}
+                  >
+                    {reduceOnly || winding ? "Close all" : "Max within the cap"}
+                  </button>
+                ) : null}
+              </>
+            }
           >
             {(id, d) => (
               <input
@@ -311,7 +353,9 @@ function TradePanel({
             error={priceError}
             hint={
               <>
-                {ticks ? `${ticks.toString()} ticks. ` : `Tick ${formatUsd(tickUsd(market), 4)}. `}
+                {ticks !== null && markUsd
+                  ? `${formatNumber(Math.abs((ticksToUsd(ticks, market) / markUsd - 1) * 100), 2)}% ${ticksToUsd(ticks, market) >= markUsd ? "above" : "below"} the mark. `
+                  : `Prices move in steps of ${formatUsd(tickUsd(market), 2)}. `}
                 {band ? (
                   <button
                     type="button"
@@ -365,7 +409,7 @@ function TradePanel({
         {!unitsKnown ? (
           <p className="text-sm text-caution">
             This market&rsquo;s tick and lot sizes haven&rsquo;t been read from Phoenix yet, so trading is paused. Refresh, or
-            set them under Market units below.
+            set them under Market units below this panel.
           </p>
         ) : null}
         <Button type="submit" size="lg" className="w-full sm:w-auto" busy={tx.kind === "pending"} disabled={!ready}>
