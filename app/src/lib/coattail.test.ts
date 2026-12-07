@@ -21,6 +21,7 @@ import {
   tradeIx,
   withdrawIx,
   type InstructionName,
+  tradeBudgetUsed,
 } from "./coattail";
 import { EVENT_DISCRIMINATORS, decodeEvent, navHistory, parseEventsFromLogs, type EventName } from "./events";
 import { HAWKEYE_DISCRIMINATORS, priceBandTicks, usdToTicks, withinBand } from "./phoenix";
@@ -278,5 +279,24 @@ describe("decodeOrderbookHeader", () => {
   it("rejects accounts that are not orderbooks", async () => {
     const { decodeOrderbookHeader } = await import("./markets");
     expect(decodeOrderbookHeader(new Uint8Array(128))).toBeNull();
+  });
+});
+
+describe("tradeBudgetUsed", () => {
+  function account(hour: number, buckets: Record<number, bigint>): Uint8Array {
+    const d = new Uint8Array(8 + 32 + 8 + 25 * 8 + 1);
+    const v = new DataView(d.buffer);
+    v.setBigInt64(40, BigInt(hour), true);
+    for (const [h, amt] of Object.entries(buckets)) v.setBigUint64(48 + (Number(h) % 25) * 8, amt, true);
+    return d;
+  }
+  it("counts the current hour and the 24 before it", () => {
+    const d = account(1_024, { 1_000: 7n, 1_024: 3n });
+    expect(tradeBudgetUsed(d, 1_024 * 3600 + 10)).toBe(10n);
+    expect(tradeBudgetUsed(d, 1_025 * 3600)).toBe(3n);
+    expect(tradeBudgetUsed(d, 1_049 * 3600)).toBe(0n);
+  });
+  it("treats a missing account as nothing used", () => {
+    expect(tradeBudgetUsed(null, 1)).toBe(0n);
   });
 });

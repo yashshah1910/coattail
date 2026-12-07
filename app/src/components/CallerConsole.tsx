@@ -13,6 +13,9 @@ import {
   callerDepositIx,
   callerWithdrawIx,
   findTradeBudget,
+  OPENING_BUDGET_BPS,
+  TOTAL_BUDGET_BPS,
+  tradeBudgetUsed,
   cancelExitIx,
   computeBudgetIx,
   createAtaIdempotentIx,
@@ -149,7 +152,7 @@ function TradePanel({
   const [rail, setRail] = useState<RailState>({ phase: "idle" });
   const [lastFill, setLastFill] = useState<{ side: "buy" | "sell"; units: number; limit: number; reduceOnly: boolean } | null>(null);
   // Today's allowance for fills away from the mark, read from the vault's trade-budget account.
-  const [budgetRaw, setBudgetRaw] = useState<{ windowStart: number; used: bigint } | null>(null);
+  const [budgetRaw, setBudgetRaw] = useState<{ data: Uint8Array | null } | null>(null);
   const budgetKey = `${vault.address.toBase58()}:${live?.margin?.equity ?? ""}:${rail.phase}`;
   useEffect(() => {
     let alive = true;
@@ -157,8 +160,7 @@ function TradePanel({
       .getAccountInfo(findTradeBudget(vault.address))
       .then((info) => {
         if (!alive) return;
-        if (!info || info.data.length < 56) return setBudgetRaw({ windowStart: 0, used: 0n });
-        setBudgetRaw({ windowStart: Number(info.data.readBigInt64LE(40)), used: info.data.readBigUInt64LE(48) });
+        setBudgetRaw({ data: info ? new Uint8Array(info.data) : null });
       })
       .catch(() => {});
     return () => {
@@ -170,8 +172,8 @@ function TradePanel({
   const budget =
     budgetRaw && live?.margin
       ? {
-          used: now >= budgetRaw.windowStart + 86_400 ? 0 : Number(budgetRaw.used) / 1e6,
-          cap: (Math.max(0, Number(live.margin.equity)) / 1e6) * 0.005,
+          used: Number(tradeBudgetUsed(budgetRaw.data, now)) / 1e6,
+          cap: ((Math.max(0, Number(live.margin.equity)) / 1e6) * (reduceOnlyChoice || vault.status === "WindingDown" ? TOTAL_BUDGET_BPS : OPENING_BUDGET_BPS)) / 10_000,
         }
       : null;
 
@@ -299,8 +301,8 @@ function TradePanel({
     {
       key: "budget",
       label: reduceOnly
-        ? "Counts toward today's allowance for fills away from the mark; reducing is never blocked"
-        : "Fills away from the mark stay within today's allowance (0.5% of the vault)",
+        ? "Fills away from the mark stay within 1% of the vault over 24 hours (closing trades get a reserve above the 0.5% opening limit)"
+        : "Fills away from the mark stay within 0.5% of the vault over 24 hours",
       detail: budget ? `Used ${formatUsd(budget.used)} of ${formatUsd(budget.cap)} in the last 24 hours` : undefined,
     },
   ];

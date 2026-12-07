@@ -74,7 +74,31 @@ export function findVaultPhusd(vault: PublicKey, programId = PROGRAM_ID): Public
 /** Phoenix trader account for an authority: PDA ["trader", authority, [0, 0]] under Phoenix. */
 /** The vault's trade-budget account: the daily cap on fills away from the mark. */
 export function findTradeBudget(vault: PublicKey, programId = PROGRAM_ID): PublicKey {
-  return PublicKey.findProgramAddressSync([Buffer.from("budget"), vault.toBuffer()], programId)[0];
+  return PublicKey.findProgramAddressSync([Buffer.from("trade_budget"), vault.toBuffer()], programId)[0];
+}
+
+/** Opening trades stop at 0.5% of the vault; closing trades may use up to 1% (same as the program). */
+export const OPENING_BUDGET_BPS = 50;
+export const TOTAL_BUDGET_BPS = 100;
+const BUDGET_HOURS = 25;
+
+/**
+ * Cost (micro-USD) of fills away from the mark that the program still counts at `nowSec`: hourly
+ * buckets for the current hour and the 24 before it. Layout: 8 discriminator, 32 vault, i64 hour,
+ * 25 x u64 buckets, u8 bump.
+ */
+export function tradeBudgetUsed(data: Uint8Array | null, nowSec: number): bigint {
+  if (!data || data.length < 48 + BUDGET_HOURS * 8) return 0n;
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const lastHour = Number(view.getBigInt64(40, true));
+  const nowHour = Math.floor(nowSec / 3600);
+  let used = 0n;
+  for (let i = 0; i < BUDGET_HOURS; i++) {
+    // Bucket i holds the most recent hour h <= lastHour with h % 25 == i.
+    const h = lastHour - (((lastHour - i) % BUDGET_HOURS) + BUDGET_HOURS) % BUDGET_HOURS;
+    if (nowHour - h < BUDGET_HOURS) used += view.getBigUint64(48 + i * 8, true);
+  }
+  return used;
 }
 
 export function findTraderAccount(authority: PublicKey): PublicKey {
@@ -367,7 +391,7 @@ export const PROGRAM_ERRORS: { name: string; message: string }[] = [
   { name: "BelowMinimumDeposit", message: "Deposits must be at least 1 USDC" },
   { name: "UnwindIncomplete", message: "Phoenix couldn't close your whole share of the position inside the price band; nothing was changed" },
   { name: "SlippageExceeded", message: "The payout would be below the minimum you set; nothing was changed" },
-  { name: "TradeBudgetExceeded", message: "This trade would exceed the vault's daily limit on fills away from the mark" },
+  { name: "TradeBudgetExceeded", message: "This trade would push what fills away from the mark cost the vault in the last 24 hours past its limit" },
 ];
 
 /** Turn a custom program error code (e.g. 0x1773) into a readable message, if it is one of ours. */
