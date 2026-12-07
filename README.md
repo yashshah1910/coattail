@@ -2,7 +2,7 @@
 
 **Trade alongside a caller without handing them your money.**
 
-**Live demo:** https://coattail-seven.vercel.app — three seeded vaults on a copy of a Solana mainnet fork. Open [a vault as the follower](https://coattail-seven.vercel.app/vault/2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD?as=follower) or [its caller console](https://coattail-seven.vercel.app/vault/2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD/caller?as=caller) and deposit, trade or withdraw: each transaction runs the real Coattail program and Phoenix's mainnet programs in a sandbox kept for your browser. Move SOL ±5% or skip a day ahead from the banner (Phoenix's oracles report the new price and the market makers re-quote around it) to see profit, the high-water mark and profit share play out. Try breaking a rule (a trade above the leverage cap, a limit outside the band) to see the program refuse it. Telegram: [@CoattailVaultsBot](https://t.me/CoattailVaultsBot).
+**Live demo:** https://coattail-seven.vercel.app ([five-minute tour](https://coattail-seven.vercel.app/tour)) — three seeded vaults on a copy of a Solana mainnet fork. Open [a vault as the follower](https://coattail-seven.vercel.app/vault/2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD?as=follower) or [its caller console](https://coattail-seven.vercel.app/vault/2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD/caller?as=caller) and deposit, trade or withdraw: each transaction runs the real Coattail program and Phoenix's mainnet programs in a sandbox kept for your browser. Move SOL ±5% or skip a day ahead from the banner (Phoenix's oracles report the new price and the market makers re-quote around it) to see profit, the high-water mark and profit share play out. Try breaking a rule (a trade above the leverage cap, a limit outside the band) to see the program refuse it. Telegram: [@CoattailVaultsBot](https://t.me/CoattailVaultsBot).
 
 Coattail is a vault program for [Phoenix](https://phoenix.trade) perpetuals on Solana. A trader (the *caller*) runs a vault; followers deposit USDC and own shares of it. Every trade the caller makes is one trade for the whole vault, so the caller and every follower always get the same fill at the same moment.
 
@@ -97,7 +97,7 @@ Every `trade` call runs these steps in one Solana transaction. If any step fails
 |---|---|
 | Vault program (`programs/coattail`) | Done: create, deposit, withdraw, trade, exit notice, profit share |
 | Accounting unit tests | 19 passing (`cargo test -p coattail --lib`) |
-| Integration tests against Phoenix's mainnet programs in LiteSVM | 20 passing (`scripts/test.sh`, also run in CI) |
+| Integration tests against Phoenix's mainnet programs in LiteSVM | 21 passing (`scripts/test.sh`, also run in CI) |
 | Web app (`app/`) | Done: vault list, vault page (summary, tabs, what-if simulator, caller profile with verified accounts, wallet-signed discussion, optional Claude assistant) with each follower's profit and loss, portfolio across vaults, deposit/withdraw, caller console with live check rail and a max-size-within-cap helper, create vault with term-sheet preview |
 | Follow Blink (Solana Actions) | Done; the deposit transaction it builds simulates successfully on the fork |
 | CI (program unit tests, app lint/typecheck/tests/build) | Runs on every push |
@@ -111,12 +111,13 @@ Integration tests load the real Phoenix, Ember and Hawkeye program binaries from
 - a follower who deposits 4,000 USDC and stays through a 10% SOL rally on a 10 SOL long withdraws 4,089.11 USDC, after Phoenix fees, the 0.1% entry and exit spread and the caller's 20% profit share; the caller's share count grows only because of that profit
 - the caller can't withdraw without announcing an exit, can't withdraw before the notice period ends, and must keep 10% of the vault while followers remain; a winding-down vault takes no new deposits
 - a withdrawal asking for more than its slice is worth is refused (`SlippageExceeded`); with no liquidity inside the band the withdrawal is refused (`UnwindIncomplete`) and the position and shares are unchanged
-- mandates below the floors (a 1% stake, a one-minute notice) are refused
+- mandates below the floors (a 1% stake, an exit notice under 24 hours) are refused
 - round trips at the band edge are refused once their cost versus the mark passes 0.5% of the vault in 24 hours (`TradeBudgetExceeded`), and allowed again once those fills are a day old
 - closing a position against the caller's own bids at the band edge is stopped at 1% of the vault, before the position is gone (reduce-only trades are not a way around the cap)
 - arena accounts not owned by Phoenix are refused, and a new vault's PhUSD mint, global vault, perp asset map, withdrawal queue and Ember accounts must match Phoenix's global configuration and Ember's own PDAs
 - closing a withdrawer's slice may cost at most 0.5% by default, whatever minimum payout the client sends (refused with `UnwindTooCostly` against band-edge bids); a withdrawer who explicitly allows up to the band can still leave, and arena accounts that aren't Phoenix's own trader index and buffer are refused
-- a trade that follows any instruction other than compute-budget, System or Coattail in its transaction is refused (`TradeNotAlone`), and deposits and withdrawals leave a 0.1% spread in the vault for the other holders
+- a trade that follows anything but compute-budget instructions in its transaction is refused (`TradeNotAlone`), including another Coattail instruction, and deposits and withdrawals leave a 0.1% spread in the vault for the other holders
+- a flat vault can be wound down for good after its exit notice (`close_vault`): no more trades or deposits, the caller can take the whole stake, and followers still withdraw; it is refused before the notice ends (`NoticePeriodActive`) or while a position is open (`PositionOpen`)
 - a withdrawal with no trades returns the full deposit less at most Phoenix's fee, charged once
 
 ## Run the demo on a mainnet fork
@@ -165,6 +166,8 @@ Callers can add a name, bio and social accounts to their vault, signed by the ca
 
 ## Security model and known limits
 
+The path to holding real money (audit, multisig and timelocked upgrades, Phoenix onboarding, beta limits) is in [docs/MAINNET.md](docs/MAINNET.md).
+
 What the program guarantees, and where it stops. Unaudited; do not use with funds you can't lose.
 
 **Enforced on-chain**
@@ -174,7 +177,7 @@ What the program guarantees, and where it stops. Unaudited; do not use with fund
 - Withdrawals close the withdrawer's pro-rata slice of the open position first (reduce-only, inside the band) and charge that cost to the withdrawer. If Phoenix can't close the whole slice inside the band, the withdrawal reverts (`UnwindIncomplete`), so remaining holders keep the same leverage and value per share. The withdrawer passes `min_usdc_out`; a payout below it reverts (`SlippageExceeded`). Phoenix's withdrawal fee comes out of the payout; a queued or shortened withdrawal reverts.
 - Stray USDC/PhUSD in the vault's token accounts is swept into Phoenix before pricing, so donations can't block the last withdrawal.
 - 1 USDC minimum deposit (no dust share inflation or cooldown griefing). Vault capacity = caller stake / minimum stake.
-- Mandate floors: the minimum caller stake is at least 5% (so a vault is at most 20x the caller's money), the exit notice at least 1 hour, leverage at most 10x, the price band at most 1%.
+- Mandate floors: the minimum caller stake is at least 5% (so a vault is at most 20x the caller's money), the exit notice at least 24 hours, leverage at most 10x, the price band at most 1%.
 - Caller exit needs notice; while winding down the vault only reduces risk and takes no deposits.
 
 **Known limits**
@@ -183,8 +186,8 @@ What the program guarantees, and where it stops. Unaudited; do not use with fund
 - Phoenix arena accounts passed to the program must be owned by Phoenix, and at creation every Phoenix and Ember account a vault will use is checked against Phoenix's global configuration and Ember's PDAs.
 - **Withdrawals pay for closing their own slice.** Each withdrawal names a minimum payout and a limit on what closing its slice may cost (`max_unwind_bps`; 0 means the program's 0.5% default, never more than the band). The app uses the 0.5% default unless the withdrawer chooses to allow the full band. So resting orders at the band edge can take at most that limit from a withdrawer's slice, on top of the trade cap above.
 - **Deposits and withdrawals are priced at Phoenix's mark.** If the mark lagged the market, someone could deposit just before a known move and withdraw after it at the other holders' expense. Each deposit and withdrawal therefore leaves a 0.1% spread in the vault for the other holders (not for the very first deposit or the last holder out), so such a round trip has to beat 0.2% plus Phoenix's fee. The high-water mark rises with the spread, so the caller's profit share never applies to it. There is no lockup: shares are ordinary tokens, and a per-wallet lockup would be bypassed by moving them.
-- **Nothing earlier in a transaction can move the mark a trade is measured against.** The cost cap compares each fill with the mark read just before the order, so `trade` reads the instructions sysvar and refuses to run after anything but compute-budget, System or Coattail instructions (`TradeNotAlone`); any other program could reach Phoenix through a CPI.
-- **There is no instruction to close a vault.** While followers remain the caller keeps their minimum stake; followers can always leave on their own. A wind-down instruction that unwinds the position and pays everyone out is planned before mainnet.
+- **Within a transaction, nothing before a trade can move the mark it is measured against.** The cost cap compares each fill with the mark read just before the order, so `trade` reads the instructions sysvar and refuses to run after anything but compute-budget instructions (`TradeNotAlone`); any other program, Coattail included (a trade on another vault in the same market), could reach Phoenix. Earlier transactions in the same block or bundle are out of reach of an on-chain check: a caller who moves Phoenix's mark in a preceding transaction is limited only by Phoenix's own mark rules (it blends oracle prices with the book, clamped) and the 1% band.
+- **Winding down.** After an announced exit and its notice period, once the caller has closed the position, `close_vault` ends trading and deposits for good. Followers keep withdrawing whenever they like (with nothing to unwind, nothing can stop them) and the caller's minimum stake is released.
 - The caller lockup covers the caller's stake. Money the caller holds through another wallet as a follower is just a follower's: it can leave any time, like everyone else's.
 - Withdrawals depend on Phoenix: a slice that can't close inside the band, a queued Phoenix withdrawal, or a payout under the follower's minimum makes the withdrawal revert until conditions allow it.
 - NAV uses Phoenix's mark (via Hawkeye); deposits and withdrawals price at the mark in that slot.

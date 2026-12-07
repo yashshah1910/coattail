@@ -37,7 +37,11 @@ export function DemoBanner() {
     <div className="border-b border-caution/30 bg-caution-soft">
       <p className="mx-auto max-w-6xl px-4 py-2 text-sm leading-relaxed text-ink sm:px-6">
         <span className="font-medium text-caution">Sandbox demo.</span> Deposits, trades and withdrawals run the real Coattail
-        and Phoenix programs against a copy of a Solana mainnet fork, in this browser only. Try it as the{" "}
+        and Phoenix programs against a copy of a Solana mainnet fork, in this browser only.{" "}
+        <a className="font-medium underline underline-offset-2" href="/tour">
+          Take the five-minute tour
+        </a>
+        , or try it as the{" "}
         {/* Full page loads on purpose: switching demo wallet reconnects the wallet provider. */}
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a className="font-medium underline underline-offset-2" href="/vault/2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD?as=follower">

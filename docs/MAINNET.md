@@ -1,0 +1,39 @@
+# Mainnet launch checklist
+
+What has to be true before Coattail holds real money, in the order it would be done. Items marked done are in this repository today.
+
+## 1. The program
+
+- [x] Every rule the README claims is enforced on-chain and covered by an integration test against Phoenix's mainnet programs (`scripts/test.sh`, run in CI).
+- [x] No admin instruction; nobody can move deposits or change a vault's rules through the program.
+- [x] Wind-down path: after an exit's notice period and with the position flat, `close_vault` ends trading and deposits for good; followers keep withdrawing and the caller's minimum stake is released.
+- [x] Exit notice of at least 24 hours.
+- [ ] Independent audit of the program, including the hand-encoded Phoenix, Ember and Hawkeye CPIs and every fixed byte offset read from Phoenix accounts (`programs/coattail/src/phoenix.rs`).
+- [ ] Beta limits for the first weeks: a maximum vault size and a maximum number of vaults, removed by an upgrade once the program has run without incident.
+- [ ] Verifiable build (`solana-verify build`), with the hash published next to the program address so anyone can check the deployed code is this repository.
+
+## 2. Upgrade authority
+
+- [ ] During the beta, the upgrade authority is a Squads multisig with a timelock long enough for followers to withdraw before any upgrade lands (at least the 24-hour exit notice).
+- [ ] After the beta, the upgrade authority is removed: `solana program set-upgrade-authority <PROGRAM_ID> --final`. From then on the code can't change either.
+
+## 3. Phoenix
+
+- [ ] Written confirmation from Phoenix that a vault's trader account (owned by a program PDA, which can't sign Phoenix's onboarding flow) can be registered and given trading capabilities, and the process for each new vault.
+- [ ] Agreement on account layout stability, or a release channel to hear about Phoenix upgrades before they ship. Coattail checks discriminators and asset ids before reading fixed offsets, so a layout change makes trades fail rather than misread, but vaults would be stuck until Coattail is updated.
+- [ ] Mainnet market list: start with SOL-PERP only; add markets one at a time after checking their tick sizes and liquidity inside the price bands.
+
+## 4. The app
+
+- [ ] Demo wallet off; real wallets only (Phantom, Solflare, Backpack), with a paid RPC provider.
+- [ ] Caller profiles and comments in a database (they are a JSON file in the demo), still signed by the wallet that wrote them.
+- [ ] Telegram alerts for followers: exit notices, large trades and leverage changes, with subscriptions stored server-side.
+- [ ] Monitoring: each vault's NAV, leverage and cost-cap usage, with alerts when a vault approaches its limits.
+- [ ] Terms of use and blocking for restricted jurisdictions.
+
+## 5. Running it
+
+There is no admin instruction, so there is nothing an operator can do to any vault's money, in an incident or otherwise. An incident plan is therefore about telling people and, while the multisig still holds the upgrade authority, shipping a fix through the timelock:
+
+1. Post on the site banner, in Telegram and on X: what happened and what followers should do (usually: withdraw).
+2. If a fix is needed, propose the upgrade to the multisig; it lands only after the timelock, which gives everyone time to leave first.
