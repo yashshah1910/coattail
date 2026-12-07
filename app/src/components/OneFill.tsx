@@ -116,7 +116,7 @@ export function OneFill() {
             animate={{ opacity: stage >= 2 ? 1 : 0, scale: stage >= 2 ? 1 : 0.85 }}
             transition={{ duration: 0.2 }}
           >
-            <span className="block whitespace-nowrap rounded bg-accent px-1.5 py-0.5 text-[0.6875rem] font-semibold tabular text-on-accent sm:px-2 sm:py-1 sm:text-xs">
+            <span className="block whitespace-nowrap rounded bg-accent-fill px-1.5 py-0.5 text-[0.6875rem] font-semibold tabular text-on-accent sm:px-2 sm:py-1 sm:text-xs">
               <span className="hidden sm:inline">Filled </span>${order.fill.toFixed(2)}
             </span>
           </motion.div>

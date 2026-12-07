@@ -101,7 +101,7 @@ export function VaultView({ address }: { address: string }) {
 
       <a
         href="#follow"
-        className="mt-4 flex h-11 items-center justify-center rounded-md bg-accent text-sm font-medium text-on-accent hover:bg-accent-strong lg:hidden"
+        className="mt-4 flex h-11 items-center justify-center rounded-md bg-accent-fill text-sm font-medium text-on-accent hover:bg-accent-fill-hover lg:hidden"
       >
         {vault.status === "Active" ? "Deposit or withdraw" : "Withdraw"}
       </a>

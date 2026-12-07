@@ -17,7 +17,7 @@ export function PrimaryCta({ href, children, size = "lg" }: { href: string; chil
       onMouseLeave={() => setOn(false)}
       onFocus={() => setOn(true)}
       onBlur={() => setOn(false)}
-      className={`group relative inline-flex items-center gap-3 overflow-hidden rounded-md bg-accent font-medium text-on-accent shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition-colors hover:bg-accent-strong ${
+      className={`group relative inline-flex items-center gap-3 overflow-hidden rounded-md bg-accent-fill font-medium text-on-accent shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition-colors hover:bg-accent-fill-hover ${
         size === "xl" ? "h-14 pl-5 pr-6 text-lg" : "h-12 pl-4 pr-5 text-base"
       }`}
     >

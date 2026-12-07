@@ -13,7 +13,7 @@ export default function NotFound() {
       <p className="mt-2 text-ink-2">Check the address, or go back to the list of vaults on this network.</p>
       <Link
         href="/vaults"
-        className="mt-6 inline-flex h-11 items-center rounded-md bg-accent px-5 font-medium text-on-accent transition-colors hover:bg-accent-strong"
+        className="mt-6 inline-flex h-11 items-center rounded-md bg-accent-fill px-5 font-medium text-on-accent transition-colors hover:bg-accent-fill-hover"
       >
         See all vaults
       </Link>

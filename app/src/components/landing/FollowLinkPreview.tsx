@@ -100,7 +100,7 @@ export function FollowLinkPreview() {
                   aria-hidden
                   className={cx(
                     "flex size-7 items-center justify-center rounded-full border text-xs tabular transition-colors duration-300",
-                    active ? "border-accent bg-accent text-on-accent" : done ? "border-accent text-accent-strong" : "border-line-strong text-ink-3",
+                    active ? "border-accent bg-accent-fill text-on-accent" : done ? "border-accent text-accent-strong" : "border-line-strong text-ink-3",
                   )}
                 >
                   {i + 1}
@@ -178,7 +178,7 @@ export function FollowLinkPreview() {
               aria-hidden
               className={cx(
                 "flex size-8 items-center justify-center rounded-full transition-colors duration-200",
-                phase === 1 && typed === LINK.length ? "bg-accent text-on-accent" : "bg-raised text-ink-3",
+                phase === 1 && typed === LINK.length ? "bg-accent-fill text-on-accent" : "bg-raised text-ink-3",
               )}
             >
               <svg viewBox="0 0 16 16" className="size-4">
@@ -247,9 +247,9 @@ function BlinkCard({ phase, reduce }: { phase: Phase; reduce: boolean }) {
                   key={a}
                   className={cx(
                     "flex h-9 items-center justify-center rounded-md text-sm font-medium transition-[transform,background-color,color] duration-150",
-                    isPick && pressing ? "scale-[0.96] bg-accent-strong text-on-accent" : "",
+                    isPick && pressing ? "scale-[0.96] bg-accent-fill-hover text-on-accent" : "",
                     isPick && deposited ? "bg-gain-soft text-gain" : "",
-                    !(isPick && (pressing || deposited)) ? "bg-accent text-on-accent" : "",
+                    !(isPick && (pressing || deposited)) ? "bg-accent-fill text-on-accent" : "",
                     deposited && !isPick ? "opacity-40" : "",
                   )}
                 >

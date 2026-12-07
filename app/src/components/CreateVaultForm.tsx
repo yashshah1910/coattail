@@ -326,7 +326,7 @@ function NextSteps({ vault, trader, tx }: { vault: PublicKey; trader: PublicKey;
           </p>
           <Link
             href={`/vault/${vault.toBase58()}/caller`}
-            className="mt-3 inline-flex h-10 items-center rounded-md bg-accent px-4 text-sm font-medium text-on-accent hover:bg-accent-strong"
+            className="mt-3 inline-flex h-10 items-center rounded-md bg-accent-fill px-4 text-sm font-medium text-on-accent hover:bg-accent-fill-hover"
           >
             Open the caller console
           </Link>

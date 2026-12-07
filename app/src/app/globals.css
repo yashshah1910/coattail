@@ -13,12 +13,15 @@
   --raised: #171a21;
   --ink: #e7e9ee;
   --ink-2: #8b93a1;
-  --ink-3: #5c6370;
+  --ink-3: #7a8290;
   --line: #1f232b;
   --line-strong: #2c313b;
 
   --accent: #4f7cff;
   --accent-strong: #7397ff;
+  /* Fill behind white text: the accent darkened to 5.1:1 against white (the accent itself is 3.7:1). */
+  --accent-fill: #3864e6;
+  --accent-fill-hover: #2c55d2;
   --on-accent: #ffffff;
   --accent-soft: rgba(79, 124, 255, 0.12);
 
@@ -44,6 +47,8 @@
   --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
+  --color-accent-fill: var(--accent-fill);
+  --color-accent-fill-hover: var(--accent-fill-hover);
   --color-on-accent: var(--on-accent);
   --color-accent-soft: var(--accent-soft);
   --color-gain: var(--gain);

@@ -24,7 +24,7 @@ export function Button({ variant = "primary", size = "md", busy, className, chil
       className={cx(
         "inline-flex items-center justify-center gap-2 rounded-md font-medium transition-[background-color,border-color,color,transform] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50",
         size === "lg" ? "h-12 px-5 text-base" : "h-10 px-4 text-sm",
-        variant === "primary" && "bg-accent text-on-accent hover:bg-accent-strong",
+        variant === "primary" && "bg-accent-fill text-on-accent hover:bg-accent-fill-hover",
         variant === "secondary" && "border border-line-strong text-ink hover:border-ink-2",
         variant === "quiet" && "text-ink-2 hover:text-ink",
         variant === "danger" && "border border-loss/40 bg-surface text-loss hover:bg-loss-soft",

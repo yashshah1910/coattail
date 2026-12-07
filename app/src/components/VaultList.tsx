@@ -79,7 +79,7 @@ export function VaultList() {
         <p className="mt-1 text-sm text-ink-2">Callers create a vault, add their stake, and then followers can join.</p>
         <Link
           href="/create"
-          className="mt-4 inline-flex h-10 items-center rounded-md bg-accent px-4 text-sm font-medium text-on-accent hover:bg-accent-strong"
+          className="mt-4 inline-flex h-10 items-center rounded-md bg-accent-fill px-4 text-sm font-medium text-on-accent hover:bg-accent-fill-hover"
         >
           Create the first vault
         </Link>
