@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import { useId } from "react";
 
 import { explorerTxUrl } from "@/lib/tx";
@@ -21,10 +22,10 @@ export function Button({ variant = "primary", size = "md", busy, className, chil
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex items-center justify-center gap-2 rounded-md font-medium transition-[background-color,border-color,color,transform] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50",
         size === "lg" ? "h-12 px-5 text-base" : "h-10 px-4 text-sm",
         variant === "primary" && "bg-accent text-on-accent hover:bg-accent-strong",
-        variant === "secondary" && "border border-line bg-surface text-ink hover:border-ink-2",
+        variant === "secondary" && "border border-line-strong text-ink hover:border-ink-2",
         variant === "quiet" && "text-ink-2 hover:text-ink",
         variant === "danger" && "border border-loss/40 bg-surface text-loss hover:bg-loss-soft",
         className,
@@ -61,7 +62,7 @@ export function Panel({
   as?: "section" | "div" | "aside";
 }) {
   return (
-    <Tag className={cx("rounded-xl border border-line bg-surface", className)}>
+    <Tag className={cx("rounded-lg border border-line bg-surface", className)}>
       {title ? (
         <header className="flex items-start justify-between gap-4 px-5 pt-5 sm:px-6">
           <div>
@@ -80,8 +81,8 @@ export function Chip({ children, tone = "neutral" }: { children: React.ReactNode
   return (
     <span
       className={cx(
-        "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium tabular",
-        tone === "neutral" ? "border-line text-ink-2" : "border-transparent bg-accent-soft text-accent",
+        "inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular",
+        tone === "neutral" ? "border-line-strong text-ink-2" : "border-transparent bg-accent-soft text-accent-strong",
       )}
     >
       {children}
@@ -94,11 +95,11 @@ export function StatusBadge({ status }: { status: "Active" | "WindingDown" }) {
   return (
     <span
       className={cx(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold",
-        active ? "bg-accent-soft text-accent" : "bg-caution-soft text-caution",
+        "inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs font-medium",
+        active ? "text-gain" : "bg-caution-soft text-caution",
       )}
     >
-      <span aria-hidden className={cx("size-1.5 rounded-full", active ? "bg-accent" : "bg-caution")} />
+      <span aria-hidden className={cx("size-1.5 rounded-full", active ? "bg-gain" : "bg-caution animate-pulse")} />
       {active ? "Active" : "Winding down"}
     </span>
   );
@@ -135,11 +136,13 @@ export function Meter({ value, label, tone = "accent" }: { value: number; label:
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(pct)}
-      className="h-2 w-full overflow-hidden rounded-full bg-sunken"
+      className="h-1.5 w-full overflow-hidden rounded-sm bg-line"
     >
-      <div
-        className={cx("h-full rounded-full", tone === "accent" ? "bg-accent" : "bg-caution")}
-        style={{ width: `${pct}%` }}
+      <motion.div
+        className={cx("h-full rounded-sm", tone === "accent" ? "bg-ink-2" : "bg-caution")}
+        initial={false}
+        animate={{ width: `${pct}%` }}
+        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
       />
     </div>
   );
@@ -187,7 +190,7 @@ export function Field({
 }
 
 export const inputClass =
-  "tabular block h-11 w-full rounded-md border border-line bg-paper px-3 text-base text-ink placeholder:text-ink-2/60 focus:border-accent focus:outline-none focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60";
+  "tabular block h-11 w-full rounded-md border border-line-strong bg-sunken px-3 text-base text-ink placeholder:text-ink-3 transition-colors hover:border-ink-3 focus:border-accent focus:outline-none focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60";
 
 export type TxState =
   | { kind: "idle" }
@@ -198,13 +201,17 @@ export type TxState =
 export function TxNotice({ state }: { state: TxState }) {
   if (state.kind === "idle") return null;
   return (
-    <div
+    <motion.div
+      key={state.kind + state.message}
+      initial={{ opacity: 0, y: -4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       role={state.kind === "error" ? "alert" : "status"}
       className={cx(
-        "mt-3 rounded-md px-3 py-2 text-sm leading-relaxed",
-        state.kind === "error" && "bg-loss-soft text-loss",
-        state.kind === "done" && "bg-accent-soft text-accent",
-        state.kind === "pending" && "bg-sunken text-ink-2",
+        "mt-3 rounded-md border px-3 py-2 text-sm leading-relaxed",
+        state.kind === "error" && "border-loss/30 bg-loss-soft text-loss",
+        state.kind === "done" && "border-gain/30 bg-gain-soft text-gain",
+        state.kind === "pending" && "border-line bg-sunken text-ink-2",
       )}
     >
       {state.message}
@@ -216,7 +223,7 @@ export function TxNotice({ state }: { state: TxState }) {
           </a>
         </>
       ) : null}
-    </div>
+    </motion.div>
   );
 }
 
@@ -232,7 +239,7 @@ export function Segmented<T extends string>({
   label: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col rounded-lg bg-sunken p-1">
+    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col rounded-md border border-line bg-sunken p-0.5">
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -244,11 +251,18 @@ export function Segmented<T extends string>({
             disabled={o.disabled}
             onClick={() => onChange(o.value)}
             className={cx(
-              "h-9 rounded-md text-sm font-medium transition-colors disabled:opacity-40",
-              on ? "bg-surface text-ink shadow-[0_1px_0_var(--line)]" : "text-ink-2 hover:text-ink",
+              "relative h-9 rounded text-sm font-medium transition-colors disabled:opacity-40",
+              on ? "text-ink" : "text-ink-2 hover:text-ink",
             )}
           >
-            {o.label}
+            {on ? (
+              <motion.span
+                layoutId={`seg-${label}`}
+                className="absolute inset-0 rounded border border-line-strong bg-raised"
+                transition={{ type: "spring", visualDuration: 0.25, bounce: 0 }}
+              />
+            ) : null}
+            <span className="relative">{o.label}</span>
           </button>
         );
       })}
@@ -258,7 +272,7 @@ export function Segmented<T extends string>({
 
 export function Address({ value, className }: { value: string; className?: string }) {
   return (
-    <span className={cx("break-all font-medium tabular", className)} title={value}>
+    <span className={cx("chain break-all text-ink", className)} title={value}>
       {value}
     </span>
   );
