@@ -92,7 +92,7 @@ export function DepositWithdraw({
   const balance = mode === "deposit" ? usdcBal : shareBal;
 
   return (
-    <section id="follow" aria-labelledby="dw-title" className="scroll-mt-32 rounded-xl border border-line bg-surface p-5 sm:p-6">
+    <section id="follow" aria-labelledby="dw-title" className="scroll-mt-32 rounded-lg border border-line bg-surface p-5 sm:p-6">
       <h2 id="dw-title" className="text-base font-semibold">
         Follow this vault
       </h2>
@@ -125,7 +125,7 @@ export function DepositWithdraw({
                 {balance > 0n ? (
                   <button
                     type="button"
-                    className="font-medium text-accent underline underline-offset-2"
+                    className="font-medium text-accent-strong underline underline-offset-2"
                     onClick={() => setAmount(formatUnits(balance, USDC_DECIMALS))}
                   >
                     Use max
@@ -163,7 +163,7 @@ export function DepositWithdraw({
       {isCaller ? (
         <p className="mt-4 border-t border-line pt-4 text-sm leading-relaxed text-ink-2">
           You are this vault&rsquo;s caller. Deposits here count as follower shares, not your stake.{" "}
-          <Link className="font-medium text-accent underline underline-offset-2" href={`/vault/${vault.address.toBase58()}/caller`}>
+          <Link className="font-medium text-accent-strong underline underline-offset-2" href={`/vault/${vault.address.toBase58()}/caller`}>
             Open the caller console
           </Link>
         </p>
