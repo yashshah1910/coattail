@@ -59,7 +59,9 @@ export async function vaultFacts(address: PublicKey, wallet: PublicKey | null, s
   const md = vault.mandate;
   const lines: string[] = [];
   lines.push(`Vault ${address.toBase58()} on ${marketLabel(vault.phoenix.market)} (Phoenix perpetual futures).`);
-  lines.push(`Status: ${vault.status === "Active" ? "active, taking deposits" : "winding down: the caller announced an exit; reduce-only trading, no new deposits"}.`);
+  lines.push(
+    `Status: ${vault.status === "Active" ? "active, taking deposits" : vault.status === "Closed" ? "closed for good after the caller's exit: flat, no trading, no deposits; followers withdraw whenever they like" : "winding down: the caller announced an exit; reduce-only trading, no new deposits"}.`,
+  );
   if (vault.status === "WindingDown") {
     lines.push(`Caller may withdraw after ${new Date(Number(vault.callerUnlockTs) * 1000).toISOString()}.`);
   }

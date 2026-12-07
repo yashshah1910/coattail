@@ -94,10 +94,10 @@ function rulesFor(v: Vault): Rule[] {
     },
     {
       key: "withdraw",
-      value: "Any time",
-      statement: <>Followers can withdraw their pro-rata share at any time, at the current NAV, as long as Phoenix can close their slice of any open trade inside the price band. They set the least they&rsquo;ll accept; anything less and nothing happens.</>,
+      value: "No lockup",
+      statement: <>Followers can withdraw their pro-rata share whenever Phoenix can close their slice of any open trade inside the price band, less a 0.1% exit spread kept for the other holders. They set the least they&rsquo;ll accept and the most closing their slice may cost (0.5% unless they allow the full band); otherwise nothing happens.</>,
       stops: "Funds being trapped or gated by the caller.",
-      enforced: "Limited only by free collateral on Phoenix (InsufficientFreeCollateral).",
+      enforced: "The caller can't block a withdrawal. It can fail, changing nothing, if the book inside the band can't take the slice (UnwindIncomplete), closing it would cost more than allowed (UnwindTooCostly), the payout is below the minimum (SlippageExceeded), or Phoenix queues it (WithdrawalQueued).",
     },
     {
       key: "fill",

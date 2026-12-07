@@ -48,7 +48,8 @@ export function DepositWithdraw({
   const shareBal = useTokenBalance(owner, vault.shareMint, refreshKey);
   // Price shares the way the program will: after any profit share due in this same transaction.
   const nps = live ? navPerShareAfterFee(vault, live.nav, live.totalShares) : 1;
-  const winding = vault.status === "WindingDown";
+  // No new deposits once the caller has announced an exit or closed the vault.
+  const winding = vault.status !== "Active";
   const isCaller = !!owner && owner.equals(vault.caller);
 
   // Everything this wallet holds: follower shares, plus the caller's stake kept in vault state.

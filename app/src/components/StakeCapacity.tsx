@@ -58,7 +58,9 @@ export function StakeCapacity({ vault, live }: { vault: Vault; live: LiveState |
               ? "Followers can deposit once the caller adds their stake."
               : pending
                 ? "Reading the vault's room for deposits…"
-              : vault.status === "WindingDown"
+              : vault.status === "Closed"
+                ? "This vault is closed for good. Followers can withdraw whenever they like."
+                : vault.status === "WindingDown"
                 ? "Closed to new deposits while the caller exits."
                 : `Room for about ${formatUsdc(value(room, nps))} more of deposits, out of ${formatUsdc(value(cap, nps))}.`}
           </dd>

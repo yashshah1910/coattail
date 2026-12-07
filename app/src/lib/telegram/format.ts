@@ -8,7 +8,7 @@ export type VaultSummary = {
   address: string;
   market: string;
   callerName: string | null;
-  status: "Active" | "WindingDown";
+  status: "Active" | "WindingDown" | "Closed";
   /** Value per share minus 1, or null when Phoenix couldn't be read. */
   sinceLaunch: number | null;
   valueUsd: number | null;
@@ -32,7 +32,7 @@ function who(v: VaultSummary): string {
 export function vaultLine(v: VaultSummary, i: number): string {
   const perf = v.sinceLaunch === null ? "value unavailable" : `${pct(v.sinceLaunch)} since launch`;
   const value = v.valueUsd === null ? "" : `, ${formatUsd(v.valueUsd)} in the vault`;
-  const closed = v.status === "WindingDown" ? " (closing)" : "";
+  const closed = v.status === "WindingDown" ? " (closing)" : v.status === "Closed" ? " (closed)" : "";
   return `${i + 1}. <b>${escapeHtml(v.market)}</b> by ${who(v)}${closed}: ${perf}${value}`;
 }
 
@@ -52,7 +52,7 @@ export function vaultList(vaults: VaultSummary[]): string {
 export function vaultCard(v: VaultSummary): string {
   const m = v.mandate;
   const lines = [
-    `<b>${escapeHtml(v.market)} vault by ${who(v)}</b>${v.status === "WindingDown" ? "\nThe caller announced an exit; no new deposits." : ""}`,
+    `<b>${escapeHtml(v.market)} vault by ${who(v)}</b>${v.status === "WindingDown" ? "\nThe caller announced an exit; no new deposits." : v.status === "Closed" ? "\nClosed for good; followers can withdraw." : ""}`,
     "",
     v.valueUsd === null ? "Value: unavailable right now" : `Value: ${formatUsd(v.valueUsd)}`,
     v.sinceLaunch === null ? null : `Since launch: ${pct(v.sinceLaunch)} per share`,

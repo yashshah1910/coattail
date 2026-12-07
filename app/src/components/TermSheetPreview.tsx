@@ -31,9 +31,9 @@ export function TermSheetPreview({ mandate, market }: { mandate: Mandate; market
     },
     { text: "Notice before you can withdraw", value: notice >= 60 ? formatDuration(notice) : "too short", valid: notice >= L.callerNoticeSecs.min },
     { text: "Your share of gains above the high-water mark", value: `${fmt(fee)}%`, valid: ok(mandate.profitShareBps, L.profitShareBps.min, L.profitShareBps.max) },
-    { text: "Followers withdraw their share whenever they like", value: "Any time", valid: true },
+    { text: "Followers withdraw whenever the market can take their slice; you can't stop them", value: "No lockup", valid: true },
     { text: "One order for everyone; same fill as you", value: "Same fill", valid: true },
-    { text: "Nobody can change these rules or move deposits through the program", value: "No admin", valid: true },
+    { text: "No admin instruction can change these rules or move deposits (the program is upgradeable until mainnet launch)", value: "No admin", valid: true },
   ];
 
   return (

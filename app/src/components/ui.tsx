@@ -91,8 +91,15 @@ export function Chip({ children, tone = "neutral" }: { children: React.ReactNode
   );
 }
 
-export function StatusBadge({ status }: { status: "Active" | "WindingDown" }) {
+export function StatusBadge({ status }: { status: "Active" | "WindingDown" | "Closed" }) {
   const active = status === "Active";
+  if (status === "Closed")
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-md bg-sunken px-1.5 py-0.5 text-xs font-medium text-ink-2">
+        <span aria-hidden className="size-1.5 rounded-full bg-ink-3" />
+        Closed
+      </span>
+    );
   return (
     <span
       className={cx(

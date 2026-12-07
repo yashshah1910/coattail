@@ -12,6 +12,7 @@ import {
   SIDE_BID,
   callerDepositIx,
   callerWithdrawIx,
+  closeVaultIx,
   findTradeBudget,
   OPENING_BUDGET_BPS,
   TOTAL_BUDGET_BPS,
@@ -125,7 +126,7 @@ export function CallerConsole({ address }: { address: string }) {
         <div className="space-y-6">
           <StakePanel vault={vault} live={live} onDone={data.refresh} />
           <ProfileEditor address={address} />
-          <ExitPanel vault={vault} onDone={data.refresh} />
+          <ExitPanel vault={vault} live={live} onDone={data.refresh} />
         </div>
       </fieldset>
     </div>
@@ -606,7 +607,7 @@ function SelfDealPanel({ vault, onDone }: { vault: Vault; onDone: () => void }) 
 
 // ---------- Exit ----------
 
-function ExitPanel({ vault, onDone }: { vault: Vault; onDone: () => void }) {
+function ExitPanel({ vault, live, onDone }: { vault: Vault; live: LiveState | null; onDone: () => void }) {
   const { connection } = useConnection();
   const wallet = useWallet();
   const now = useNow();
@@ -616,12 +617,15 @@ function ExitPanel({ vault, onDone }: { vault: Vault; onDone: () => void }) {
   const left = Number(vault.callerUnlockTs) - now;
   const notice = formatDuration(Number(vault.mandate.callerNoticeSecs));
 
-  async function run(kind: "request" | "cancel") {
+  const flat = !!live?.asset && live.asset.baseLots === 0n;
+
+  async function run(kind: "request" | "cancel" | "close") {
     setTx({ kind: "pending", message: "Approve the transaction in your wallet." });
     try {
-      const ix = kind === "request" ? requestExitIx(vault) : cancelExitIx(vault);
-      const signature = await sendAndConfirm(connection, wallet, [ix]);
-      setTx({ kind: "done", message: kind === "request" ? "Exit announced." : "Exit cancelled.", signature });
+      const ixs =
+        kind === "request" ? [requestExitIx(vault)] : kind === "cancel" ? [cancelExitIx(vault)] : [computeBudgetIx(PHOENIX_COMPUTE_UNITS), closeVaultIx(vault)];
+      const signature = await sendAndConfirm(connection, wallet, ixs);
+      setTx({ kind: "done", message: kind === "request" ? "Exit announced." : kind === "cancel" ? "Exit cancelled." : "Vault closed for good.", signature });
       setConfirming(false);
       onDone();
     } catch (err) {
@@ -631,7 +635,12 @@ function ExitPanel({ vault, onDone }: { vault: Vault; onDone: () => void }) {
 
   return (
     <Panel title="Exit" description={`Withdrawing your stake needs ${notice} of notice.`}>
-      {winding ? (
+      {vault.status === "Closed" ? (
+        <p className="text-sm leading-relaxed text-ink-2">
+          This vault is closed for good: no trading and no deposits. Followers withdraw whenever they like, and you can take
+          out your whole stake.
+        </p>
+      ) : winding ? (
         <>
           <p className="text-sm leading-relaxed text-ink-2">
             Exit announced. The vault is reduce-only and closed to new deposits.
@@ -642,9 +651,23 @@ function ExitPanel({ vault, onDone }: { vault: Vault; onDone: () => void }) {
               ? `until you can withdraw (${new Date(Number(vault.callerUnlockTs) * 1000).toLocaleString()})`
               : "You can withdraw down to your minimum stake while followers remain."}
           </p>
-          <Button type="button" variant="secondary" className="mt-4" busy={tx.kind === "pending"} onClick={() => run("cancel")}>
-            Cancel exit
-          </Button>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button type="button" variant="secondary" busy={tx.kind === "pending"} onClick={() => run("cancel")}>
+              Cancel exit
+            </Button>
+            {left <= 0 ? (
+              <Button type="button" variant="danger" busy={tx.kind === "pending"} disabled={!flat} onClick={() => run("close")}>
+                Close the vault for good
+              </Button>
+            ) : null}
+          </div>
+          {left <= 0 ? (
+            <p className="mt-2 text-xs leading-relaxed text-ink-2">
+              {flat
+                ? "Closing ends trading and deposits for good. Followers keep withdrawing whenever they like, and your minimum stake is released."
+                : "To close the vault for good, close its position first (Close all in the trade panel)."}
+            </p>
+          ) : null}
         </>
       ) : confirming ? (
         <>
@@ -686,9 +709,10 @@ function StakePanel({ vault, live, onDone }: { vault: Vault; live: LiveState | n
   const followers = live?.followerSupply ?? 0n;
   const min = BigInt(vault.mandate.minCallerStakeBps);
   // Keep caller_after * BPS >= (followers + caller_after) * min, i.e. caller_after >= min * followers / (BPS - min).
-  const floor = followers > 0n ? (min * followers + (BigInt(BPS) - min) - 1n) / (BigInt(BPS) - min) : 0n;
+  // A closed vault releases the minimum stake: there's no trading left for it to back.
+  const floor = followers > 0n && vault.status !== "Closed" ? (min * followers + (BigInt(BPS) - min) - 1n) / (BigInt(BPS) - min) : 0n;
   const maxWithdraw = vault.callerShares > floor ? vault.callerShares - floor : 0n;
-  const unlocked = vault.status === "WindingDown" && Number(vault.callerUnlockTs) <= now;
+  const unlocked = vault.status === "Closed" || (vault.status === "WindingDown" && Number(vault.callerUnlockTs) <= now);
   const nps = live?.navPerShare ?? 1;
 
   const raw = parseUnits(amount, USDC_DECIMALS);

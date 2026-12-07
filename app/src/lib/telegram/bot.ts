@@ -54,7 +54,7 @@ async function summarize(connection: Connection, vault: Vault, name: string | nu
     address: vault.address.toBase58(),
     market: marketLabel(vault.phoenix.market),
     callerName: name,
-    status: vault.status === "WindingDown" ? "WindingDown" : "Active",
+    status: vault.status,
     sinceLaunch: live?.navKnown ? live.navPerShare - 1 : null,
     valueUsd: live?.navKnown ? Number(live.nav) / 1e6 : null,
     callerStake: callerStakeFraction(vault, live?.followerSupply ?? 0n),

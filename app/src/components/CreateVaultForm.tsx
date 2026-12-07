@@ -189,7 +189,7 @@ export function CreateVaultForm() {
                 suffix="hours"
                 value={noticeHours}
                 onChange={setNoticeHours}
-                hint={Number(noticeHours) > 0 ? `${formatDuration(Number(noticeHours) * 3600)} between announcing an exit and withdrawing.` : "At least 1 hour."}
+                hint={Number(noticeHours) > 0 ? `${formatDuration(Number(noticeHours) * 3600)} between announcing an exit and withdrawing.` : "At least 24 hours."}
               />
               <Field
                 label="Vault id"

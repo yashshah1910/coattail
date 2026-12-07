@@ -38,7 +38,7 @@ export type PhoenixConfig = {
   phusdMint: PublicKey;
 };
 
-export type VaultStatus = "Active" | "WindingDown";
+export type VaultStatus = "Active" | "WindingDown" | "Closed";
 
 export type Vault = {
   address: PublicKey;
@@ -67,7 +67,7 @@ export const MANDATE_LIMITS = {
   priceBandBps: { min: 1, max: 100 },
   minCallerStakeBps: { min: 500, max: 5_000 },
   profitShareBps: { min: 0, max: 5_000 },
-  callerNoticeSecs: { min: 3_600 },
+  callerNoticeSecs: { min: 86_400 },
 } as const;
 
 export function mandateProblems(m: Mandate): string[] {
@@ -82,7 +82,7 @@ export function mandateProblems(m: Mandate): string[] {
   if (!inRange(m.minCallerStakeBps, L.minCallerStakeBps.min, L.minCallerStakeBps.max))
     p.push("Minimum caller stake must be between 5% and 50%.");
   if (!inRange(m.profitShareBps, L.profitShareBps.min, L.profitShareBps.max)) p.push("Profit share must be between 0% and 50%.");
-  if (m.callerNoticeSecs < BigInt(L.callerNoticeSecs.min)) p.push("Exit notice must be at least 1 hour.");
+  if (m.callerNoticeSecs < BigInt(L.callerNoticeSecs.min)) p.push("Exit notice must be at least 24 hours.");
   return p;
 }
 
@@ -118,7 +118,7 @@ export function decodeVault(address: PublicKey, data: Uint8Array): Vault {
     callerNoticeSecs: r.i64(),
   };
   const statusTag = r.u8();
-  if (statusTag > 1) throw new Error("Unknown vault status");
+  if (statusTag > 2) throw new Error("Unknown vault status");
   return {
     address,
     caller,
@@ -131,7 +131,7 @@ export function decodeVault(address: PublicKey, data: Uint8Array): Vault {
     traderAccount,
     phoenix,
     mandate,
-    status: statusTag === 0 ? "Active" : "WindingDown",
+    status: statusTag === 0 ? "Active" : statusTag === 1 ? "WindingDown" : "Closed",
     highWaterMark: r.u128(),
     callerUnlockTs: r.i64(),
     bump: r.u8(),

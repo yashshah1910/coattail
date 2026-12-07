@@ -45,7 +45,7 @@ export async function GET(req: Request, { params }: Params) {
   const profile = await getProfile(raw).catch(() => null);
   const href = (amount: string) => `${origin}/api/actions/follow/${raw}?amount=${amount}`;
 
-  const winding = vault.status === "WindingDown";
+  const winding = vault.status !== "Active";
   return actionsJson({
     type: "action",
     icon: `${origin}/vault/${raw}/opengraph-image`,
@@ -88,7 +88,7 @@ export async function POST(req: Request, { params }: Params) {
   const amount = parseUsdcAmount(new URL(req.url).searchParams.get("amount"));
   if (amount === null) return actionError("Enter a USDC amount greater than zero, with up to 6 decimals.");
   if (amount < MIN_DEPOSIT_MICRO) return actionError("Deposits must be at least 1 USDC.");
-  if (vault.status === "WindingDown") return actionError("The caller announced an exit; this vault takes no new deposits.");
+  if (vault.status !== "Active") return actionError("This vault takes no new deposits: the caller has announced an exit or closed it.");
 
   let account: PublicKey;
   try {

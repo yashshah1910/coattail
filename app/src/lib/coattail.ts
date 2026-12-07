@@ -36,6 +36,7 @@ export const IX_DISCRIMINATORS = {
   trade: [178, 144, 26, 216, 241, 187, 206, 130],
   request_exit: [121, 186, 203, 74, 138, 218, 135, 151],
   cancel_exit: [32, 59, 254, 50, 60, 16, 49, 75],
+  close_vault: [141, 103, 17, 126, 72, 75, 29, 29],
 } as const;
 
 export type InstructionName = keyof typeof IX_DISCRIMINATORS;
@@ -315,6 +316,25 @@ export function withdrawIx(
   });
 }
 
+/** Wind the vault down for good: after an exit's notice period, with the position flat. */
+export function closeVaultIx(v: VaultKeys, arenas = DEFAULT_ARENAS, programId = PROGRAM_ID) {
+  return new TransactionInstruction({
+    programId,
+    keys: [
+      signer(v.caller),
+      w(v.address),
+      ro(PHOENIX_PROGRAM_ID),
+      ro(PHOENIX_LOG_AUTHORITY),
+      ro(PHOENIX_GLOBAL_CONFIG),
+      ro(HAWKEYE_PROGRAM_ID),
+      ro(v.traderAccount),
+      ro(v.phoenix.perpAssetMap),
+      ...arenaMetas(arenas),
+    ],
+    data: counts(disc("close_vault"), arenas).toBuffer(),
+  });
+}
+
 export function callerWithdrawIx(v: VaultKeys, shares: bigint, minUsdcOut: bigint, maxUnwindBps = 0, arenas = DEFAULT_ARENAS, programId = PROGRAM_ID) {
   return new TransactionInstruction({
     programId,
@@ -405,6 +425,8 @@ export const PROGRAM_ERRORS: { name: string; message: string }[] = [
   { name: "TradeBudgetExceeded", message: "This trade would push what fills away from the mark cost the vault in the last 24 hours past its limit" },
   { name: "UnwindTooCostly", message: "Closing your share of the open position would cost more than the limit you allowed" },
   { name: "TradeNotAlone", message: "A trade may only follow compute-budget instructions in its transaction" },
+  { name: "VaultClosed", message: "This vault is closed: no more trades or deposits" },
+  { name: "PositionOpen", message: "Close the vault's position first; it can only be closed while flat" },
 ];
 
 /** Turn a custom program error code (e.g. 0x1773) into a readable message, if it is one of ours. */
