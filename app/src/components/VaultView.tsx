@@ -11,6 +11,7 @@ import { navHistory, type EventRecord } from "@/lib/events";
 import { formatCountdown, formatNumber, formatUsd, shortAddress } from "@/lib/format";
 import { lotsToUnits, ticksToUsd, type LiveState } from "@/lib/phoenix";
 import { explorerAddressUrl } from "@/lib/tx";
+import { followerCount } from "@/lib/positions";
 import { highWaterMark, type Vault } from "@/lib/vault";
 import { Activity } from "./Activity";
 import { DepositWithdraw } from "./DepositWithdraw";
@@ -39,6 +40,9 @@ export function VaultView({ address }: { address: string }) {
     );
 
   const market = marketLabel(vault.phoenix.market);
+  // Shares start at 1 USDC, so NAV per share minus one is the return since the first deposit.
+  const sinceLaunch = live?.navKnown && live.totalShares > 0n ? live.navPerShare - 1 : null;
+  const followers = followerCount(events, vault.caller);
   const isCaller = !!publicKey && publicKey.equals(vault.caller);
 
   return (
@@ -83,19 +87,25 @@ export function VaultView({ address }: { address: string }) {
             <ShareFollowLink address={address} />
           </div>
         </div>
-        <dl className="grid grid-cols-2 gap-x-8 gap-y-2 sm:text-right">
-          <div>
-            <dt className="text-sm text-ink-2">NAV per share</dt>
-            <dd className="tabular text-2xl font-semibold sm:text-3xl">
-              {!live ? "…" : live.navKnown ? <NumberFlow value={live.navPerShare} format={{ minimumFractionDigits: 4, maximumFractionDigits: 4 }} /> : <span className="text-ink-2">Unavailable</span>}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-sm text-ink-2">Total value</dt>
-            <dd className="tabular text-2xl font-semibold sm:text-3xl">
-              {!live ? "…" : live.navKnown ? <NumberFlow value={Number(live.nav) / 1e6} format={{ style: "currency", currency: "USD" }} /> : <span className="text-ink-2">Unavailable</span>}
-            </dd>
-          </div>
+        <dl className="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-4 sm:text-right">
+          <HeaderStat label="NAV per share">
+            {!live ? "…" : live.navKnown ? <NumberFlow value={live.navPerShare} format={{ minimumFractionDigits: 4, maximumFractionDigits: 4 }} /> : <span className="text-ink-2">Unavailable</span>}
+          </HeaderStat>
+          <HeaderStat label="Since launch">
+            {sinceLaunch === null ? (
+              "…"
+            ) : (
+              <span className={sinceLaunch > 0.00005 ? "text-gain" : sinceLaunch < -0.00005 ? "text-loss" : ""}>
+                <NumberFlow value={sinceLaunch} format={{ style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero" }} />
+              </span>
+            )}
+          </HeaderStat>
+          <HeaderStat label="Total value">
+            {!live ? "…" : live.navKnown ? <NumberFlow value={Number(live.nav) / 1e6} format={{ style: "currency", currency: "USD", maximumFractionDigits: 0 }} /> : <span className="text-ink-2">Unavailable</span>}
+          </HeaderStat>
+          <HeaderStat label="Followers">
+            <NumberFlow value={followers} />
+          </HeaderStat>
         </dl>
       </header>
 
@@ -113,7 +123,7 @@ export function VaultView({ address }: { address: string }) {
           <RulesPanel vault={vault} />
         </div>
         <aside className="space-y-6 self-start lg:sticky lg:top-24 lg:col-start-2 lg:row-span-4 lg:row-start-1">
-          <DepositWithdraw vault={vault} live={live} onDone={data.refresh} />
+          <DepositWithdraw vault={vault} live={live} events={events} onDone={data.refresh} />
           <StakeCapacity vault={vault} live={live} />
         </aside>
         <div className="lg:col-start-1">
@@ -213,6 +223,15 @@ function Item({ label, hint, children }: { label: string; hint?: string; childre
       <dt className="text-sm text-ink-2">{label}</dt>
       <dd className="tabular mt-0.5 text-lg font-semibold">{children}</dd>
       {hint ? <dd className="text-xs text-ink-2">{hint}</dd> : null}
+    </div>
+  );
+}
+
+function HeaderStat({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-sm text-ink-2">{label}</dt>
+      <dd className="tabular text-2xl font-semibold sm:text-[1.75rem]">{children}</dd>
     </div>
   );
 }
