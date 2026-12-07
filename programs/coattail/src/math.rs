@@ -1,0 +1,200 @@
+//! Pure vault accounting. No Solana types here so it can be unit-tested with `cargo test`.
+//!
+//! Units:
+//! - USDC amounts are in micro-USDC (6 decimals), `u64`.
+//! - Shares are an SPL token with 6 decimals. The first deposit mints 1 share per micro-USDC.
+//! - Per-share values (NAV per share, high-water mark) are scaled by `PRICE_SCALE`.
+//! - Ratios are in basis points (`BPS` = 100%).
+
+pub const BPS: u128 = 10_000;
+pub const PRICE_SCALE: u128 = 1_000_000_000_000; // 1e12
+
+fn to_u64(v: u128) -> Option<u64> {
+    u64::try_from(v).ok()
+}
+
+/// Shares to mint for a deposit of `amount` given the vault's current `equity` and share `supply`.
+/// Rounds down, so rounding always favours existing holders.
+pub fn shares_for_deposit(amount: u64, equity: u64, supply: u64) -> Option<u64> {
+    if supply == 0 {
+        return Some(amount);
+    }
+    if equity == 0 {
+        // Shares exist but the vault is worth nothing: refuse, depositor would be diluted by old holders.
+        return None;
+    }
+    to_u64((amount as u128).checked_mul(supply as u128)? / equity as u128)
+}
+
+/// USDC owed for burning `shares`. Rounds down in favour of the vault.
+pub fn usdc_for_shares(shares: u64, equity: u64, supply: u64) -> Option<u64> {
+    if supply == 0 || shares > supply {
+        return None;
+    }
+    to_u64((shares as u128).checked_mul(equity as u128)? / supply as u128)
+}
+
+/// NAV per share scaled by `PRICE_SCALE`. Defined as 1.0 for an empty vault.
+pub fn nav_per_share(equity: u64, supply: u64) -> Option<u128> {
+    if supply == 0 {
+        return Some(PRICE_SCALE);
+    }
+    (equity as u128).checked_mul(PRICE_SCALE)?.checked_div(supply as u128)
+}
+
+/// Profit share above a high-water mark, paid by minting new shares to the caller.
+///
+/// Returns `(fee_shares, new_high_water_mark)`. If NAV per share is not above the
+/// high-water mark, no fee is due and the mark is unchanged.
+pub fn performance_fee(
+    equity: u64,
+    supply: u64,
+    high_water_mark: u128,
+    fee_bps: u16,
+) -> Option<(u64, u128)> {
+    if supply == 0 || fee_bps == 0 {
+        return Some((0, high_water_mark.max(nav_per_share(equity, supply)?)));
+    }
+    let nav = nav_per_share(equity, supply)?;
+    if nav <= high_water_mark {
+        return Some((0, high_water_mark));
+    }
+    // Total gain above the mark, in micro-USDC.
+    let gain = (nav - high_water_mark).checked_mul(supply as u128)? / PRICE_SCALE;
+    let fee_value = gain.checked_mul(fee_bps as u128)? / BPS;
+    if fee_value == 0 {
+        return Some((0, nav));
+    }
+    // Mint s shares so the caller's new shares are worth fee_value:
+    // s / (supply + s) * equity = fee_value  =>  s = fee_value * supply / (equity - fee_value)
+    let denom = (equity as u128).checked_sub(fee_value)?;
+    if denom == 0 {
+        return None;
+    }
+    let fee_shares = fee_value.checked_mul(supply as u128)? / denom;
+    let new_supply = (supply as u128).checked_add(fee_shares)?;
+    let new_mark = (equity as u128).checked_mul(PRICE_SCALE)? / new_supply;
+    Some((to_u64(fee_shares)?, new_mark))
+}
+
+/// True if the caller still owns at least `min_stake_bps` of all shares.
+pub fn caller_stake_ok(caller_shares: u64, supply: u64, min_stake_bps: u16) -> bool {
+    if supply == 0 {
+        return true;
+    }
+    (caller_shares as u128) * BPS >= (supply as u128) * (min_stake_bps as u128)
+}
+
+/// Largest total share supply the vault may reach given the caller's stake.
+/// With a 10% minimum stake the vault can hold at most 10x the caller's shares.
+pub fn max_supply(caller_shares: u64, min_stake_bps: u16) -> Option<u64> {
+    if min_stake_bps == 0 {
+        return Some(u64::MAX);
+    }
+    to_u64((caller_shares as u128).checked_mul(BPS)? / min_stake_bps as u128)
+}
+
+/// True if `price` is within `band_bps` of `mark`.
+pub fn within_band(price: u64, mark: u64, band_bps: u16) -> bool {
+    if mark == 0 {
+        return false;
+    }
+    let diff = (price as i128 - mark as i128).unsigned_abs();
+    diff * BPS <= (mark as u128) * (band_bps as u128)
+}
+
+/// True if `notional / equity <= max_leverage_bps / BPS`.
+pub fn leverage_ok(notional: u64, equity: u64, max_leverage_bps: u32) -> bool {
+    if notional == 0 {
+        return true;
+    }
+    if equity == 0 {
+        return false;
+    }
+    (notional as u128) * BPS <= (equity as u128) * (max_leverage_bps as u128)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const USDC: u64 = 1_000_000;
+
+    #[test]
+    fn first_deposit_is_one_to_one() {
+        assert_eq!(shares_for_deposit(100 * USDC, 0, 0), Some(100 * USDC));
+    }
+
+    #[test]
+    fn deposit_after_gain_gets_fewer_shares() {
+        // Vault grew from 100 to 110 USDC with 100 shares; 11 USDC buys 10 shares.
+        assert_eq!(shares_for_deposit(11 * USDC, 110 * USDC, 100 * USDC), Some(10 * USDC));
+    }
+
+    #[test]
+    fn deposit_into_worthless_vault_is_refused() {
+        assert_eq!(shares_for_deposit(10 * USDC, 0, 100 * USDC), None);
+    }
+
+    #[test]
+    fn withdrawal_is_pro_rata() {
+        assert_eq!(usdc_for_shares(25 * USDC, 120 * USDC, 100 * USDC), Some(30 * USDC));
+        assert_eq!(usdc_for_shares(101 * USDC, 120 * USDC, 100 * USDC), None);
+    }
+
+    #[test]
+    fn deposit_then_withdraw_never_profits_from_rounding() {
+        let (equity, supply) = (1_000_003u64, 999_999u64);
+        let s = shares_for_deposit(7, equity, supply).unwrap();
+        let back = usdc_for_shares(s, equity + 7, supply + s).unwrap();
+        assert!(back <= 7);
+    }
+
+    #[test]
+    fn no_fee_below_high_water_mark() {
+        let hwm = PRICE_SCALE * 12 / 10; // 1.2
+        assert_eq!(performance_fee(110 * USDC, 100 * USDC, hwm, 2_000), Some((0, hwm)));
+    }
+
+    #[test]
+    fn fee_is_share_of_gain_only() {
+        // 100 shares, NAV 1.0 -> 1.5. Gain 50 USDC, 20% fee = 10 USDC worth of new shares.
+        let (fee_shares, new_hwm) =
+            performance_fee(150 * USDC, 100 * USDC, PRICE_SCALE, 2_000).unwrap();
+        let fee_value = usdc_for_shares(fee_shares, 150 * USDC, 100 * USDC + fee_shares).unwrap();
+        assert!((fee_value as i64 - 10 * USDC as i64).abs() <= 1);
+        // Followers keep 140 USDC of value, NAV per share becomes 1.4.
+        assert_eq!(new_hwm / (PRICE_SCALE / 100), 140);
+    }
+
+    #[test]
+    fn fee_not_charged_twice_for_same_gain() {
+        let (s1, hwm1) = performance_fee(150 * USDC, 100 * USDC, PRICE_SCALE, 2_000).unwrap();
+        let (s2, hwm2) = performance_fee(150 * USDC, 100 * USDC + s1, hwm1, 2_000).unwrap();
+        assert_eq!(s2, 0);
+        assert_eq!(hwm1, hwm2);
+    }
+
+    #[test]
+    fn caller_stake_and_capacity() {
+        assert!(caller_stake_ok(10, 100, 1_000));
+        assert!(!caller_stake_ok(9, 100, 1_000));
+        assert_eq!(max_supply(50 * USDC, 1_000), Some(500 * USDC));
+    }
+
+    #[test]
+    fn price_band() {
+        assert!(within_band(100_500, 100_000, 50)); // +0.5%
+        assert!(!within_band(100_501, 100_000, 50));
+        assert!(within_band(99_500, 100_000, 50));
+        assert!(!within_band(100_000, 0, 50));
+    }
+
+    #[test]
+    fn leverage_cap() {
+        assert!(leverage_ok(300 * USDC, 100 * USDC, 30_000)); // 3x
+        assert!(!leverage_ok(301 * USDC, 100 * USDC, 30_000));
+        assert!(leverage_ok(0, 0, 30_000));
+        assert!(!leverage_ok(1, 0, 30_000));
+    }
+}
