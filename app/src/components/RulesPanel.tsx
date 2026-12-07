@@ -119,51 +119,54 @@ function rulesFor(v: Vault): Rule[] {
 export function RulesPanel({ vault }: { vault: Vault }) {
   const rules = rulesFor(vault);
   return (
-    <section aria-labelledby="rules-title" className="overflow-hidden rounded-xl border border-ink/15 bg-surface">
-      <div className="border-b border-line bg-accent-soft/60 px-5 py-5 sm:px-7 sm:py-6">
-        <h2 id="rules-title" className="font-serif text-2xl font-semibold tracking-tight text-ink sm:text-[1.75rem]">
+    <section aria-labelledby="rules-title" className="overflow-hidden rounded-lg border border-line bg-surface">
+      <div className="px-5 pb-4 pt-5 sm:px-7 sm:pt-6">
+        <h2 id="rules-title" className="text-xl font-semibold text-ink">
           Rules enforced on-chain
         </h2>
-        <p className="mt-2 max-w-[60ch] text-[0.95rem] leading-relaxed text-ink-2">
-          Fixed when this vault was created. The Solana program checks them on every transaction, and any transaction
-          that breaks one fails. You do not have to trust the caller to follow them.
+        <p className="mt-1.5 max-w-[60ch] text-[0.9375rem] leading-relaxed text-ink-2">
+          Fixed when this vault was created. The program checks them on every transaction; one that breaks a rule fails
+          and changes nothing.
         </p>
       </div>
-      <ul className="divide-y divide-line">
-        {rules.map((r) => (
-          <li key={r.key} className="grid gap-x-6 gap-y-2 px-5 py-4 sm:grid-cols-[1fr_9.5rem] sm:px-7 sm:py-5">
-            <div className="min-w-0">
-              <p className="font-serif text-[1.075rem] leading-snug text-ink">{r.statement}</p>
-              <details className="group mt-1.5">
-                <summary className="cursor-pointer list-none text-sm text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
-                  <span className="underline decoration-line underline-offset-4 group-open:decoration-ink-2">
-                    What this stops and how it is checked
-                  </span>
-                </summary>
-                <dl className="mt-2 grid gap-1 text-sm leading-relaxed">
-                  <div>
-                    <dt className="inline font-medium text-ink">Stops: </dt>
-                    <dd className="inline text-ink-2">{r.stops}</dd>
-                  </div>
-                  <div>
-                    <dt className="inline font-medium text-ink">Checked: </dt>
-                    <dd className="inline text-ink-2">{r.enforced}</dd>
-                  </div>
-                </dl>
-              </details>
-            </div>
-            <p className="order-first text-lg font-semibold tabular text-accent sm:order-none sm:text-right sm:text-xl">
-              {r.value}
-            </p>
+      <ol className="border-t border-line">
+        {rules.map((r, i) => (
+          <li key={r.key} className="border-b border-line last:border-b-0">
+            <details className="group">
+              <summary className="grid cursor-pointer list-none grid-cols-[2.25rem_minmax(0,1fr)_auto] items-baseline gap-x-3 px-5 py-4 transition-colors hover:bg-raised sm:px-7 [&::-webkit-details-marker]:hidden">
+                <span className="tabular text-sm text-ink-3">§{i + 1}</span>
+                <span className="text-[0.9875rem] leading-snug text-ink">{r.statement}</span>
+                <span className="flex items-center gap-3">
+                  <span className="text-right text-base font-semibold tabular text-ink">{r.value}</span>
+                  <svg
+                    aria-hidden
+                    viewBox="0 0 12 12"
+                    className="size-3 text-ink-3 transition-transform duration-200 group-open:rotate-90"
+                  >
+                    <path d="M4 2.5 7.5 6 4 9.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                  </svg>
+                </span>
+              </summary>
+              <dl className="grid gap-1.5 px-5 pb-4 pl-[4.25rem] text-sm leading-relaxed sm:px-7 sm:pl-[4.75rem]">
+                <div>
+                  <dt className="inline text-ink-2">Stops </dt>
+                  <dd className="inline text-ink">{r.stops.charAt(0).toLowerCase() + r.stops.slice(1)}</dd>
+                </div>
+                <div>
+                  <dt className="inline text-ink-2">Checked </dt>
+                  <dd className="inline text-ink">{r.enforced.charAt(0).toLowerCase() + r.enforced.slice(1)}</dd>
+                </div>
+              </dl>
+            </details>
           </li>
         ))}
-      </ul>
+      </ol>
       <p className="border-t border-line px-5 py-3 text-xs leading-relaxed text-ink-2 sm:px-7">
-        Read directly from vault account{" "}
-        <a className="underline underline-offset-2" href={explorerAddressUrl(vault.address)} target="_blank" rel="noreferrer">
+        Read from vault account{" "}
+        <a className="chain text-ink underline-offset-2 hover:underline" href={explorerAddressUrl(vault.address)} target="_blank" rel="noreferrer">
           {shortAddress(vault.address, 6)}
-        </a>
-        , not from this website.
+        </a>{" "}
+        on-chain, not from this website.
       </p>
     </section>
   );
