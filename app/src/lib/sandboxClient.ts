@@ -6,6 +6,8 @@
  * and every RPC call carries them so the server can replay them on the recorded state.
  */
 
+import base from "@/snapshot/sandbox.json";
+
 const KEY = "coattail.sandbox.v1";
 export const SANDBOX_EVENT = "coattail-sandbox";
 
@@ -28,6 +30,38 @@ function save(txs: string[]) {
   window.dispatchEvent(new Event(SANDBOX_EVENT));
 }
 
+/**
+ * The sandbox's chain clock (unix seconds), matching the server: the recorded start time, plus two
+ * seconds per transaction, plus any time skipped. Countdowns (exit notice, the cost cap's window)
+ * use this so "+24h" really ends a notice period.
+ */
+export function sandboxChainTime(): number {
+  let t = base.time;
+  for (const e of sandboxTxs()) {
+    t += 2;
+    const warp = /:warp:(\d+)$/.exec(e);
+    if (warp) t += Math.max(60, Math.min(7 * 86_400, Number(warp[1])));
+  }
+  return t;
+}
+
+/** Skip the sandbox's clock ahead. Returns an error message on failure. */
+export async function skipTime(secs: number): Promise<string | null> {
+  return action("sandbox_warp", [secs]);
+}
+
+async function action(method: string, params: unknown[]): Promise<string | null> {
+  const res = await fetch("/api/rpc", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ sandbox: sandboxTxs(), call: { jsonrpc: "2.0", id: 1, method, params } }),
+  });
+  const body = (await res.json().catch(() => null)) as { result?: { entry?: string }; error?: { message?: string } } | null;
+  if (!body?.result?.entry) return body?.error?.message ?? "That didn't work. Try again.";
+  save([...sandboxTxs(), `${Math.floor(Date.now() / 1000)}:${body.result.entry}`]);
+  return null;
+}
+
 /** Start over from the recorded vaults. */
 export function resetSandbox() {
   save([]);
@@ -40,15 +74,7 @@ type RpcCall = { method?: string; params?: unknown[] };
  * price and the market makers re-centre their quotes on it. Returns an error message on failure.
  */
 export async function movePrice(bps: number): Promise<string | null> {
-  const res = await fetch("/api/rpc", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ sandbox: sandboxTxs(), call: { jsonrpc: "2.0", id: 1, method: "sandbox_movePrice", params: [bps] } }),
-  });
-  const body = (await res.json().catch(() => null)) as { result?: { entry?: string }; error?: { message?: string } } | null;
-  if (!body?.result?.entry) return body?.error?.message ?? "The price move failed.";
-  save([...sandboxTxs(), `${Math.floor(Date.now() / 1000)}:${body.result.entry}`]);
-  return null;
+  return action("sandbox_movePrice", [bps]);
 }
 
 /** fetch for web3.js's Connection: wraps each JSON-RPC body with the session and records sends. */

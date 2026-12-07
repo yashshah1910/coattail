@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchVaultEvents, type EventRecord } from "@/lib/events";
 import { fetchLiveState, type LiveState } from "@/lib/phoenix";
 import { loadMarket } from "@/lib/markets";
+import { sandboxChainTime } from "@/lib/sandboxClient";
+import { SNAPSHOT } from "@/lib/snapshot";
 import { fetchVault, type Vault } from "@/lib/vault";
 
 export type VaultData = {
@@ -108,11 +110,13 @@ export function useVaultData(addressStr: string, opts: { events?: boolean } = {}
   return { address, vault, live, events, loading, error, eventsError, eventsLoaded, refresh };
 }
 
-/** Current unix time in seconds, updated every second. */
+/** Current unix time in seconds, updated every second. In the hosted sandbox, its chain clock. */
+const readNow = () => (SNAPSHOT ? sandboxChainTime() : Math.floor(Date.now() / 1000));
+
 export function useNow(): number {
-  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+  const [now, setNow] = useState(readNow);
   useEffect(() => {
-    const id = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
+    const id = setInterval(() => setNow(readNow()), 1000);
     return () => clearInterval(id);
   }, []);
   return now;

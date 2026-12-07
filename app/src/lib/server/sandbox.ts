@@ -29,7 +29,7 @@ import { priceMoveInstructions } from "./sandboxPrice";
 export const MAX_SESSION_TXS = 40;
 
 /** Calls the sandbox answers even before the session has any transactions. */
-export const SANDBOX_ALWAYS = new Set(["sendTransaction", "requestAirdrop", "getLatestBlockhash", "sandbox_movePrice"]);
+export const SANDBOX_ALWAYS = new Set(["sendTransaction", "requestAirdrop", "getLatestBlockhash", "sandbox_movePrice", "sandbox_warp", "getSlot", "getBlockTime"]);
 
 type Record = {
   signature: string;
@@ -84,8 +84,8 @@ function markTicks(s: Session): { ticks: bigint; vault: Vault } {
 }
 
 /** A "move:<bps>" entry: every SOL oracle reports the new price and makers' splines follow it. */
-function priceMoveTxs(s: Session, bps: number): string[] {
-  const { ticks, vault } = markTicks(s);
+function priceMoveTxs(s: Session, bps: number, at: { ticks: bigint; vault: Vault } = markTicks(s)): string[] {
+  const { ticks, vault } = at;
   const to = (ticks * BigInt(10_000 + bps)) / 10_000n;
   const ixs = priceMoveInstructions(
     s.svm,
@@ -113,10 +113,25 @@ function execute(s: Session, entry: string): Record {
   s.svm.setClock(new Clock(BigInt(s.slot), c.epochStartTimestamp, c.epoch, c.leaderScheduleEpoch, BigInt(s.time)));
   s.svm.expireBlockhash();
   const move = /^move:(-?\d+)$/.exec(parsed.raw);
+  const warp = /^warp:(\d+)$/.exec(parsed.raw);
   let raw = parsed.raw;
-  if (move) {
-    // The oracle report lands first, then the makers' quotes follow; only the last is recorded.
-    const txs = priceMoveTxs(s, Math.max(-2_000, Math.min(2_000, Number(move[1]))));
+  if (move || warp) {
+    let txs: string[];
+    if (warp) {
+      // Time passes: read the mark, move the clock, then the oracles report the same price again so
+      // Phoenix doesn't treat it as stale, and the makers refresh their quotes.
+      const at = markTicks(s);
+      const secs = Math.max(60, Math.min(7 * 86_400, Number(warp[1])));
+      s.time += secs;
+      s.slot += Math.floor(secs * 2.5);
+      const c2 = s.svm.getClock();
+      s.svm.setClock(new Clock(BigInt(s.slot), c2.epochStartTimestamp, c2.epoch, c2.leaderScheduleEpoch, BigInt(s.time)));
+      s.svm.expireBlockhash();
+      txs = priceMoveTxs(s, 0, at);
+    } else {
+      txs = priceMoveTxs(s, Math.max(-2_000, Math.min(2_000, Number(move![1]))));
+    }
+    // The oracle reports land first, then the makers' quotes follow; only the last is recorded.
     for (const t of txs.slice(0, -1)) {
       const r = s.svm.sendTransaction(getTransactionDecoder().decode(Buffer.from(t, "base64")));
       if (r instanceof FailedTransactionMetadata) {
@@ -386,6 +401,20 @@ export function sandboxAnswer(txs: string[], call: Call): SandboxAnswer {
       fork.records.push(rec);
       cache.set(createHash("sha256").update([...txs, entry].join(",")).digest("hex"), fork);
       return { result: { signature: rec.signature, entry: `move:${bps}` } };
+    }
+    case "sandbox_warp": {
+      if (txs.length >= MAX_SESSION_TXS) {
+        return { error: { code: -32003, message: `This demo session has ${MAX_SESSION_TXS} transactions. Reset the sandbox to keep going.` } };
+      }
+      const secs = Math.trunc(Number(params[0]));
+      if (!Number.isFinite(secs) || secs < 60 || secs > 7 * 86_400) return { error: { code: -32602, message: "Skip ahead by a minute to a week." } };
+      const fork: Session = { svm: LiteSVM.fromBytes(s.svm.toBytes()), records: [...s.records], slot: s.slot, time: s.time };
+      const entry = `${Math.floor(Date.now() / 1000)}:warp:${secs}`;
+      const rec = execute(fork, entry);
+      if (!rec.ok) return { error: { code: -32002, message: "Skipping ahead failed.", data: { logs: rec.logs } } };
+      fork.records.push(rec);
+      cache.set(createHash("sha256").update([...txs, entry].join(",")).digest("hex"), fork);
+      return { result: { signature: rec.signature, entry: `warp:${secs}`, time: fork.time } };
     }
     case "getLatestBlockhash":
       return { result: { ...ctx, value: { blockhash: s.svm.latestBlockhash(), lastValidBlockHeight: s.slot + 150 } } };

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { SANDBOX_EVENT, movePrice, resetSandbox, sandboxTxs } from "@/lib/sandboxClient";
+import { SANDBOX_EVENT, movePrice, resetSandbox, sandboxTxs, skipTime } from "@/lib/sandboxClient";
 import { SNAPSHOT } from "@/lib/snapshot";
 
 /**
@@ -13,13 +13,14 @@ export function DemoBanner() {
   const [count, setCount] = useState(0);
   const [moving, setMoving] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
-  const move = async (bps: number) => {
+  const run = async (f: () => Promise<string | null>) => {
     setMoving(true);
     setMoveError(null);
-    const err = await movePrice(bps);
+    const err = await f();
     setMoving(false);
     setMoveError(err);
   };
+  const move = (bps: number) => run(() => movePrice(bps));
   useEffect(() => {
     if (!SNAPSHOT) return;
     const update = () => setCount(sandboxTxs().length);
@@ -63,6 +64,15 @@ export function DemoBanner() {
               {bps > 0 ? "+5%" : "−5%"}
             </button>
           ))}
+          <button
+            type="button"
+            disabled={moving}
+            onClick={() => run(() => skipTime(86_400))}
+            className="ml-2 rounded border border-caution/40 px-1.5 font-medium tabular hover:bg-caution/10 disabled:opacity-50"
+            title="Move the sandbox's clock a day ahead: notice periods end and the 24-hour cost cap rolls over"
+          >
+            +24h
+          </button>
         </span>
         {moveError ? <span className="ml-2 text-loss">{moveError}</span> : null}
         {count > 0 ? (
