@@ -248,6 +248,7 @@ export function Segmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={on}
+            aria-label={o.label}
             disabled={o.disabled}
             onClick={() => onChange(o.value)}
             className={cx(
@@ -257,6 +258,7 @@ export function Segmented<T extends string>({
           >
             {on ? (
               <motion.span
+                aria-hidden
                 layoutId={`seg-${label}`}
                 className="absolute inset-0 rounded border border-line-strong bg-raised"
                 transition={{ type: "spring", visualDuration: 0.25, bounce: 0 }}
