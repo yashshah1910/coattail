@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/rea
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { cx } from "../ui";
+import { ChatAvatar } from "./ChatAvatar";
 
 /**
  * A follow link, played out once when it scrolls into view: the caller pastes it into their group,
@@ -274,11 +275,9 @@ function Message({ who, role, continued, children }: { who: string; role?: strin
   return (
     <div className="flex gap-3">
       {continued ? (
-        <span aria-hidden className="w-8 shrink-0" />
+        <span aria-hidden className="w-9 shrink-0" />
       ) : (
-        <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-raised text-sm font-medium text-ink-2">
-          {who[0]}
-        </span>
+        <ChatAvatar who={who} size={36} />
       )}
       <div className="min-w-0 flex-1">
         {continued ? null : (
