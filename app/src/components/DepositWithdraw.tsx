@@ -1,5 +1,6 @@
 "use client";
 
+import NumberFlow from "@number-flow/react";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -99,6 +100,32 @@ export function DepositWithdraw({
       <p className="mt-1 text-sm leading-relaxed text-ink-2">
         Deposit USDC for shares at the current NAV. Withdraw your share whenever you like.
       </p>
+      {owner ? (
+        <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line text-sm">
+          <div className="bg-sunken px-3 py-2.5">
+            <dt className="text-xs text-ink-2">Your stake in the vault</dt>
+            <dd className="mt-0.5 font-medium tabular text-ink">
+              {shareBal === null ? (
+                "…"
+              ) : (
+                <NumberFlow value={(Number(shareBal) / 1e6) * nps} format={{ style: "currency", currency: "USD" }} />
+              )}
+            </dd>
+          </div>
+          <div className="bg-sunken px-3 py-2.5">
+            <dt className="text-xs text-ink-2">Room left for deposits</dt>
+            <dd className="mt-0.5 font-medium tabular text-ink">
+              {winding ? (
+                "Closed"
+              ) : !live ? (
+                "…"
+              ) : (
+                <NumberFlow value={Number(roomUsdc) / 1e6} format={{ style: "currency", currency: "USD", maximumFractionDigits: 0 }} />
+              )}
+            </dd>
+          </div>
+        </dl>
+      ) : null}
       <div className="mt-4">
         <Segmented<Mode>
           label="Deposit or withdraw"

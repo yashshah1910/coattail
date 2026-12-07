@@ -51,9 +51,6 @@ export function VaultView({ address }: { address: string }) {
             <h1 className="text-3xl font-semibold sm:text-4xl">{market} vault</h1>
             <StatusBadge status={vault.status} />
           </div>
-          <div className="mt-3">
-            <ShareFollowLink address={address} />
-          </div>
           <p className="mt-2 text-sm text-ink-2">
             Run by caller{" "}
             <a
@@ -74,6 +71,9 @@ export function VaultView({ address }: { address: string }) {
               </>
             ) : null}
           </p>
+          <div className="mt-3">
+            <ShareFollowLink address={address} />
+          </div>
         </div>
         <dl className="grid grid-cols-2 gap-x-8 gap-y-2 sm:text-right">
           <div>
