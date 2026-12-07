@@ -1,6 +1,6 @@
 //! Seed a fresh Surfpool fork with demo vaults for the read-only snapshot: three fictional callers
-//! with different rules, followers, trades through a few SOL price moves, and wallet-signed
-//! profiles and comments.
+//! with different rules, followers, and four weeks of trades on the fork's clock (moved forward with
+//! Surfpool's time travel), plus wallet-signed profiles and comments.
 //!
 //!   RPC_URL=http://127.0.0.1:8999 cargo run -p coattail-tests --bin seed -- <social.json>
 //!
@@ -73,9 +73,6 @@ fn iso(secs: u64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.000Z", rem / 3_600, (rem % 3_600) / 60, rem % 60)
 }
 
-fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
-}
 
 struct Vault {
     keys: VaultKeys,
@@ -129,53 +126,109 @@ fn comment(c: &RpcClient, v: &Vault, who: &Keypair, text: &str, at: u64, n: usiz
     json!({ "id": format!("seed{n:02}"), "vault": vault, "wallet": who.pubkey().to_string(), "text": text, "signedAt": signed_at, "signature": sig, "role": role, "share": share })
 }
 
+/// The fork's clock (unix seconds).
+fn chain_now(c: &RpcClient) -> u64 {
+    let a = c.get_account(&"SysvarC1ock11111111111111111111111111111111".parse().unwrap()).unwrap();
+    i64::from_le_bytes(a.data[32..40].try_into().unwrap()) as u64
+}
+
+/// Move the fork's clock ahead, as if `hours` had passed.
+fn advance(c: &RpcClient, hours: u64) {
+    let to = (chain_now(c) + hours * 3_600) * 1_000;
+    cheat(c, "surfnet_timeTravel", json!([{ "absoluteTimestamp": to }]));
+}
+
+/// A trade at `mark`, with the limit 0.4% through it (inside every demo vault's band).
+fn at(c: &RpcClient, v: &Vault, mark: f64, side: u8, sol: u64, reduce: bool) {
+    let limit = if side == 0 { mark * 1.004 } else { mark * 0.996 };
+    trade(c, v, &format!("{mark}"), side, sol, (limit * 100.0).round() / 100.0, reduce);
+}
+
 fn main() {
     let out = std::env::args().nth(1).expect("usage: seed <social.json>");
     let c = rpc();
     let base = Mandate { max_leverage_bps: 30_000, price_band_bps: 100, min_caller_stake_bps: 1_000, profit_share_bps: 2_000, caller_notice_secs: 86_400 };
+    let mut notes: Vec<(&Vault, &Keypair, &str, u64)> = Vec::new();
 
-    demo(&["price", "62"]);
-    // Rahul: swing trades, the default rules.
-    let a = open_vault(&c, 1_000, base);
+    // Four weeks of history on the fork's clock: one steady caller, one careful one, one losing one.
+    demo(&["price", "58"]);
+    let a = open_vault(&c, 1_000, base); // Rahul: swing trades, the default rules
     let a1 = follow(&c, &a, 2_500);
     let a2 = follow(&c, &a, 1_500);
-    let a3 = follow(&c, &a, 800);
-    let _a4 = follow(&c, &a, 400);
-    // Mei: tighter rules.
-    let b = open_vault(&c, 800, Mandate { max_leverage_bps: 20_000, price_band_bps: 50, min_caller_stake_bps: 1_500, profit_share_bps: 1_500, caller_notice_secs: 172_800 });
+    let b = open_vault(&c, 800, Mandate { max_leverage_bps: 20_000, price_band_bps: 50, min_caller_stake_bps: 1_500, profit_share_bps: 1_500, caller_notice_secs: 172_800 }); // Mei
     let b1 = follow(&c, &b, 1_200);
-    let _b2 = follow(&c, &b, 600);
-    // Arjun: new vault, higher profit share.
-    let cv = open_vault(&c, 500, Mandate { profit_share_bps: 2_500, ..base });
-    let c1 = follow(&c, &cv, 300);
+    let cv = open_vault(&c, 600, Mandate { profit_share_bps: 2_500, ..base }); // Arjun
+    let c1 = follow(&c, &cv, 500);
+    let c2 = follow(&c, &cv, 300);
+    let t_open = chain_now(&c);
 
-    trade(&c, &a, "62", 0, 50, 62.60, false);
+    advance(&c, 20);
+    at(&c, &a, 58.0, 0, 40, false);
+    at(&c, &cv, 58.0, 0, 20, false);
+    let t_d1 = chain_now(&c);
+    advance(&c, 48);
+    demo(&["price", "60"]);
+    let a3 = follow(&c, &a, 800);
+    at(&c, &b, 60.0, 0, 15, false);
+    advance(&c, 30);
+    at(&c, &b, 61.5, 1, 15, true);
+    advance(&c, 44);
+    at(&c, &a, 63.0, 1, 20, true);
+    let a4 = follow(&c, &a, 400);
+    advance(&c, 48);
+    at(&c, &cv, 61.0, 0, 15, false);
+    advance(&c, 46);
+    at(&c, &cv, 59.0, 1, 35, true); // Arjun's stop
+    let t_stop = chain_now(&c);
+    advance(&c, 20);
+    let all = u64_at(&c, &ata_address(&c2.pubkey(), &cv.keys.share_mint), 64);
+    send(&c, "follower leaves Arjun's vault", vec![cv.keys.withdraw(c2.pubkey(), all)], &c2);
+    let t_leave = chain_now(&c);
+    advance(&c, 26);
+    at(&c, &b, 60.0, 1, 20, false);
+    advance(&c, 46);
+    at(&c, &b, 58.5, 0, 20, true);
+    let t_mei = chain_now(&c);
+    advance(&c, 26);
+    at(&c, &a, 62.0, 0, 20, false);
+    advance(&c, 48);
     demo(&["price", "64.5"]);
     let a5 = follow(&c, &a, 600); // a new high: the caller's profit share is paid on this deposit
-    trade(&c, &a, "64.5", 0, 20, 65.10, false);
-    trade(&c, &b, "66", 1, 20, 65.70, false);
-    trade(&c, &a, "66", 1, 40, 65.40, true);
-    trade(&c, &b, "65", 0, 20, 65.30, true);
+    let t_a5 = chain_now(&c);
+    advance(&c, 44);
+    at(&c, &a, 66.0, 1, 40, true);
+    let t_trim = chain_now(&c);
+    advance(&c, 22);
     demo(&["price", "65"]);
     let half = u64_at(&c, &ata_address(&a3.pubkey(), &a.keys.share_mint), 64) / 2;
     send(&c, "follower withdraws half", vec![a.keys.withdraw(a3.pubkey(), half)], &a3);
-    trade(&c, &cv, "65", 0, 10, 65.60, false);
+    advance(&c, 44);
+    at(&c, &cv, 63.0, 0, 20, false);
+    advance(&c, 46);
+    at(&c, &cv, 61.5, 1, 20, true); // Arjun stopped out again
+    let t_stop2 = chain_now(&c);
+    advance(&c, 44);
+    at(&c, &a, 64.0, 0, 10, false);
+    advance(&c, 20);
     demo(&["price", "64.6"]);
+    let _ = a4;
 
-    let t = now();
+    notes.push((&a, &a1, "In with 2,500. What's the plan if SOL loses 56?", t_open + 3_600));
+    notes.push((&a, &a.caller, "Half size under 56 and flat under 54.5. I'll post here before I add again.", t_open + 7_200));
+    notes.push((&a, &a5, "Joined after the first leg. Nice to see the profit share only kicked in above the old high.", t_a5 + 1_800));
+    notes.push((&a, &a2, "Trimming 40 into 66 was a good call.", t_trim + 3_600));
+    notes.push((&b, &b1, "Two trades, both closed within two days, never above 1x. Exactly what I wanted from this one.", t_mei + 3_600));
+    notes.push((&cv, &c1, "Stopped out at 59. Down on this one, but the size was small and the rules capped the damage.", t_stop + 1_800));
+    notes.push((&cv, &c2, "Taking my money out after the stop. One transaction, my slice was closed for me.", t_leave + 600));
+    notes.push((&cv, &cv.caller, "Second stop at 61.5. Sizing down until the trend is clearer. Everyone can still leave any time.", t_stop2 + 1_200));
+    let _ = t_d1;
+
     let profiles = serde_json::Map::from_iter([
-        profile(&a, "Rahul", "SOL swing trades, 1 to 3 day holds. I size in steps and trim into strength.", t - 3_000),
-        profile(&b, "Mei", "Short-term SOL trades at low leverage. Flat most nights.", t - 2_900),
-        profile(&cv, "Arjun", "New vault. Trend following on SOL, small size while I build a record.", t - 2_800),
+        profile(&a, "Rahul", "SOL swing trades, a few days to a week. I size in steps and trim into strength.", t_open + 600),
+        profile(&b, "Mei", "Short-term SOL trades at low leverage, long or short. In and out within a few days.", t_open + 700),
+        profile(&cv, "Arjun", "Trend following on SOL with tight stops. Small size while I build a record.", t_open + 800),
     ]);
-    let comments = vec![
-        comment(&c, &a, &a1, "In with 2,500. What's the plan if SOL loses 60?", t - 2_400, 1),
-        comment(&c, &a, &a.caller, "Cut to half size under 61 and flat under 59.5. I'll post here before I add again.", t - 2_200, 2),
-        comment(&c, &a, &a5, "Joined after the first leg. Nice to see the profit share only kicked in above the old high.", t - 1_500, 3),
-        comment(&c, &a, &a2, "Trimming 40 into 66 was a good call.", t - 900, 4),
-        comment(&c, &b, &b1, "Two trades, both flat by the end of the day. Exactly what I wanted from this one.", t - 1_200, 5),
-        comment(&c, &cv, &c1, "Small start. Following to see how the first week goes.", t - 600, 6),
-    ];
+    let comments: Vec<_> = notes.iter().enumerate().map(|(i, (v, who, text, t))| comment(&c, v, who, text, *t, i + 1)).collect();
     let mut by_vault = serde_json::Map::new();
     for cm in comments {
         let v = cm["vault"].as_str().unwrap().to_string();
