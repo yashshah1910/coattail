@@ -5,6 +5,7 @@ import { loadMarket } from "@/lib/markets";
 import { ACTIONS_CORS_HEADERS, MIN_DEPOSIT_MICRO, PRESET_DEPOSITS, actionError, actionsJson, parseUsdcAmount } from "@/lib/actions";
 import { computeBudgetIx, createAtaIdempotentIx, depositIx } from "@/lib/coattail";
 import { bpsToMultiple, bpsToPercent, formatDuration } from "@/lib/format";
+import { getProfile } from "@/lib/server/store";
 import { fetchVault, type Vault } from "@/lib/vault";
 
 type Params = { params: Promise<{ vault: string }> };
@@ -40,13 +41,14 @@ export async function GET(req: Request, { params }: Params) {
   const m = vault.mandate;
   await loadMarket(new Connection(RPC_URL, "confirmed"), vault.phoenix.market);
   const market = marketLabel(vault.phoenix.market);
+  const profile = await getProfile(raw).catch(() => null);
   const href = (amount: string) => `${origin}/api/actions/follow/${raw}?amount=${amount}`;
 
   const winding = vault.status === "WindingDown";
   return actionsJson({
     type: "action",
-    icon: `${origin}/opengraph-image`,
-    title: `Follow a ${market} vault on Coattail`,
+    icon: `${origin}/vault/${raw}/opengraph-image`,
+    title: profile?.name ? `Follow ${profile.name}'s ${market} vault on Coattail` : `Follow a ${market} vault on Coattail`,
     description:
       `One Phoenix order for everyone in the vault, same fill as the caller. Rules enforced on-chain: ` +
       `max ${bpsToMultiple(m.maxLeverageBps)} leverage, ±${bpsToPercent(m.priceBandBps)} price band, ` +
