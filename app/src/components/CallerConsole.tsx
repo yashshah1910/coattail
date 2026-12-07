@@ -44,6 +44,7 @@ import {
 } from "@/lib/phoenix";
 import { explainError, programErrorCode, sendAndConfirm } from "@/lib/tx";
 import { ConstraintRail, type RailState, type RailStep } from "./ConstraintRail";
+import { PageMessage } from "./VaultView";
 import { BPS, USDC_DECIMALS, type Vault } from "@/lib/vault";
 import { Button, Field, Panel, Segmented, StatusBadge, TxNotice, cx, inputClass, type TxState } from "./ui";
 
@@ -53,8 +54,16 @@ export function CallerConsole({ address }: { address: string }) {
   const { vault, live } = data;
   const [params, setParams] = useState<MarketParams | null>(null);
 
-  if (data.loading && !vault) return <p className="py-24 text-center text-ink-2">Loading vault…</p>;
-  if (!vault) return <p className="py-24 text-center text-ink-2">{data.error ?? "Vault not found."}</p>;
+  if (data.loading && !vault) return <PageMessage>Loading vault…</PageMessage>;
+  if (!vault)
+    return (
+      <PageMessage>
+        {data.error ?? "Vault not found."}
+        <Link href="/" className="mt-4 block font-medium text-accent-strong underline underline-offset-2">
+          See all vaults
+        </Link>
+      </PageMessage>
+    );
 
   const isCaller = !!publicKey && publicKey.equals(vault.caller);
   const market = params ?? marketParamsFor(vault.phoenix.market);

@@ -28,7 +28,15 @@ export function VaultView({ address }: { address: string }) {
   const points = useMemo(() => navHistory(events), [events]);
 
   if (data.loading && !vault) return <PageMessage>Loading vault…</PageMessage>;
-  if (!vault) return <PageMessage>{data.error ?? "Vault not found."}</PageMessage>;
+  if (!vault)
+    return (
+      <PageMessage>
+        {data.error ?? "Vault not found."}
+        <Link href="/" className="mt-4 block font-medium text-accent-strong underline underline-offset-2">
+          See all vaults
+        </Link>
+      </PageMessage>
+    );
 
   const market = `${marketParamsFor(vault.phoenix.market).symbol}-PERP`;
   const isCaller = !!publicKey && publicKey.equals(vault.caller);
@@ -133,8 +141,8 @@ export function VaultView({ address }: { address: string }) {
   );
 }
 
-function PageMessage({ children }: { children: React.ReactNode }) {
-  return <p className="py-24 text-center text-ink-2">{children}</p>;
+export function PageMessage({ children }: { children: React.ReactNode }) {
+  return <div className="py-24 text-center text-ink-2">{children}</div>;
 }
 
 export function WindingDownNotice({ vault }: { vault: Vault }) {
