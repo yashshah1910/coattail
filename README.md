@@ -22,6 +22,31 @@ The rules live in an on-chain program, not in anyone's goodwill:
 
 The program can trade the vault's Phoenix account. It cannot send funds anywhere except back to depositors.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    F[Followers] -- deposit USDC / withdraw --> V
+    C[Caller] -- trade / exit notice --> V
+    subgraph Coattail program
+      V[Vault PDA<br/>shares, stake, mandate,<br/>high-water mark]
+    end
+    V -- "one IOC order (CPI), signed by the vault" --> P[Phoenix perps<br/>vault's own trader account]
+    V -- "margin and mark (CPI)" --> H[Hawkeye view program]
+    V -- "USDC to PhUSD (CPI)" --> E[Ember wrapper]
+    E --> P
+```
+
+The vault PDA is the only authority of its Phoenix trader account. Followers and the caller hold shares of that one account, so a trade can't treat them differently. Every money-moving path goes through the program, which has no admin instruction.
+
+## Follow link (Solana Blink)
+
+Callers post their vault link (`https://<app>/vault/<address>`) in Telegram, Discord or X. Wallets and apps that support Solana Actions unfurl it into a card with the vault's rules and **Deposit 50 / 100 / 250 / custom USDC** buttons, so followers join without leaving the chat.
+
+- `GET /api/actions/follow/<vault>` returns the card (rules summary, deposit buttons).
+- `POST /api/actions/follow/<vault>?amount=<usdc>` with `{ "account": "<wallet>" }` returns an unsigned deposit transaction for that wallet. The program still enforces every rule, including the vault's capacity.
+- `/actions.json` maps vault pages to the action, so a plain vault URL unfurls.
+
 ## How it works
 
 1. **Caller creates a vault** with a mandate (markets, max leverage, price band) and a profit share, and seeds it with their own USDC.
@@ -47,7 +72,9 @@ Every `trade` call runs these steps in one Solana transaction. If any step fails
 | Vault program (`programs/coattail`) | Done: create, deposit, withdraw, trade, exit notice, profit share |
 | Accounting unit tests | 11 passing (`cargo test -p coattail --lib`) |
 | Integration tests against Phoenix's mainnet programs in LiteSVM | 5 passing (`scripts/test.sh`) |
-| Web app (`app/`) | Done: vault list, vault page, deposit/withdraw, caller console, create vault |
+| Web app (`app/`) | Done: vault list, vault page, deposit/withdraw, caller console with live check rail, create vault with term-sheet preview |
+| Follow Blink (Solana Actions) | Done; the deposit transaction it builds simulates successfully on the fork |
+| CI (program unit tests, app lint/typecheck/tests/build) | Runs on every push |
 | End-to-end on a mainnet fork (Surfpool) against Phoenix's live SOL book | Verified through the web app |
 | Mainnet deployment | Not yet |
 
