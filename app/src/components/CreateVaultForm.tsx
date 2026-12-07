@@ -138,7 +138,7 @@ export function CreateVaultForm() {
 
   return (
     <div className="pt-6 sm:pt-10">
-      <h1 className="font-serif text-3xl font-semibold tracking-tight sm:text-4xl">Create a vault</h1>
+      <h1 className="text-3xl font-semibold sm:text-4xl">Create a vault</h1>
       <p className="mt-3 max-w-[62ch] leading-relaxed text-ink-2">
         You set the rules once. After this transaction nobody can change them, including you. Followers will see every
         rule on the vault page before they deposit.
@@ -171,7 +171,7 @@ export function CreateVaultForm() {
                   <>
                     Lets one caller run several vaults.{" "}
                     {wallet.publicKey ? (
-                      <button type="button" className="font-medium text-accent underline underline-offset-2" onClick={pickFreeId}>
+                      <button type="button" className="font-medium text-accent-strong underline underline-offset-2" onClick={pickFreeId}>
                         Find a free id
                       </button>
                     ) : null}
@@ -306,10 +306,10 @@ function NumberField({
 function NextSteps({ vault, trader, tx }: { vault: PublicKey; trader: PublicKey; tx: TxState }) {
   return (
     <div className="max-w-2xl pt-6 sm:pt-10">
-      <h1 className="font-serif text-3xl font-semibold tracking-tight sm:text-4xl">Vault created</h1>
+      <h1 className="text-3xl font-semibold sm:text-4xl">Vault created</h1>
       <TxNotice state={tx} />
       <ol className="mt-8 space-y-6">
-        <li className="rounded-xl border border-line bg-surface p-5">
+        <li className="rounded-lg border border-line bg-surface p-5">
           <p className="font-semibold">Onboard the vault&rsquo;s trader account with Phoenix</p>
           <p className="mt-1 text-sm leading-relaxed text-ink-2">
             Ask Phoenix to register and enable this trader account. Its authority is the vault program address, so no
@@ -317,7 +317,7 @@ function NextSteps({ vault, trader, tx }: { vault: PublicKey; trader: PublicKey;
           </p>
           <p className="mt-3 break-all rounded-md bg-sunken px-3 py-2 text-sm tabular">{trader.toBase58()}</p>
         </li>
-        <li className="rounded-xl border border-line bg-surface p-5">
+        <li className="rounded-lg border border-line bg-surface p-5">
           <p className="font-semibold">Add your stake</p>
           <p className="mt-1 text-sm leading-relaxed text-ink-2">
             Once onboarding is done, deposit your own USDC from the caller console. That opens the vault to followers.
