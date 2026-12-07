@@ -18,6 +18,8 @@ export function StakeCapacity({ vault, live }: { vault: Vault; live: LiveState |
   const room = cap > total ? cap - total : 0n;
   const min = vault.mandate.minCallerStakeBps / 10_000;
   const empty = vault.callerShares === 0n;
+  // Follower supply comes with the live read; until then the caller would look like they own 100%.
+  const pending = !live && !empty;
 
   return (
     <Panel
@@ -28,10 +30,10 @@ export function StakeCapacity({ vault, live }: { vault: Vault; live: LiveState |
         <div>
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-sm text-ink-2">Caller owns</dt>
-            <dd className="tabular text-lg font-semibold">{empty ? "Nothing yet" : percent(stake)}</dd>
+            <dd className="tabular text-lg font-semibold">{empty ? "Nothing yet" : pending ? "…" : percent(stake)}</dd>
           </div>
           <div className="relative mt-2">
-            <Meter value={stake} label="Caller share of the vault" />
+            <Meter value={pending ? 0 : stake} label="Caller share of the vault" />
             <span
               aria-hidden
               className="absolute -top-1 h-4 w-0.5 rounded bg-ink"
@@ -46,10 +48,10 @@ export function StakeCapacity({ vault, live }: { vault: Vault; live: LiveState |
         <div>
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-sm text-ink-2">Capacity used</dt>
-            <dd className="tabular text-lg font-semibold">{empty ? "0%" : percent(used)}</dd>
+            <dd className="tabular text-lg font-semibold">{empty ? "0%" : pending ? "…" : percent(used)}</dd>
           </div>
           <div className="mt-2">
-            <Meter value={used} label="Vault capacity used" tone={used > 0.9 ? "caution" : "accent"} />
+            <Meter value={pending ? 0 : used} label="Vault capacity used" tone={used > 0.9 ? "caution" : "accent"} />
           </div>
           <dd className="mt-1.5 text-xs text-ink-2">
             {empty

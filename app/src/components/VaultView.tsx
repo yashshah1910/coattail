@@ -192,7 +192,7 @@ export function VaultView({ address }: { address: string }) {
           <div role="tabpanel" id={`vault-panel-${tab}`} aria-labelledby={`vault-tab-${tab}`} className="space-y-6">
             {tab === "overview" ? (
               <>
-                <PositionPanel vault={vault} live={live} events={events} />
+                <PositionPanel vault={vault} live={live} events={events} eventsLoaded={data.eventsLoaded} />
                 <WhatIf vault={vault} live={live} myShares={myShares} />
                 <Panel title="Track record" description="From this vault's own history on Solana: what a share has been worth, and how the caller has traded.">
                   <TrackRecordStats events={events} points={points} live={live} />
@@ -268,7 +268,17 @@ export function WindingDownNotice({ vault }: { vault: Vault }) {
   );
 }
 
-function PositionPanel({ vault, live, events }: { vault: Vault; live: LiveState | null; events: EventRecord[] }) {
+function PositionPanel({
+  vault,
+  live,
+  events,
+  eventsLoaded,
+}: {
+  vault: Vault;
+  live: LiveState | null;
+  events: EventRecord[];
+  eventsLoaded: boolean;
+}) {
   const m = marketParamsFor(vault.phoenix.market);
   const lastTrade = [...events].reverse().find((e) => e.event.name === "Traded");
   const fromEvent = lastTrade?.event.name === "Traded" ? lastTrade.event : null;
@@ -285,7 +295,13 @@ function PositionPanel({ vault, live, events }: { vault: Vault; live: LiveState 
   return (
     <Panel
       title="Current position"
-      description={source ? `${source}. Everyone in the vault holds this position pro rata.` : "No trades yet."}
+      description={
+        source
+          ? `${source}. Everyone in the vault holds this position pro rata.`
+          : eventsLoaded
+            ? "No trades yet."
+            : "Reading the position…"
+      }
     >
       <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
         <Item label="Position">

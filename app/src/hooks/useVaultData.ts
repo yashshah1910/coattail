@@ -17,6 +17,8 @@ export type VaultData = {
   loading: boolean;
   error: string | null;
   eventsError: string | null;
+  /** True once the first event fetch has finished, so empty history isn't shown while it loads. */
+  eventsLoaded: boolean;
   refresh: () => void;
 };
 
@@ -39,6 +41,7 @@ export function useVaultData(addressStr: string, opts: { events?: boolean } = {}
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [eventsError, setEventsError] = useState<string | null>(null);
+  const [eventsLoaded, setEventsLoaded] = useState(false);
   const [tick, setTick] = useState(0);
 
   const refresh = useCallback(() => setTick((t) => t + 1), []);
@@ -77,6 +80,8 @@ export function useVaultData(addressStr: string, opts: { events?: boolean } = {}
         }
       } catch (e) {
         if (!cancelled) setEventsError(e instanceof Error ? e.message : String(e));
+      } finally {
+        if (!cancelled) setEventsLoaded(true);
       }
     })();
     return () => {
@@ -91,9 +96,9 @@ export function useVaultData(addressStr: string, opts: { events?: boolean } = {}
   }, [refresh]);
 
   if (!address) {
-    return { address, vault: null, live: null, events: [], loading: false, error: "That is not a valid vault address.", eventsError: null, refresh };
+    return { address, vault: null, live: null, events: [], loading: false, error: "That is not a valid vault address.", eventsError: null, eventsLoaded: true, refresh };
   }
-  return { address, vault, live, events, loading, error, eventsError, refresh };
+  return { address, vault, live, events, loading, error, eventsError, eventsLoaded, refresh };
 }
 
 /** Current unix time in seconds, updated every second. */

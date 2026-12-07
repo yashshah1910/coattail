@@ -256,11 +256,11 @@ function VaultRow({ vault, live, profile }: Row & { profile?: ProfileLite }) {
       <Cell label="Value">
         {!live ? "…" : live.navKnown ? <NumberFlow value={Number(live.nav) / 1e6} format={usd} /> : <span className="text-ink-2">Unavailable</span>}
       </Cell>
-      <Cell label="Caller stake">{vault.callerShares === 0n ? "None yet" : percent(stake)}</Cell>
+      <Cell label="Caller stake">{vault.callerShares === 0n ? "None yet" : !live ? "…" : percent(stake)}</Cell>
       <div className="min-w-0">
         <span className="text-xs text-ink-2 md:hidden">Capacity</span>
-        <Meter value={used} label="Capacity used" tone={used > 0.9 ? "caution" : "accent"} />
-        <span className="tabular mt-1 block text-xs text-ink-2">{percent(used, 0)} full</span>
+        <Meter value={live ? used : 0} label="Capacity used" tone={used > 0.9 ? "caution" : "accent"} />
+        <span className="tabular mt-1 block text-xs text-ink-2">{live ? `${percent(used, 0)} full` : "…"}</span>
       </div>
       <p className="col-span-2 text-sm tabular text-ink-2 md:col-span-1">
         {bpsToMultiple(m.maxLeverageBps)} max, ±{bpsToPercent(m.priceBandBps)} band, {bpsToPercent(m.profitShareBps)} of
