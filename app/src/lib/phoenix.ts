@@ -151,6 +151,8 @@ export type LiveState = Balances & {
   /** Vault NAV in micro-USDC: Phoenix equity + idle USDC + idle PhUSD (common::vault_nav). */
   nav: bigint;
   navPerShare: number;
+  /** False when Phoenix's margin view failed for a vault with shares: NAV is then unknown, not zero. */
+  navKnown: boolean;
   phoenixError: string | null;
 };
 
@@ -175,7 +177,8 @@ export async function fetchLiveState(
   let nav = (margin?.equity ?? 0n) + balances.idleUsdc + balances.idlePhusd;
   if (nav < 0n) nav = 0n;
   const nps = total === 0n ? 1 : Number((nav * PRICE_SCALE) / total) / Number(PRICE_SCALE);
-  return { ...balances, totalShares: total, margin, asset, nav, navPerShare: nps, phoenixError };
+  const navKnown = margin !== null || total === 0n;
+  return { ...balances, totalShares: total, margin, asset, nav, navPerShare: nps, navKnown, phoenixError };
 }
 
 // ---------- Units ----------

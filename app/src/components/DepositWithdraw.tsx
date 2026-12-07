@@ -45,6 +45,8 @@ export function DepositWithdraw({
 
   let problem: string | null = null;
   if (amount && raw === null) problem = "Enter a number with up to 6 decimals.";
+  else if (raw !== null && raw > 0n && live && !live.navKnown)
+    problem = "The vault's value can't be read from Phoenix right now, so shares can't be priced. Try again shortly.";
   else if (raw !== null && raw > 0n) {
     if (mode === "deposit") {
       if (winding) problem = "This vault is winding down and takes no new deposits.";

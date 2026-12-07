@@ -115,7 +115,7 @@ function VaultRow({ vault, live }: Row) {
   const stake = callerStakeFraction(vault, supply);
   const used = capacityUsed(vault, supply);
   const href = `/vault/${vault.address.toBase58()}`;
-  const nps = live?.navPerShare;
+  const nps = live?.navKnown ? live.navPerShare : undefined;
   const up = nps !== undefined && nps >= 1;
 
   return (
@@ -133,15 +133,19 @@ function VaultRow({ vault, live }: Row) {
         </p>
       </div>
       <Cell label="NAV per share">
-        {nps === undefined ? (
+        {!live ? (
           "…"
+        ) : nps === undefined ? (
+          <span className="text-ink-2">Unavailable</span>
         ) : (
           <span className={up ? "text-ink" : "text-loss"}>
             <NumberFlow value={nps} format={{ minimumFractionDigits: 4, maximumFractionDigits: 4 }} />
           </span>
         )}
       </Cell>
-      <Cell label="Value">{live ? <NumberFlow value={Number(live.nav) / 1e6} format={usd} /> : "…"}</Cell>
+      <Cell label="Value">
+        {!live ? "…" : live.navKnown ? <NumberFlow value={Number(live.nav) / 1e6} format={usd} /> : <span className="text-ink-2">Unavailable</span>}
+      </Cell>
       <Cell label="Caller stake">{vault.callerShares === 0n ? "None yet" : percent(stake)}</Cell>
       <div className="min-w-0">
         <span className="text-xs text-ink-2 md:hidden">Capacity</span>

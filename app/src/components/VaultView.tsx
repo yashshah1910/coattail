@@ -87,13 +87,13 @@ export function VaultView({ address }: { address: string }) {
           <div>
             <dt className="text-sm text-ink-2">NAV per share</dt>
             <dd className="tabular text-2xl font-semibold sm:text-3xl">
-              {live ? <NumberFlow value={live.navPerShare} format={{ minimumFractionDigits: 4, maximumFractionDigits: 4 }} /> : "…"}
+              {!live ? "…" : live.navKnown ? <NumberFlow value={live.navPerShare} format={{ minimumFractionDigits: 4, maximumFractionDigits: 4 }} /> : <span className="text-ink-2">Unavailable</span>}
             </dd>
           </div>
           <div>
             <dt className="text-sm text-ink-2">Total value</dt>
             <dd className="tabular text-2xl font-semibold sm:text-3xl">
-              {live ? <NumberFlow value={Number(live.nav) / 1e6} format={{ style: "currency", currency: "USD" }} /> : "…"}
+              {!live ? "…" : live.navKnown ? <NumberFlow value={Number(live.nav) / 1e6} format={{ style: "currency", currency: "USD" }} /> : <span className="text-ink-2">Unavailable</span>}
             </dd>
           </div>
         </dl>
