@@ -32,16 +32,15 @@ const sol = { minimumFractionDigits: 2, maximumFractionDigits: 2 } as const;
 export function OneFill() {
   const reduce = useReducedMotion();
   const [i, setI] = useState(0);
-  const [stage, setStage] = useState<0 | 1 | 2 | 3>(reduce ? 3 : 0);
+  const [played, setStage] = useState<0 | 1 | 2 | 3>(0);
+  // Reduced motion: show the finished split, no loop.
+  const stage = reduce ? 3 : played;
   const order = ORDERS[i % ORDERS.length];
 
   useEffect(() => {
-    if (reduce) {
-      setStage(3);
-      return;
-    }
-    setStage(0);
+    if (reduce) return;
     const t = [
+      setTimeout(() => setStage(0), 0), // new order arrives
       setTimeout(() => setStage(1), 350), // order line draws to the book
       setTimeout(() => setStage(2), 800), // fill printed
       setTimeout(() => setStage(3), 1000), // split to every holder at once
