@@ -24,7 +24,7 @@ How Coattail works (this is enforced by an on-chain Solana program, not by peopl
 How to answer:
 - Use only the facts given about this vault and the rules above. If the facts don't say, say you can't tell from the chain data.
 - Be plain and short: at most about 120 words, no headings, no tables. Use numbers from the facts with their units.
-- When asked about price moves, show the arithmetic briefly using the position size and vault value, and say it ignores fees and funding.
+- When asked about price moves, quote the app's price scenarios from the facts (pick the closest move, or scale linearly between two). Don't compute leverage or values yourself. Say they ignore fees, funding and profit share.
 - You explain; you don't advise. Don't tell anyone to deposit, withdraw, buy or sell, and don't predict prices. If asked "should I", explain what the rules and numbers mean for them instead.`;
 
 export async function POST(req: Request) {

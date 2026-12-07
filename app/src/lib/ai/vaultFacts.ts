@@ -91,6 +91,16 @@ export async function vaultFacts(address: PublicKey, wallet: PublicKey | null, s
           ? `Open position: none (flat). Mark price ${formatUsd(mark)}.`
           : `Open position: ${size > 0 ? "long" : "short"} ${Math.abs(size)} ${m.symbol} at mark ${formatUsd(mark)}, worth ${formatUsd(notional)}; leverage ${(equity > 0 ? notional / equity : 0).toFixed(2)}x; unrealized profit and loss ${formatUsd(Number(live.margin.unrealizedPnl) / 1e6)}.`,
       );
+      // Scenario numbers computed here, so the assistant quotes them instead of doing arithmetic.
+      if (size !== 0 && equity > 0) {
+        const rows = [-20, -10, -5, 5, 10, 20].map((movePct) => {
+          const newMark = mark * (1 + movePct / 100);
+          const newEquity = equity + size * (newMark - mark);
+          const lev = newEquity > 0 ? (Math.abs(size) * newMark) / newEquity : Infinity;
+          return `${m.symbol} ${movePct > 0 ? "+" : ""}${movePct}% (to ${formatUsd(newMark)}): vault value ${formatUsd(newEquity)} (${pct(newEquity / equity - 1)}), leverage ${Number.isFinite(lev) ? `${lev.toFixed(2)}x` : "n/a (equity gone)"}, a $1,000 stake becomes ${formatUsd((1_000 * newEquity) / equity)}`;
+        });
+        lines.push(`Price scenarios for the current position (computed by the app; ignores fees, funding, slippage and profit share):\n- ${rows.join("\n- ")}`);
+      }
     }
   }
   lines.push(`Followers currently holding shares: ${followerCount(events, vault.caller)}.`);
