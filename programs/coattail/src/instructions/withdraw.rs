@@ -4,9 +4,13 @@ use anchor_spl::token::{self, Burn, Mint, TokenAccount, Transfer};
 use crate::errors::CoattailError;
 use crate::instructions::common::*;
 use crate::math;
-use crate::phoenix::{self, split_arenas};
+use crate::phoenix::{self, split_arenas, SIDE_ASK, SIDE_BID};
 use crate::state::*;
 use crate::vault_seeds;
+
+/// Phoenix's withdrawal fee is 0.50 USDC today. Anything above this means the request was queued or
+/// shortened, and the withdrawal is reverted rather than burning shares for money that didn't arrive.
+const MAX_PHOENIX_WITHDRAW_FEE: u64 = 2_000_000;
 
 #[derive(Accounts)]
 pub struct Withdraw<'info> {
@@ -20,6 +24,7 @@ pub struct Withdraw<'info> {
     #[account(mut, token::mint = share_mint, token::authority = owner)]
     pub owner_shares: Box<Account<'info, TokenAccount>>,
     pub rails: Rails<'info>,
+    pub market: MarketAccounts<'info>,
 }
 
 #[derive(Accounts)]
@@ -31,26 +36,90 @@ pub struct CallerWithdraw<'info> {
     #[account(mut, token::mint = vault.usdc_mint, token::authority = caller)]
     pub caller_usdc: Box<Account<'info, TokenAccount>>,
     pub rails: Rails<'info>,
+    pub market: MarketAccounts<'info>,
 }
 
-/// Value the vault after paying any profit share. Returns (nav, total_shares, withdrawable).
-fn price_vault<'info>(
+/// The vault's market, needed to close a withdrawer's slice of the position.
+#[derive(Accounts)]
+pub struct MarketAccounts<'info> {
+    /// CHECK: key checked against the vault.
+    #[account(mut)]
+    pub orderbook: UncheckedAccount<'info>,
+    /// CHECK: key checked against the vault.
+    #[account(mut)]
+    pub spline: UncheckedAccount<'info>,
+}
+
+impl<'info> MarketAccounts<'info> {
+    fn check(&self, v: &Vault) -> Result<()> {
+        require_keys_eq!(self.orderbook.key(), v.phoenix.market, CoattailError::MarketNotAllowed);
+        require_keys_eq!(self.spline.key(), v.phoenix.spline, CoattailError::MarketNotAllowed);
+        Ok(())
+    }
+}
+
+/// What a withdrawal pays, computed in one place so follower and caller exits match.
+struct Exit {
+    nav_before: u64,
+    total: u64,
+    amount: u64,
+}
+
+/// Value the vault, close the withdrawer's pro-rata slice of the position, and work out what they are
+/// owed. The withdrawer bears the cost of their own unwind, so remaining holders keep the same
+/// leverage and the same value per share.
+fn prepare_exit<'info>(
     vault: &mut Account<'info, Vault>,
-    rails: &Rails<'info>,
+    rails: &mut Rails<'info>,
+    market: &MarketAccounts<'info>,
     follower_supply: u64,
+    shares: u64,
     gti: &[AccountInfo<'info>],
     atb: &[AccountInfo<'info>],
-) -> Result<(u64, u64, u64)> {
+) -> Result<Exit> {
+    // 1. All value in one place, so it can all be paid out (donations, kept-back fees).
+    sweep_idle(vault, rails, gti, atb)?;
+
     let authority = vault.to_account_info();
-    let margin = phoenix::view_margin(&rails.phoenix(&authority, gti, atb))?;
-    let nav = vault_nav(&margin, rails.vault_usdc.amount, rails.vault_phusd.amount)?;
+    let p = rails.phoenix(&authority, gti, atb);
+    let nav_before = vault_nav(&phoenix::view_margin(&p)?, 0, 0)?;
     let total = vault.total_shares(follower_supply).ok_or(error!(CoattailError::MathError))?;
     let key = vault.key();
-    let total = crystallize_fee(vault, key, nav, total)?;
-    Ok((nav, total, margin.withdrawable))
+    let total = crystallize_fee(vault, key, nav_before, total)?;
+    require!(shares <= total, CoattailError::MathError);
+
+    // 2. Close this withdrawer's slice of the position, reduce-only, inside the price band.
+    let asset = phoenix::view_asset(&p, vault.phoenix.asset_id)?;
+    let slice = math::pro_rata_lots(asset.base_lots.unsigned_abs(), shares, total).ok_or(error!(CoattailError::MathError))?;
+    let mut nav_after = nav_before;
+    if slice > 0 {
+        let selling = asset.base_lots > 0;
+        let limit = math::band_edge(asset.mark_price_ticks, vault.mandate.price_band_bps, !selling)
+            .ok_or(error!(CoattailError::MathError))?;
+        let seeds: &[&[u8]] = vault_seeds!(vault);
+        phoenix::place_ioc(
+            &p,
+            market.orderbook.as_ref(),
+            market.spline.as_ref(),
+            if selling { SIDE_ASK } else { SIDE_BID },
+            limit,
+            slice,
+            true,
+            Clock::get()?.slot as u128,
+            &[seeds],
+        )?;
+        nav_after = vault_nav(&phoenix::view_margin(&p)?, 0, 0)?;
+    }
+
+    // 3. Pro-rata value before the unwind, minus what the unwind cost the vault.
+    let pro_rata = math::usdc_for_shares(shares, nav_before, total).ok_or(error!(CoattailError::MathError))?;
+    let amount = pro_rata.saturating_sub(nav_before.saturating_sub(nav_after));
+    require!(amount > 0, CoattailError::ZeroAmount);
+    Ok(Exit { nav_before, total, amount })
 }
 
-/// Pull `amount` out of Phoenix, unwrap it to USDC and send it to `to`. Returns the USDC actually paid.
+/// Pull `amount` out of Phoenix, unwrap it and pay `to`. Any Phoenix fee is charged to this payout,
+/// not to the vault; a queued or shortened withdrawal reverts. Returns the USDC actually paid.
 fn pay_out<'info>(
     vault: &Account<'info, Vault>,
     rails: &mut Rails<'info>,
@@ -62,7 +131,9 @@ fn pay_out<'info>(
     let authority = vault.to_account_info();
     let seeds: &[&[u8]] = vault_seeds!(vault);
 
-    let before = rails.vault_phusd.amount;
+    let before = phoenix::view_margin(&rails.phoenix(&authority, gti, atb))?;
+    require!(amount <= before.withdrawable, CoattailError::InsufficientFreeCollateral);
+    let phusd_before = rails.vault_phusd.amount;
     phoenix::withdraw_funds(
         &rails.phoenix(&authority, gti, atb),
         rails.global_vault.as_ref(),
@@ -72,25 +143,28 @@ fn pay_out<'info>(
         amount,
         &[seeds],
     )?;
+    let after = phoenix::view_margin(&rails.phoenix(&authority, gti, atb))?;
     rails.vault_phusd.reload()?;
-    // Phoenix may charge a small withdrawal fee or queue the request: pay out only what arrived.
-    let received = rails.vault_phusd.amount.saturating_sub(before);
-    require!(received > 0, CoattailError::InsufficientFreeCollateral);
+    let received = rails.vault_phusd.amount.saturating_sub(phusd_before);
+
+    // Equity that left the vault beyond what arrived is Phoenix's fee (or a queued remainder).
+    let left = u64::try_from((before.equity() - after.equity()).max(0)).map_err(|_| error!(CoattailError::MathError))?;
+    let extra = left.saturating_sub(received);
+    require!(received > 0 && extra <= MAX_PHOENIX_WITHDRAW_FEE, CoattailError::WithdrawalQueued);
+    let payout = received.saturating_sub(extra);
+    require!(payout > 0, CoattailError::ZeroAmount);
 
     phoenix::ember_withdraw(&rails.ember(), &authority, received, &[seeds])?;
     token::transfer(
         CpiContext::new_with_signer(
             rails.token_program.key(),
-            Transfer {
-                from: rails.vault_usdc.to_account_info(),
-                to,
-                authority: authority.clone(),
-            },
+            Transfer { from: rails.vault_usdc.to_account_info(), to, authority: authority.clone() },
             &[seeds],
         ),
-        received,
+        payout,
     )?;
-    Ok(received)
+    // `extra` stays in the vault's USDC account and is swept back into Phoenix on the next action.
+    Ok(payout)
 }
 
 pub fn withdraw_handler<'info>(
@@ -102,13 +176,11 @@ pub fn withdraw_handler<'info>(
     require!(shares > 0, CoattailError::ZeroAmount);
     let a = ctx.accounts;
     a.rails.check(&a.vault)?;
+    a.market.check(&a.vault)?;
     let (gti, atb) = split_arenas(ctx.remaining_accounts, gti_count, atb_count)?;
 
     let supply = a.share_mint.supply;
-    let (nav, total, withdrawable) = price_vault(&mut a.vault, &a.rails, supply, gti, atb)?;
-    let amount = math::usdc_for_shares(shares, nav, total).ok_or(error!(CoattailError::MathError))?;
-    require!(amount > 0, CoattailError::ZeroAmount);
-    require!(amount <= withdrawable, CoattailError::InsufficientFreeCollateral);
+    let exit = prepare_exit(&mut a.vault, &mut a.rails, &a.market, supply, shares, gti, atb)?;
 
     token::burn(
         CpiContext::new(
@@ -121,7 +193,7 @@ pub fn withdraw_handler<'info>(
         ),
         shares,
     )?;
-    let paid = pay_out(&a.vault, &mut a.rails, gti, atb, amount, a.owner_usdc.to_account_info())?;
+    let paid = pay_out(&a.vault, &mut a.rails, gti, atb, exit.amount, a.owner_usdc.to_account_info())?;
 
     emit!(Withdrawn {
         vault: a.vault.key(),
@@ -129,8 +201,8 @@ pub fn withdraw_handler<'info>(
         is_caller: false,
         shares,
         amount: paid,
-        nav_before: nav,
-        total_shares_after: total - shares,
+        nav_before: exit.nav_before,
+        total_shares_after: exit.total - shares,
     });
     Ok(())
 }
@@ -144,6 +216,7 @@ pub fn caller_withdraw_handler<'info>(
     require!(shares > 0, CoattailError::ZeroAmount);
     let a = ctx.accounts;
     a.rails.check(&a.vault)?;
+    a.market.check(&a.vault)?;
 
     // Exit notice: the caller must announce an exit and wait it out before taking money out.
     require!(a.vault.status == VaultStatus::WindingDown, CoattailError::NoPendingWithdrawal);
@@ -152,9 +225,7 @@ pub fn caller_withdraw_handler<'info>(
 
     let (gti, atb) = split_arenas(ctx.remaining_accounts, gti_count, atb_count)?;
     let followers = a.share_mint.supply;
-    let (nav, total, withdrawable) = price_vault(&mut a.vault, &a.rails, followers, gti, atb)?;
     require!(shares <= a.vault.caller_shares, CoattailError::MathError);
-
     // While followers remain, the caller keeps their minimum stake.
     let caller_after = a.vault.caller_shares - shares;
     if followers > 0 {
@@ -164,12 +235,10 @@ pub fn caller_withdraw_handler<'info>(
         );
     }
 
-    let amount = math::usdc_for_shares(shares, nav, total).ok_or(error!(CoattailError::MathError))?;
-    require!(amount > 0, CoattailError::ZeroAmount);
-    require!(amount <= withdrawable, CoattailError::InsufficientFreeCollateral);
-
-    a.vault.caller_shares = caller_after;
-    let paid = pay_out(&a.vault, &mut a.rails, gti, atb, amount, a.caller_usdc.to_account_info())?;
+    let exit = prepare_exit(&mut a.vault, &mut a.rails, &a.market, followers, shares, gti, atb)?;
+    // Profit share paid inside prepare_exit only adds caller shares, so the stake check above still holds.
+    a.vault.caller_shares = a.vault.caller_shares.checked_sub(shares).ok_or(error!(CoattailError::MathError))?;
+    let paid = pay_out(&a.vault, &mut a.rails, gti, atb, exit.amount, a.caller_usdc.to_account_info())?;
 
     emit!(Withdrawn {
         vault: a.vault.key(),
@@ -177,8 +246,8 @@ pub fn caller_withdraw_handler<'info>(
         is_caller: true,
         shares,
         amount: paid,
-        nav_before: nav,
-        total_shares_after: total - shares,
+        nav_before: exit.nav_before,
+        total_shares_after: exit.total - shares,
     });
     Ok(())
 }
