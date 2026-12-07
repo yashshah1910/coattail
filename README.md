@@ -9,7 +9,7 @@ Copy-trading vaults for [Phoenix](https://phoenix.trade) perpetuals on Solana. O
 [**Live demo**](https://coattail-seven.vercel.app) · [**5-minute tour**](https://coattail-seven.vercel.app/tour) · [**Telegram bot**](https://t.me/CoattailVaultsBot) · [How it works](docs/HOW-IT-WORKS.md) · [Security](docs/SECURITY.md)
 
 [![CI](https://github.com/yashshah1910/coattail/actions/workflows/ci.yml/badge.svg)](https://github.com/yashshah1910/coattail/actions/workflows/ci.yml)
-![Program tests](https://img.shields.io/badge/program_tests-19_unit_%2B_21_on_Phoenix_mainnet_programs-2ea043)
+![Program tests](https://img.shields.io/badge/program_tests-19_unit_%2B_22_on_Phoenix_mainnet_programs-2ea043)
 ![Status](https://img.shields.io/badge/status-unaudited_prototype-orange)
 
 </div>
@@ -112,7 +112,7 @@ More: [**docs/HOW-IT-WORKS.md**](docs/HOW-IT-WORKS.md), covering trade checks, w
 ## Built with
 
 - **Program:** Anchor 1.2 (Rust), calling Phoenix directly. Program ID `7JZsEEpHFbjE6RpmwcWzoucuL6vuhP9h72VfM5WAJ4Cc` (on a mainnet fork; not on mainnet yet).
-- **Tests:** 19 unit and 21 integration tests that load Phoenix's real mainnet programs, run in CI ([what's tested](docs/TESTING.md)).
+- **Tests:** 19 unit and 22 integration tests that load Phoenix's real mainnet programs, run in CI ([what's tested](docs/TESTING.md)).
 - **App:** Next.js 16, React 19, Tailwind 4, Solana wallet adapter.
 - **Demo:** LiteSVM running inside Vercel, replaying each visitor's transactions.
 - **AI:** Claude Sonnet 5.5 answers questions about a vault; Haiku 5.5 turns plain-English orders into the order form.

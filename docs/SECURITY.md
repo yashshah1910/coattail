@@ -14,8 +14,8 @@
 | **The exchange's own accounts** | At creation, the vault's PhUSD mint, global vault, perp asset map, withdrawal queue and Ember accounts must match Phoenix's global configuration and Ember's PDAs. On every call, arena accounts must be owned by Phoenix and match its headers. |
 | **Prices near the mark** | Limit prices within the band (≤1%) of the mark read **before** the order. |
 | **Leverage cap** | Checked **after** the fill. Reduce-only orders skip it, but still face the price band and the cost cap. |
-| **Bounded self-dealing** | Fills away from the mark may cost at most 0.5% of the vault in any 24 hours for new risk, 1% including closing trades. |
-| **Nothing moves the mark first** | A trade refuses to run after anything but compute-budget instructions in its transaction. |
+| **Bounded self-dealing** | What trades cost the vault (distance from the mark, or the drop in equity including fees, whichever is larger) is capped at 0.5% of the vault in any 24 hours for new risk, 1% including closing trades. |
+| **Nothing moves the mark first** | A trade must be the transaction's own instruction (not called from another program), and may only follow compute-budget instructions. |
 | **Fair withdrawals** | You close only your slice, pay only your slice's cost, and set a minimum payout and a maximum unwind cost (0.5% by default). If the slice can't close, nothing changes. |
 | **Fair pricing** | A 0.1% spread on deposits and withdrawals stays with the other holders. Stray tokens sent to the vault are swept in before pricing, so donations can't block withdrawals. A 1 USDC minimum deposit prevents dust share tricks. |
 | **Skin in the game** | The caller keeps 5–50% of the vault (set per vault); vault size is capped by the caller's stake. |
@@ -28,7 +28,7 @@
 A dishonest caller with resting orders on Phoenix could trade the vault against them at up to the band from the mark. The cost cap stops it at **1% of the vault in any 24 hours**. Their own stake takes only its pro-rata share of the loss, so at a 10% stake a caller could still net about **0.9% of the vault a day**. Every such trade is public. Trading ahead of the vault from another account is bounded only to the extent it shows up as fills away from the pre-trade mark.
 
 **Earlier transactions can move the mark.**
-Within a transaction nothing can come before a trade. But a caller who moves Phoenix's mark in an earlier transaction in the same block or bundle is limited only by Phoenix's mark rules (oracle prices blended with the book, clamped) and the 1% band. An on-chain check can't see other transactions.
+Within a transaction nothing can come before a trade, and a trade can't be called from another program. But a caller who moves Phoenix's mark in an earlier transaction in the same block or bundle is limited only by Phoenix's mark rules (oracle prices blended with the book, clamped) and the 1% band. An on-chain check can't see other transactions.
 
 **Withdrawals depend on the book.**
 If Phoenix can't close your slice inside the band at your cost limit, or queues the withdrawal, the transaction reverts and nothing changes. You can retry, or allow up to the full band.

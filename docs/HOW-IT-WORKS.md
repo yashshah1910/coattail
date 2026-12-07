@@ -35,7 +35,7 @@ Every `trade` runs in one Solana transaction. If any step fails, the whole trans
 |---|---|---|
 | 1 | The signer is this vault's caller | `NotCaller` |
 | 2 | The market is the one fixed at creation, and the vault isn't closed | `MarketNotAllowed`, `VaultClosed` |
-| 3 | Nothing but compute-budget instructions came before it in the transaction | `TradeNotAlone` |
+| 3 | It's the transaction's own instruction (not called from another program), after nothing but compute-budget instructions | `TradeNotAlone` |
 | 4 | The limit price is within the band (≤1%) of the mark, **read before the order** | `OutsidePriceBand` |
 | 5 | Phoenix fills one immediate-or-cancel order for the whole vault, or cancels it | — |
 | 6 | Leverage **after the fill** is within the cap (reduce-only orders skip this) | `LeverageTooHigh` |
@@ -47,7 +47,7 @@ The caller console shows the main steps as a live checklist before and after eac
 
 The band limits each order. The cap limits what bad fills can cost **in total**:
 
-- Each fill's cost = how far it was from the mark read before the order, times its size. Fills at or better than the mark count as zero.
+- Each trade's cost is the larger of: how far the fill was from the mark read before the order, times its size; and how much the trade lowered the vault's equity at that mark, which includes Phoenix's fees. Fills at or better than the mark, with no fee, count as zero.
 - Costs are kept in hourly buckets for the last 25 hours, so every fill in any 24-hour window counts.
 - Trades that add risk stop at **0.5%** of the vault. Closing trades may use a reserve up to **1%**, so a caller can always cut risk.
 

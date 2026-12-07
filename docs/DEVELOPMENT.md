@@ -45,7 +45,7 @@ cargo run -p coattail-tests --bin demo -- price 66             # move SOL-PERP
 | `NEXT_PUBLIC_RPC_URL` | RPC endpoint (defaults to `http://127.0.0.1:8899`) |
 | `NEXT_PUBLIC_SNAPSHOT=1` | Hosted sandbox mode (see below) |
 | `ANTHROPIC_API_KEY` | Turns on the vault assistant and order parsing |
-| `TELEGRAM_BOT_TOKEN` | Turns on the Telegram bot; then open `/api/telegram/setup` once |
+| `TELEGRAM_BOT_TOKEN` | Turns on the Telegram bot; then open `/api/telegram/setup?key=<sha256 of the token>` once (`echo -n "$TOKEN" \| shasum -a 256`) |
 
 `.env.local` is ignored by git; never commit keys.
 
