@@ -170,7 +170,9 @@ function TradePanel({
     }
   }
 
-  const ready = lots !== null && lots > 0n && ticks !== null && !priceError && mark !== null;
+  // Never convert prices and sizes with guessed units: wait until the market's orderbook has been read.
+  const unitsKnown = market.verified !== false;
+  const ready = unitsKnown && lots !== null && lots > 0n && ticks !== null && !priceError && mark !== null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -359,6 +361,12 @@ function TradePanel({
         </label>
         {leverageNote ? (
           <p className={cx("text-sm", leverageNote.includes("fail") ? "text-loss" : "text-ink-2")}>{leverageNote}</p>
+        ) : null}
+        {!unitsKnown ? (
+          <p className="text-sm text-caution">
+            This market&rsquo;s tick and lot sizes haven&rsquo;t been read from Phoenix yet, so trading is paused. Refresh, or
+            set them under Market units below.
+          </p>
         ) : null}
         <Button type="submit" size="lg" className="w-full sm:w-auto" busy={tx.kind === "pending"} disabled={!ready}>
           {side === "buy" ? "Place buy order" : "Place sell order"}
