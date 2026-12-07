@@ -240,6 +240,9 @@ function TradePanel({
     return Math.max(0, Math.floor(raw / step) * step);
   };
   const maxUnits = maxFor(side, reduceOnly || winding);
+  // Closing: whichever side shrinks the position, whatever side is selected now.
+  const closeSide: "buy" | "sell" = posUnits < 0 ? "buy" : "sell";
+  const closeUnits = reduceOnly || winding ? maxFor(closeSide, true) : null;
 
   let priceError: string | null = null;
   if (price && ticks === null) priceError = "Enter a price in USD.";
@@ -416,7 +419,21 @@ function TradePanel({
             hint={
               <>
                 {sizeHint}{" "}
-                {maxUnits !== null && maxUnits > 0 ? (
+                {closeUnits !== null && closeUnits > 0 ? (
+                  <button
+                    type="button"
+                    className="font-medium text-accent-strong underline underline-offset-2"
+                    onClick={() => {
+                      // The whole position, on the side that closes it, at the band edge so it fills.
+                      setSide(closeSide);
+                      setSize(String(Number(closeUnits.toFixed(6))));
+                      if (band) setPrice(String(ticksToUsd(closeSide === "buy" ? band.hi : band.lo, market)));
+                      setRail({ phase: "idle" });
+                    }}
+                  >
+                    Close all
+                  </button>
+                ) : !(reduceOnly || winding) && maxUnits !== null && maxUnits > 0 ? (
                   <button
                     type="button"
                     className="font-medium text-accent-strong underline underline-offset-2"
@@ -425,7 +442,7 @@ function TradePanel({
                       setRail({ phase: "idle" });
                     }}
                   >
-                    {reduceOnly || winding ? "Close all" : "Max within the cap"}
+                    Max within the cap
                   </button>
                 ) : null}
               </>
@@ -645,6 +662,7 @@ function ExitPanel({ vault, live, onDone }: { vault: Vault; live: LiveState | nu
   const wallet = useWallet();
   const now = useNow();
   const [confirming, setConfirming] = useState(false);
+  const [confirmingClose, setConfirmingClose] = useState(false);
   const [tx, setTx] = useState<TxState>({ kind: "idle" });
   const winding = vault.status === "WindingDown";
   const left = Number(vault.callerUnlockTs) - now;
@@ -660,6 +678,7 @@ function ExitPanel({ vault, live, onDone }: { vault: Vault; live: LiveState | nu
       const signature = await sendAndConfirm(connection, wallet, ixs);
       setTx({ kind: "done", message: kind === "request" ? "Exit announced." : kind === "cancel" ? "Exit cancelled." : "Vault closed for good.", signature });
       setConfirming(false);
+      setConfirmingClose(false);
       onDone();
     } catch (err) {
       setTx({ kind: "error", message: explainError(err) });
@@ -667,7 +686,7 @@ function ExitPanel({ vault, live, onDone }: { vault: Vault; live: LiveState | nu
   }
 
   return (
-    <Panel title="Exit" description={`Withdrawing your stake needs ${notice} of notice.`}>
+    <Panel title="Exit" description={vault.status === "Closed" ? "This vault is closed." : `Withdrawing your stake needs ${notice} of notice.`}>
       {vault.status === "Closed" ? (
         <p className="text-sm leading-relaxed text-ink-2">
           This vault is closed for good: no trading and no deposits. Followers withdraw whenever they like, and you can take
@@ -688,17 +707,31 @@ function ExitPanel({ vault, live, onDone }: { vault: Vault; live: LiveState | nu
             <Button type="button" variant="secondary" busy={tx.kind === "pending"} onClick={() => run("cancel")}>
               Cancel exit
             </Button>
-            {left <= 0 ? (
-              <Button type="button" variant="danger" busy={tx.kind === "pending"} disabled={!flat} onClick={() => run("close")}>
+            {left <= 0 && !confirmingClose ? (
+              <Button type="button" variant="danger" disabled={!flat} onClick={() => setConfirmingClose(true)}>
                 Close the vault for good
               </Button>
             ) : null}
           </div>
+          {confirmingClose ? (
+            <div role="alert" className="mt-4 rounded-md border border-loss/40 bg-sunken px-4 py-3 text-sm leading-relaxed">
+              <p className="font-medium">This can&rsquo;t be undone.</p>
+              <p className="mt-1 text-ink-2">The vault will never trade or take deposits again. Followers can still withdraw.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button type="button" variant="danger" busy={tx.kind === "pending"} onClick={() => run("close")}>
+                  Yes, close it for good
+                </Button>
+                <Button type="button" variant="quiet" onClick={() => setConfirmingClose(false)}>
+                  Keep it open
+                </Button>
+              </div>
+            </div>
+          ) : null}
           {left <= 0 ? (
             <p className="mt-2 text-xs leading-relaxed text-ink-2">
               {flat
                 ? "Closing ends trading and deposits for good. Followers keep withdrawing whenever they like, and your minimum stake is released."
-                : "To close the vault for good, close its position first (Close all in the trade panel)."}
+                : "To close the vault for good, close its position first: press Close all under Size in the trade panel."}
             </p>
           ) : null}
         </>
