@@ -17,6 +17,7 @@ import { DepositWithdraw } from "./DepositWithdraw";
 import { HoldersPanel } from "./HoldersPanel";
 import { NavChart } from "./NavChart";
 import { RulesPanel } from "./RulesPanel";
+import { ShareFollowLink } from "./ShareFollowLink";
 import { StakeCapacity } from "./StakeCapacity";
 import { Panel, StatusBadge } from "./ui";
 
@@ -49,6 +50,9 @@ export function VaultView({ address }: { address: string }) {
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-3xl font-semibold sm:text-4xl">{market} vault</h1>
             <StatusBadge status={vault.status} />
+          </div>
+          <div className="mt-3">
+            <ShareFollowLink address={address} />
           </div>
           <p className="mt-2 text-sm text-ink-2">
             Run by caller{" "}
