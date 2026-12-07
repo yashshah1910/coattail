@@ -67,3 +67,15 @@ export function followerCount(events: EventRecord[], caller: PublicKey): number 
   for (const v of net.values()) if (v > 0n) n++;
   return n;
 }
+
+/** Follower shares a wallet should hold according to the event log (deposits minus withdrawals). */
+export function followerSharesFromEvents(events: EventRecord[], owner: PublicKey): bigint {
+  let n = 0n;
+  for (const r of events) {
+    const e = r.event;
+    if ((e.name === "Deposited" || e.name === "Withdrawn") && !e.isCaller && e.owner.equals(owner)) {
+      n += e.name === "Deposited" ? e.shares : -e.shares;
+    }
+  }
+  return n;
+}

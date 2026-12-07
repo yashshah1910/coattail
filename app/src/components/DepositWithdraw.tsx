@@ -11,7 +11,7 @@ import { computeBudgetIx, createAtaIdempotentIx, depositIx, withdrawIx } from "@
 import { formatNav, formatNumber, formatShares, formatUnits, formatUsdc, parseUnits } from "@/lib/format";
 import type { EventRecord } from "@/lib/events";
 import type { LiveState } from "@/lib/phoenix";
-import { holderFlows, holderPnl } from "@/lib/positions";
+import { followerSharesFromEvents, holderFlows, holderPnl } from "@/lib/positions";
 import { DEFAULT_UNWIND_TOLERANCE, minPayout } from "@/lib/withdrawals";
 import { explainError, sendAndConfirm } from "@/lib/tx";
 import { USDC_DECIMALS, navPerShareAfterFee, remainingCapacityShares, type Vault } from "@/lib/vault";
@@ -49,7 +49,10 @@ export function DepositWithdraw({
 
   // Everything this wallet holds: follower shares, plus the caller's stake kept in vault state.
   const myShares = shareBal === null ? null : shareBal + (isCaller ? vault.callerShares : 0n);
-  const mine = owner && myShares !== null && live?.navKnown ? holderPnl(holderFlows(events, owner), myShares, nps) : null;
+  // Right after a deposit or withdrawal the balance updates before the event log does; until they
+  // agree, profit and loss would be computed from mismatched data, so wait.
+  const inSync = !owner || shareBal === null || followerSharesFromEvents(events, owner) === shareBal;
+  const mine = owner && myShares !== null && live?.navKnown && inSync ? holderPnl(holderFlows(events, owner), myShares, nps) : null;
   const myFraction = myShares !== null && live && live.totalShares > 0n ? Number(myShares) / Number(live.totalShares) : 0;
 
   const raw = parseUnits(amount, USDC_DECIMALS);
@@ -134,10 +137,12 @@ export function DepositWithdraw({
       {owner ? (
         <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line text-sm">
           <Stat label="Your position">
-            {mine === null ? "…" : <NumberFlow value={mine.value} format={{ style: "currency", currency: "USD" }} />}
+            {myShares === null || !live?.navKnown ? "…" : <NumberFlow value={(Number(myShares) / 1e6) * nps} format={{ style: "currency", currency: "USD" }} />}
           </Stat>
           <Stat label="Your profit and loss">
-            {mine === null ? (
+            {!inSync ? (
+              <span className="text-ink-2">Updating…</span>
+            ) : mine === null ? (
               "…"
             ) : mine.pnlFraction === null ? (
               <span className="text-ink-2">No deposits yet</span>
