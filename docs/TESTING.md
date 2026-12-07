@@ -1,0 +1,55 @@
+# What's tested
+
+[← README](../README.md) · [How it works](HOW-IT-WORKS.md) · [Security](SECURITY.md) · [Development](DEVELOPMENT.md)
+
+| Suite | Count | Runs | Command |
+|---|---|---|---|
+| Program unit tests (share, NAV, profit share, cost cap math) | 19 | CI | `cargo test -p coattail --lib` |
+| **Integration tests on Phoenix's mainnet programs** | 21 | CI | `scripts/test.sh` |
+| App tests (instruction encoding, payout math, parsing) | 50 | CI | `cd app && npx vitest run` |
+
+The integration tests download Phoenix's real **Eternal, Ember and Hawkeye** binaries from mainnet, load them into [LiteSVM](https://github.com/LiteSVM/litesvm) with an exchange and market makers, and drive the Coattail program through them.
+
+## Integration tests
+
+**Deposits and capacity**
+- Followers can't deposit until the caller has, or past what the caller's stake allows (10% stake → 10x capacity).
+- Deposits leave a 0.1% spread for the other holders; every deposit reaches Phoenix.
+- Dust deposits are refused.
+
+**Trading rules**
+- Only the caller can trade; limits outside the band and trades above the leverage cap are refused.
+- The market and its spline must match at creation (`MarketNotAllowed`).
+- Round trips at the band edge stop once their cost passes 0.5% of the vault in 24 hours (`TradeBudgetExceeded`), and work again a day later.
+- Closing a position against the caller's own bids at the band edge is stopped at 1% of the vault, before the position is gone.
+- A trade after any instruction other than compute-budget, including another Coattail instruction, is refused (`TradeNotAlone`).
+
+**Withdrawals**
+- A follower who deposits 4,000 USDC and stays through a 10% SOL rally on a 10 SOL long withdraws **4,089.11 USDC**, after Phoenix's fees, the spread and the caller's 20% profit share.
+- Withdrawing mid-trade closes exactly the withdrawer's slice; the rest keep the same exposure.
+- Asking for more than the slice is worth is refused (`SlippageExceeded`); with no liquidity inside the band the withdrawal is refused (`UnwindIncomplete`), and nothing changes.
+- Closing a slice against band-edge bids is refused at the 0.5% default (`UnwindTooCostly`), whatever minimum the client sends; allowing the full band lets the follower leave.
+- With no trades, a withdrawal costs only the spread and Phoenix's fee, charged once.
+- A donation sent to the vault can't trap the last holder.
+
+**Exits**
+- The caller can't withdraw without announcing an exit or before the notice ends, and keeps 10% of the vault while followers remain.
+- A flat vault can be closed for good after its notice (`close_vault`). Close is refused before the notice or with a position open. After closing: no trading, the exit can't be cancelled, the caller can take their whole stake, and followers can still leave.
+
+**Account checks**
+- Weak mandates (a 1% stake, under 24 hours of notice) are refused.
+- Look-alike Phoenix accounts at creation (withdrawal queue, global vault) are refused.
+- Arena accounts not owned by Phoenix, or not Phoenix's own headers, are refused.
+
+## End-to-end
+
+The hosted sandbox runs the same programs. These flows were run through the web app:
+
+| Flow | Result |
+|---|---|
+| Deposit 100 USDC as a follower | Shares minted, balance drops by 100 |
+| Buy 1 SOL / try 300 SOL as the caller | Fills / `LeverageTooHigh`, transaction reverted |
+| +5% price move, then withdraw | Value rises; payout confirmed with the amount received |
+| Try to drain the vault | 5 buys, then `TradeBudgetExceeded` |
+| Announce exit, +24h, close all, close vault | Vault closed for good |
+| Create a vault | Created, with the Phoenix onboarding step shown |

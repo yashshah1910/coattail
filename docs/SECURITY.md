@@ -1,0 +1,53 @@
+# Security model and known limits
+
+[← README](../README.md) · [How it works](HOW-IT-WORKS.md) · [Testing](TESTING.md) · [Mainnet plan](MAINNET.md)
+
+> **Unaudited.** Don't use it with money you can't lose. The path to real money is in [MAINNET.md](MAINNET.md).
+
+## What the program guarantees
+
+| Guarantee | How |
+|---|---|
+| **Nobody can take the money** | No admin instruction. The only paths that move funds out pay depositors their own share. |
+| **Same fill for everyone** | One Phoenix trader account per vault, owned by the vault PDA. Each trade is one order. |
+| **The right market** | Checked at creation: a real Phoenix orderbook for the stated asset, with its own spline. Price and leverage checks read the market orders go to. |
+| **The exchange's own accounts** | At creation, the vault's PhUSD mint, global vault, perp asset map, withdrawal queue and Ember accounts must match Phoenix's global configuration and Ember's PDAs. On every call, arena accounts must be owned by Phoenix and match its headers. |
+| **Prices near the mark** | Limit prices within the band (≤1%) of the mark read **before** the order. |
+| **Leverage cap** | Checked **after** the fill; reduce-only orders may always go through. |
+| **Bounded self-dealing** | Fills away from the mark may cost at most 0.5% of the vault in any 24 hours for new risk, 1% including closing trades. |
+| **Nothing moves the mark first** | A trade refuses to run after anything but compute-budget instructions in its transaction. |
+| **Fair withdrawals** | You close only your slice, pay only your slice's cost, and set a minimum payout and a maximum unwind cost (0.5% by default). If the slice can't close, nothing changes. |
+| **Fair pricing** | A 0.1% spread on deposits and withdrawals stays with the other holders. Stray tokens sent to the vault are swept in before pricing, so donations can't block withdrawals. A 1 USDC minimum deposit prevents dust share tricks. |
+| **Skin in the game** | The caller keeps 5–50% of the vault (set per vault); vault size is capped by the caller's stake. |
+| **No surprise exits** | The caller needs ≥24h notice to take their stake; while winding down the vault only reduces risk and takes no deposits. |
+| **A clean ending** | After notice, once flat, `close_vault` ends trading and deposits for good; followers keep withdrawing. |
+
+## Known limits
+
+**Self-dealing is bounded, not eliminated.**
+A dishonest caller with resting orders on Phoenix could trade the vault against them at up to the band from the mark. The cost cap stops it at **1% of the vault in any 24 hours**. Their own stake takes only its pro-rata share of the loss, so at a 10% stake a caller could still net about **0.9% of the vault a day**. Every such trade is public. Trading ahead of the vault from another account is bounded only to the extent it shows up as fills away from the pre-trade mark.
+
+**Earlier transactions can move the mark.**
+Within a transaction nothing can come before a trade. But a caller who moves Phoenix's mark in an earlier transaction in the same block or bundle is limited only by Phoenix's mark rules (oracle prices blended with the book, clamped) and the 1% band. An on-chain check can't see other transactions.
+
+**Withdrawals depend on the book.**
+If Phoenix can't close your slice inside the band at your cost limit, or queues the withdrawal, the transaction reverts and nothing changes. You can retry, or allow up to the full band.
+
+**Deposits and withdrawals price at Phoenix's mark.**
+If the mark lagged the market, someone could time a round trip. The 0.1% spread each way and Phoenix's fee make that cost at least 0.2% plus the fee. There's no lockup: shares are ordinary tokens, so a per-wallet lockup could be bypassed by moving them.
+
+**Profit share timing.**
+Profit share is paid at the current mark (including unrealized gains) whenever someone deposits or withdraws, so a caller could time it with a deposit.
+
+**The caller's other wallets.**
+The exit notice covers the caller's stake. Money the caller holds through another wallet is a follower's and can leave any time, like everyone else's.
+
+**The program is upgradeable.**
+It has no admin instruction, but whoever holds the upgrade authority could deploy new code. The plan is a timelocked multisig during a beta, then `--final` ([MAINNET.md](MAINNET.md)).
+
+**Phoenix dependencies.**
+Each vault's trader account needs Phoenix's onboarding approval. Phoenix account fields are read at fixed offsets after checking discriminators and asset ids, so a Phoenix layout change makes trades fail rather than misread, but vaults would wait for an update.
+
+## Onboarding a vault on Phoenix
+
+After `create_vault`, the vault's trader account (Phoenix PDA `["trader", vault, [0, 0]]`, authority = the vault PDA) is registered and enabled through Phoenix's onboarding API (`/v1/exchange/build-register-ixs` then `/v1/exchange/send-register-ixs`). The vault PDA never signs in that flow, so onboarding can't give anyone access to vault funds.

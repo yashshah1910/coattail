@@ -1,5 +1,7 @@
 # Mainnet launch checklist
 
+[← README](../README.md) · [Security](SECURITY.md) · [How it works](HOW-IT-WORKS.md)
+
 What has to be true before Coattail holds real money, in the order it would be done. Items marked done are in this repository today.
 
 ## 1. The program

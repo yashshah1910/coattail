@@ -1,0 +1,164 @@
+# How Coattail works
+
+[← README](../README.md) · [Security](SECURITY.md) · [Testing](TESTING.md) · [Development](DEVELOPMENT.md) · [Mainnet plan](MAINNET.md)
+
+- [The vault](#the-vault)
+- [A trade, step by step](#a-trade-step-by-step)
+- [Deposits and withdrawals](#deposits-and-withdrawals)
+- [How the caller gets paid](#how-the-caller-gets-paid)
+- [Leaving: exit notice and wind-down](#leaving-exit-notice-and-wind-down)
+- [Follow link (Solana Blink)](#follow-link-solana-blink)
+- [Telegram bot](#telegram-bot)
+- [AI helpers](#ai-helpers)
+- [Caller profiles and comments](#caller-profiles-and-comments)
+- [The hosted sandbox](#the-hosted-sandbox)
+
+## The vault
+
+A vault is a program-derived address (PDA) that owns **one Phoenix trader account**. Nobody else can sign for it.
+
+| Who | Holds | Can |
+|---|---|---|
+| **Caller** | Their stake, as shares kept in vault state | Trade the vault within its rules, announce an exit, wind it down |
+| **Followers** | Share tokens (SPL) | Deposit and withdraw their pro-rata share |
+| **Anyone else** | Nothing | Read everything on-chain |
+
+Because there's only one account, a trade can't treat the caller and followers differently: they own slices of the same position.
+
+![Vault page: position, what-if slider, track record, deposit and withdraw](images/vault-page.jpg)
+
+## A trade, step by step
+
+Every `trade` runs in one Solana transaction. If any step fails, the whole transaction is undone.
+
+| # | Check | Error |
+|---|---|---|
+| 1 | The signer is this vault's caller | `NotCaller` |
+| 2 | The market is the one fixed at creation, and the vault isn't closed | `MarketNotAllowed`, `VaultClosed` |
+| 3 | Nothing but compute-budget instructions came before it in the transaction | `TradeNotAlone` |
+| 4 | The limit price is within the band (≤1%) of the mark, **read before the order** | `OutsidePriceBand` |
+| 5 | Phoenix fills one immediate-or-cancel order for the whole vault, or cancels it | — |
+| 6 | Leverage **after the fill** is within the cap (reduce-only orders skip this) | `LeverageTooHigh` |
+| 7 | Fills away from the mark cost at most 0.5% of the vault over 24 hours (1% for reduce-only) | `TradeBudgetExceeded` |
+
+The caller console shows the main steps as a live checklist before and after each order.
+
+### The 24-hour cost cap
+
+The band limits each order. The cap limits what bad fills can cost **in total**:
+
+- Each fill's cost = how far it was from the mark read before the order, times its size. Fills at or better than the mark count as zero.
+- Costs are kept in hourly buckets for the last 25 hours, so every fill in any 24-hour window counts.
+- Trades that add risk stop at **0.5%** of the vault. Closing trades may use a reserve up to **1%**, so a caller can always cut risk.
+
+## Deposits and withdrawals
+
+**Deposits** buy shares at the vault's value per share, read from Phoenix in the same transaction. The USDC is wrapped to PhUSD (Ember) and moved into the vault's Phoenix account.
+
+**Withdrawals** happen in three steps:
+
+1. Price the vault and pay any profit share that's due.
+2. Close **your slice** of the open position (reduce-only, inside the band), so the people who stay keep the same leverage.
+3. Pay you your share, less what closing your slice cost and Phoenix's withdrawal fee.
+
+You choose two limits, and if either is missed nothing happens:
+
+| Limit | Default in the app | Error |
+|---|---|---|
+| Minimum payout | Your share, less 0.5% of your slice, the spread, Phoenix's fee and a small buffer | `SlippageExceeded` |
+| Most that closing your slice may cost | 0.5% (or the full band if you allow it) | `UnwindTooCostly` |
+
+Both deposits and withdrawals leave a **0.1% spread** in the vault for the other holders (not on the very first deposit or the last holder's exit). It makes timing deposits around a lagging mark unprofitable.
+
+## How the caller gets paid
+
+- A share of gains (0–50%, fixed per vault) **above the high-water mark**, so never on losses and never twice for the same gain.
+- Paid in **new shares** whenever someone deposits or withdraws. No money leaves the vault for it.
+- The high-water mark rises with the spread, so the caller earns nothing from it.
+
+## Leaving: exit notice and wind-down
+
+```mermaid
+stateDiagram-v2
+    [*] --> Active: create_vault
+    Active --> WindingDown: request_exit
+    WindingDown --> Active: cancel_exit
+    WindingDown --> Closed: close_vault (after notice, position flat)
+    Closed --> [*]
+```
+
+| State | Trading | Deposits | Caller's stake | Followers |
+|---|---|---|---|---|
+| **Active** | Yes | Yes | Locked at the minimum while followers remain | Withdraw any time the book allows |
+| **WindingDown** | Reduce-only | No | Withdrawable after ≥24h notice, keeping the minimum | Same |
+| **Closed** | No | No | Fully withdrawable | Same; with no position, nothing can block them |
+
+## Follow link (Solana Blink)
+
+Callers post their vault link wherever their group is.
+
+- **On X**, wallet extensions that support Blinks (Phantom, Solflare, Backpack) unfurl it into a card with the vault's rules and **Deposit 50 / 100 / 250 / custom** buttons. This needs the action registered with Dialect for a production domain.
+- **In Telegram and Discord**, Blinks don't unfurl. The link opens the vault page and shows its preview image.
+
+![A follow link unfurls into the vault's rules and deposit buttons](images/follow-link.jpg)
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/actions/follow/<vault>` | The card: rules summary and deposit buttons |
+| `POST /api/actions/follow/<vault>?amount=<usdc>` | An unsigned deposit transaction for the given wallet |
+| `/actions.json` | Maps vault pages to the action, so a plain vault URL unfurls |
+
+In the hosted sandbox the card is shown as read-only.
+
+## Telegram bot
+
+[@CoattailVaultsBot](https://t.me/CoattailVaultsBot) brings vaults into chats:
+
+| Command | What it does |
+|---|---|
+| `/vaults` | Lists vaults with performance and value |
+| `/vault <address or link>` | The vault's rules and live numbers, with buttons to open or share it |
+| `/ask <address> <question>` | Answers a question from the vault's on-chain data (same assistant as the site) |
+| A pasted vault link | Replies with the vault's card. In groups it stays quiet unless the address is a vault. |
+
+The bot runs as a webhook on the same Next.js app (`app/src/lib/telegram/`). It turns on when `TELEGRAM_BOT_TOKEN` is set.
+
+## AI helpers
+
+Both use Claude through the Anthropic API, run on the server, and are off unless `ANTHROPIC_API_KEY` is set.
+
+| Feature | Model | What it does |
+|---|---|---|
+| **Ask about this vault** | Claude Sonnet 5.5 | Answers questions like "what happens if SOL drops 10%?" from data the server reads from Solana for that vault. It explains; it doesn't advise. |
+| **Describe the order** | Claude Haiku 5.5 | Turns "buy $2k of SOL at the edge" into the order form. Sizes and prices are computed in the app, and nothing is sent until the caller signs. |
+
+## Caller profiles and comments
+
+- Callers can add a name, bio and social accounts, **signed by the caller's wallet**.
+- An X or Telegram account is marked verified once a public post from it contains the vault's address.
+- Anyone can comment by signing with their wallet. The server records whether they were a holder at the time, so readers can filter to holders.
+- Stored off-chain (a JSON file in the demo, a database in production). Every entry carries its signature. Read-only in the hosted demo.
+
+## The hosted sandbox
+
+Phoenix has no devnet, and a hosted validator would need a server. The demo instead runs **LiteSVM inside a Vercel function**:
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant S as /api/rpc (Vercel)
+    participant L as LiteSVM
+    B->>S: JSON-RPC call + this browser's list of sent transactions
+    S->>L: load the recorded fork state, replay the list (cached)
+    L-->>S: accounts, simulations, results
+    S-->>B: answer (falls back to the recording for untouched data)
+```
+
+- **The state** (`app/src/snapshot/sandbox.bin.gz`, 1.8 MB) holds the Coattail program, Phoenix's mainnet programs and every account the demo touches. It is copied from a mainnet fork, with mainnet's runtime features and Phoenix's restart-slot check.
+- **Each visitor's transactions** live in their browser and are replayed on the server, so nothing is shared between visitors.
+- **Signatures aren't checked** (the demo wallets hold no keys). Everything else is the real runtime and the real programs, so a rule-breaking trade fails with the program's own error.
+- **Price moves** send Phoenix's own instructions: all five SOL oracles report the new price, and each market maker re-centres its quotes. Phoenix's code then recomputes the mark.
+- **+24h** moves the clock forward and has the oracles report again, so exit notices end and the cost window rolls over.
+- **"Try to drain the vault"** runs on a copy of your sandbox and leaves your session unchanged.
+
+How to rebuild it: [DEVELOPMENT.md](DEVELOPMENT.md#the-hosted-sandbox).
