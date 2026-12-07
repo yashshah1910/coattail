@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
+import { SNAPSHOT } from "@/lib/snapshot";
 import { explorerTxUrl } from "@/lib/tx";
 import { cx } from "./ui";
 
@@ -85,7 +86,7 @@ export function ConstraintRail({ steps, state, title = "What the program checks 
             {state.phase === "passed" ? (
               <>
                 Settled. One fill for everyone in the vault.{" "}
-                {state.signature ? (
+                {state.signature && !SNAPSHOT ? (
                   <a className="underline underline-offset-2" href={explorerTxUrl(state.signature)} target="_blank" rel="noreferrer">
                     View transaction
                   </a>

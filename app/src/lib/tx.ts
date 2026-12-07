@@ -11,10 +11,15 @@ export async function sendAndConfirm(
   wallet: WalletContextState,
   instructions: TransactionInstruction[],
 ): Promise<string> {
-  if (SNAPSHOT) throw new Error(READ_ONLY_MESSAGE);
   if (!wallet.publicKey) throw new Error("Connect a wallet first.");
   const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
   const tx = new Transaction({ feePayer: wallet.publicKey, blockhash, lastValidBlockHeight }).add(...instructions);
+  if (SNAPSHOT) {
+    // Hosted sandbox: the demo wallets hold no keys and the sandbox doesn't check signatures. The
+    // transaction runs immediately against the session's state, so there is nothing to confirm.
+    if (wallet.wallet?.adapter.name !== "Demo wallet") throw new Error(READ_ONLY_MESSAGE);
+    return connection.sendRawTransaction(tx.serialize({ requireAllSignatures: false, verifySignatures: false }));
+  }
   const signature = await wallet.sendTransaction(tx, connection, { preflightCommitment: "confirmed" });
   const res = await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
   if (res.value.err) throw new Error(`Transaction failed: ${JSON.stringify(res.value.err)}`);

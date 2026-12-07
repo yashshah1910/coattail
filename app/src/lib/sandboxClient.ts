@@ -1,0 +1,49 @@
+"use client";
+
+/**
+ * Browser half of the hosted demo's sandbox (see lib/server/sandbox.ts). The transactions this
+ * browser has sent are kept in localStorage, so a caller tab and a follower tab share one sandbox,
+ * and every RPC call carries them so the server can replay them on the recorded state.
+ */
+
+const KEY = "coattail.sandbox.v1";
+export const SANDBOX_EVENT = "coattail-sandbox";
+
+export function sandboxTxs(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const v = JSON.parse(window.localStorage.getItem(KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((t): t is string => typeof t === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function save(txs: string[]) {
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(txs));
+  } catch {
+    // Storage full or blocked: the session lasts until the page reloads.
+  }
+  window.dispatchEvent(new Event(SANDBOX_EVENT));
+}
+
+/** Start over from the recorded vaults. */
+export function resetSandbox() {
+  save([]);
+}
+
+type RpcCall = { method?: string; params?: unknown[] };
+
+/** fetch for web3.js's Connection: wraps each JSON-RPC body with the session and records sends. */
+export const sandboxFetch: typeof fetch = async (input, init) => {
+  const call = JSON.parse(String(init?.body ?? "null")) as RpcCall | RpcCall[];
+  const res = await fetch(input, { ...init, body: JSON.stringify({ sandbox: sandboxTxs(), call }) });
+  const single = !Array.isArray(call) ? call : null;
+  if (single?.method === "sendTransaction") {
+    const body = (await res.clone().json()) as { result?: unknown };
+    const raw = single.params?.[0];
+    if (typeof body.result === "string" && typeof raw === "string") save([...sandboxTxs(), `${Math.floor(Date.now() / 1000)}:${raw}`]);
+  }
+  return res;
+};

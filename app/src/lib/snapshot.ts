@@ -12,7 +12,7 @@ export const SNAPSHOT = process.env.NEXT_PUBLIC_SNAPSHOT === "1";
 export const SNAPSHOT_META = meta as { caller: string; follower: string; recordedAt: string; slot: number };
 
 export const READ_ONLY_MESSAGE =
-  "This is a read-only demo recorded from a Solana mainnet fork, so nothing can be signed or sent here. The project's video shows deposits, trades and withdrawals running live.";
+  "This hosted demo runs transactions only from its demo wallets, in a sandbox copied from a Solana mainnet fork. Open the app with ?as=follower or ?as=caller to try deposits, trades and withdrawals; profiles, comments and Blink deposits are read-only here.";
 
 /** Methods whose answer changes every slot: one recorded answer stands in for all of them. */
 const LATEST = new Set([

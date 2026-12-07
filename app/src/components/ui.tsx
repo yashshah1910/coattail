@@ -3,6 +3,7 @@
 import { motion } from "motion/react";
 import { useId } from "react";
 
+import { SNAPSHOT } from "@/lib/snapshot";
 import { explorerTxUrl } from "@/lib/tx";
 
 export function cx(...c: (string | false | null | undefined)[]) {
@@ -215,7 +216,7 @@ export function TxNotice({ state }: { state: TxState }) {
       )}
     >
       {state.message}
-      {state.kind === "done" && state.signature ? (
+      {state.kind === "done" && state.signature && !SNAPSHOT ? (
         <>
           {" "}
           <a className="underline underline-offset-2" href={explorerTxUrl(state.signature)} target="_blank" rel="noreferrer">

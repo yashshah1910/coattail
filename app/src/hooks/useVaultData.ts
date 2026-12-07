@@ -89,10 +89,17 @@ export function useVaultData(addressStr: string, opts: { events?: boolean } = {}
     };
   }, [connection, address, tick, wantEvents]);
 
-  // Light polling keeps NAV and status current without a websocket.
+  // Light polling keeps NAV and status current without a websocket. In the hosted sandbox, a
+  // transaction sent from another tab (the caller's, say) refreshes this one right away.
   useEffect(() => {
     const id = setInterval(refresh, 30_000);
-    return () => clearInterval(id);
+    window.addEventListener("coattail-sandbox", refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("coattail-sandbox", refresh);
+      window.removeEventListener("storage", refresh);
+    };
   }, [refresh]);
 
   if (!address) {

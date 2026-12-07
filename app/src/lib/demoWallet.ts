@@ -124,7 +124,8 @@ export class DemoWalletAdapter extends BaseMessageSignerWalletAdapter<"Demo wall
   async signTransaction<T extends TransactionOrVersionedTransaction<this["supportedTransactionVersions"]>>(
     tx: T,
   ): Promise<T> {
-    if (SNAPSHOT) throw new Error(READ_ONLY_MESSAGE);
+    // Hosted sandbox: transactions go unsigned; the sandbox runs them without checking signatures.
+    if (SNAPSHOT) return tx;
     const kp = this._keypair;
     if (!kp) throw new WalletNotConnectedError();
     if (isVersionedTransaction(tx)) tx.sign([kp]);

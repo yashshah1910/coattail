@@ -163,8 +163,8 @@ export function WalletButton() {
                           <span className="block text-xs text-caution">
                             {SNAPSHOT
                               ? demoProfile() === "caller"
-                                ? "Read-only: see the app as the caller of the first vault."
-                                : "Read-only: see the app as a follower of the first vault."
+                                ? "Sandbox: act as the caller of the demo vaults."
+                                : "Sandbox: act as a follower with demo USDC."
                               : "Local demo only. A throwaway key stored in this browser."}
                           </span>
                         ) : w.readyState === WalletReadyState.Installed ? (

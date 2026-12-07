@@ -6,6 +6,7 @@ import { marketParamsFor } from "@/config";
 import type { EventRecord } from "@/lib/events";
 import { formatNav, formatNumber, formatShares, formatUsd, formatUsdc, shortAddress, timeAgo } from "@/lib/format";
 import { lotsToUnits, ticksToUsd } from "@/lib/phoenix";
+import { SNAPSHOT } from "@/lib/snapshot";
 import { explorerTxUrl } from "@/lib/tx";
 import type { Vault } from "@/lib/vault";
 
@@ -92,7 +93,8 @@ export function Activity({ events, vault, limit = 12 }: { events: EventRecord[];
                 <p className="mt-0.5 text-xs leading-relaxed tabular text-ink-2">{d.detail}</p>
               </div>
               <a
-                href={explorerTxUrl(r.signature)}
+                // Fork and sandbox transactions aren't on a public explorer.
+                href={SNAPSHOT ? undefined : explorerTxUrl(r.signature)}
                 target="_blank"
                 rel="noreferrer"
                 className="shrink-0 text-right text-xs text-ink-2 hover:text-ink"
