@@ -1,0 +1,33 @@
+use anchor_lang::prelude::*;
+
+#[error_code]
+pub enum CoattailError {
+    #[msg("Only the vault's caller can do this")]
+    NotCaller,
+    #[msg("Mandate parameters are out of range")]
+    InvalidMandate,
+    #[msg("Market is not allowed by this vault's mandate")]
+    MarketNotAllowed,
+    #[msg("Order price is outside the allowed band around the mark price")]
+    OutsidePriceBand,
+    #[msg("Trade would exceed the vault's leverage cap")]
+    LeverageTooHigh,
+    #[msg("Deposit would push the caller below their minimum stake")]
+    VaultAtCapacity,
+    #[msg("Caller must keep their minimum stake while followers are in the vault")]
+    CallerStakeTooLow,
+    #[msg("Caller withdrawal is still in its notice period")]
+    NoticePeriodActive,
+    #[msg("No caller withdrawal has been requested")]
+    NoPendingWithdrawal,
+    #[msg("Vault is winding down: only position-reducing trades are allowed")]
+    WindingDown,
+    #[msg("Amount must be greater than zero")]
+    ZeroAmount,
+    #[msg("Arithmetic overflow or invalid accounting state")]
+    MathError,
+    #[msg("Not enough free collateral to pay this withdrawal")]
+    InsufficientFreeCollateral,
+    #[msg("Phoenix account data could not be read")]
+    PhoenixDataError,
+}

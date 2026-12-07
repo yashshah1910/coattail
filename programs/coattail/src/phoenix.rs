@@ -1,0 +1,375 @@
+//! Minimal hand-encoded CPI layer for Phoenix perps ("Eternal"), Ember (USDC <-> PhUSD wrapper)
+//! and Hawkeye (Phoenix's read-only margin views).
+//!
+//! Layouts follow Ellipsis Labs' public `rise` SDK (MIT). Only the handful of instructions the
+//! vault needs are encoded here, which keeps the program free of SDK version churn.
+
+use anchor_lang::prelude::*;
+use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
+use anchor_lang::solana_program::program::{get_return_data, invoke_signed};
+
+use crate::errors::CoattailError;
+
+pub const PHOENIX_PROGRAM_ID: Pubkey = pubkey!("EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih");
+pub const PHOENIX_LOG_AUTHORITY: Pubkey = pubkey!("GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS");
+pub const PHOENIX_GLOBAL_CONFIG: Pubkey = pubkey!("2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ");
+pub const HAWKEYE_PROGRAM_ID: Pubkey = pubkey!("RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj");
+pub const EMBER_PROGRAM_ID: Pubkey = pubkey!("EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy");
+
+// Instruction discriminators: sha256("global:<name>")[..8]
+const REGISTER_TRADER: [u8; 8] = [75, 243, 224, 167, 1, 5, 51, 32];
+const DEPOSIT_FUNDS: [u8; 8] = [202, 39, 52, 211, 53, 20, 250, 88];
+const WITHDRAW_FUNDS: [u8; 8] = [241, 36, 29, 111, 208, 31, 104, 217];
+const PLACE_MARKET_ORDER: [u8; 8] = [90, 118, 192, 252, 192, 99, 39, 145];
+const EMBER_DEPOSIT: [u8; 8] = [242, 35, 198, 137, 82, 225, 242, 182];
+const EMBER_WITHDRAW: [u8; 8] = [183, 18, 70, 156, 148, 109, 161, 34];
+const VIEW_MARGIN: [u8; 8] = [178, 10, 124, 173, 236, 210, 117, 6];
+const VIEW_MARGIN_FOR_ASSET: [u8; 8] = [32, 18, 175, 254, 161, 237, 77, 155];
+
+pub const SIDE_BID: u8 = 0;
+pub const SIDE_ASK: u8 = 1;
+const ORDER_PACKET_IOC: u8 = 2;
+const SELF_TRADE_CANCEL_PROVIDE: u8 = 1;
+const ORDER_FLAG_REDUCE_ONLY: u8 = 128;
+
+/// Phoenix trader account for an authority: PDA ["trader", authority, [pda_index, subaccount_index]].
+pub fn trader_account_address(authority: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[b"trader", authority.as_ref(), &[0u8, 0u8]], &PHOENIX_PROGRAM_ID).0
+}
+
+/// Accounts shared by every Phoenix call the vault makes.
+pub struct PhoenixAccounts<'a, 'info> {
+    pub phoenix_program: &'a AccountInfo<'info>,
+    pub log_authority: &'a AccountInfo<'info>,
+    pub global_config: &'a AccountInfo<'info>,
+    pub hawkeye_program: &'a AccountInfo<'info>,
+    /// The vault PDA, which is the Phoenix trader authority.
+    pub authority: &'a AccountInfo<'info>,
+    pub trader_account: &'a AccountInfo<'info>,
+    pub perp_asset_map: &'a AccountInfo<'info>,
+    pub gti: &'a [AccountInfo<'info>],
+    pub atb: &'a [AccountInfo<'info>],
+}
+
+/// Split remaining accounts into the GlobalTraderIndex and ActiveTraderBuffer lists.
+pub fn split_arenas<'a, 'info>(
+    rem: &'a [AccountInfo<'info>],
+    gti_count: u8,
+    atb_count: u8,
+) -> Result<(&'a [AccountInfo<'info>], &'a [AccountInfo<'info>])> {
+    let (g, a) = (gti_count as usize, atb_count as usize);
+    require!(g > 0 && a > 0 && rem.len() >= g + a, CoattailError::PhoenixDataError);
+    Ok((&rem[..g], &rem[g..g + a]))
+}
+
+struct Cpi<'info> {
+    metas: Vec<AccountMeta>,
+    infos: Vec<AccountInfo<'info>>,
+}
+
+impl<'info> Cpi<'info> {
+    fn new() -> Self {
+        Self { metas: Vec::with_capacity(16), infos: Vec::with_capacity(16) }
+    }
+    fn ro(&mut self, a: &AccountInfo<'info>) -> &mut Self {
+        self.metas.push(AccountMeta::new_readonly(*a.key, false));
+        self.infos.push(a.clone());
+        self
+    }
+    fn w(&mut self, a: &AccountInfo<'info>) -> &mut Self {
+        self.metas.push(AccountMeta::new(*a.key, false));
+        self.infos.push(a.clone());
+        self
+    }
+    fn ro_signer(&mut self, a: &AccountInfo<'info>) -> &mut Self {
+        self.metas.push(AccountMeta::new_readonly(*a.key, true));
+        self.infos.push(a.clone());
+        self
+    }
+    fn w_signer(&mut self, a: &AccountInfo<'info>) -> &mut Self {
+        self.metas.push(AccountMeta::new(*a.key, true));
+        self.infos.push(a.clone());
+        self
+    }
+    fn invoke(
+        mut self,
+        program: &AccountInfo<'info>,
+        data: Vec<u8>,
+        seeds: &[&[&[u8]]],
+    ) -> Result<()> {
+        self.infos.push(program.clone());
+        let ix = Instruction { program_id: *program.key, accounts: self.metas, data };
+        invoke_signed(&ix, &self.infos, seeds).map_err(Into::into)
+    }
+}
+
+fn put_opt_u64(d: &mut Vec<u8>, v: Option<u64>) {
+    match v {
+        Some(x) => {
+            d.push(1);
+            d.extend_from_slice(&x.to_le_bytes());
+        }
+        None => d.push(0),
+    }
+}
+
+/// Create the vault's Phoenix trader account (cross margin, subaccount 0). The authority does not sign.
+#[allow(clippy::too_many_arguments)]
+pub fn register_trader<'info>(
+    phoenix_program: &AccountInfo<'info>,
+    log_authority: &AccountInfo<'info>,
+    global_config: &AccountInfo<'info>,
+    payer: &AccountInfo<'info>,
+    authority: &AccountInfo<'info>,
+    trader_account: &AccountInfo<'info>,
+    system_program: &AccountInfo<'info>,
+    max_positions: u32,
+) -> Result<()> {
+    let mut d = REGISTER_TRADER.to_vec();
+    d.extend_from_slice(&max_positions.to_le_bytes());
+    d.extend_from_slice(&0u32.to_le_bytes()); // trader preference bits
+    d.push(0); // pda_index
+    d.push(0); // subaccount_index (cross margin)
+    let mut c = Cpi::new();
+    c.ro(phoenix_program)
+        .ro(log_authority)
+        .ro(global_config)
+        .w_signer(payer)
+        .ro(authority)
+        .w(trader_account)
+        .ro(system_program);
+    c.invoke(phoenix_program, d, &[])
+}
+
+pub struct EmberAccounts<'a, 'info> {
+    pub ember_program: &'a AccountInfo<'info>,
+    pub ember_state: &'a AccountInfo<'info>,
+    pub usdc_mint: &'a AccountInfo<'info>,
+    pub phusd_mint: &'a AccountInfo<'info>,
+    pub vault_usdc: &'a AccountInfo<'info>,
+    pub vault_phusd: &'a AccountInfo<'info>,
+    pub ember_vault: &'a AccountInfo<'info>,
+    pub token_program: &'a AccountInfo<'info>,
+}
+
+fn ember_cpi<'info>(e: &EmberAccounts<'_, 'info>, authority: &AccountInfo<'info>) -> Cpi<'info> {
+    let mut c = Cpi::new();
+    c.ro_signer(authority)
+        .ro(e.ember_state)
+        .ro(e.usdc_mint)
+        .w(e.phusd_mint)
+        .w(e.vault_usdc)
+        .w(e.vault_phusd)
+        .w(e.ember_vault)
+        .ro(e.token_program);
+    c
+}
+
+/// Wrap USDC held by the vault into PhUSD (1:1).
+pub fn ember_deposit<'info>(
+    e: &EmberAccounts<'_, 'info>,
+    authority: &AccountInfo<'info>,
+    amount: u64,
+    seeds: &[&[&[u8]]],
+) -> Result<()> {
+    let mut d = EMBER_DEPOSIT.to_vec();
+    d.extend_from_slice(&amount.to_le_bytes());
+    ember_cpi(e, authority).invoke(e.ember_program, d, seeds)
+}
+
+/// Unwrap PhUSD held by the vault back into USDC (1:1).
+pub fn ember_withdraw<'info>(
+    e: &EmberAccounts<'_, 'info>,
+    authority: &AccountInfo<'info>,
+    amount: u64,
+    seeds: &[&[&[u8]]],
+) -> Result<()> {
+    let mut d = EMBER_WITHDRAW.to_vec();
+    put_opt_u64(&mut d, Some(amount));
+    ember_cpi(e, authority).invoke(e.ember_program, d, seeds)
+}
+
+/// Move PhUSD from the vault's token account into its Phoenix trader account.
+pub fn deposit_funds<'info>(
+    p: &PhoenixAccounts<'_, 'info>,
+    vault_phusd: &AccountInfo<'info>,
+    global_vault: &AccountInfo<'info>,
+    token_program: &AccountInfo<'info>,
+    amount: u64,
+    seeds: &[&[&[u8]]],
+) -> Result<()> {
+    let mut d = DEPOSIT_FUNDS.to_vec();
+    d.extend_from_slice(&amount.to_le_bytes());
+    let mut c = Cpi::new();
+    c.ro(p.phoenix_program)
+        .ro(p.log_authority)
+        .w(p.global_config)
+        .ro_signer(p.authority)
+        .w(vault_phusd)
+        .w(p.trader_account)
+        .w(global_vault)
+        .ro(token_program);
+    for a in p.gti.iter().chain(p.atb.iter()) {
+        c.w(a);
+    }
+    c.invoke(p.phoenix_program, d, seeds)
+}
+
+/// Move PhUSD collateral out of the Phoenix trader account into the vault's PhUSD token account.
+pub fn withdraw_funds<'info>(
+    p: &PhoenixAccounts<'_, 'info>,
+    global_vault: &AccountInfo<'info>,
+    vault_phusd: &AccountInfo<'info>,
+    token_program: &AccountInfo<'info>,
+    withdraw_queue: &AccountInfo<'info>,
+    amount: u64,
+    seeds: &[&[&[u8]]],
+) -> Result<()> {
+    let mut d = WITHDRAW_FUNDS.to_vec();
+    d.extend_from_slice(&amount.to_le_bytes());
+    let mut c = Cpi::new();
+    c.ro(p.phoenix_program)
+        .ro(p.log_authority)
+        .w(p.global_config)
+        .ro_signer(p.authority)
+        .w(p.trader_account)
+        .w(p.perp_asset_map)
+        .w(global_vault)
+        .w(vault_phusd)
+        .ro(token_program);
+    for a in p.gti.iter().chain(p.atb.iter()) {
+        c.w(a);
+    }
+    c.w(withdraw_queue);
+    c.invoke(p.phoenix_program, d, seeds)
+}
+
+/// Result of an immediate-or-cancel order.
+#[derive(Debug, Clone, Copy)]
+pub struct Fill {
+    pub base_lots: u64,
+    pub quote_lots: u64,
+}
+
+/// Immediate-or-cancel order with a worst acceptable price. Never rests on the book.
+#[allow(clippy::too_many_arguments)]
+pub fn place_ioc<'info>(
+    p: &PhoenixAccounts<'_, 'info>,
+    orderbook: &AccountInfo<'info>,
+    spline: &AccountInfo<'info>,
+    side: u8,
+    limit_ticks: u64,
+    num_base_lots: u64,
+    reduce_only: bool,
+    client_order_id: u128,
+    seeds: &[&[&[u8]]],
+) -> Result<Fill> {
+    let mut d = PLACE_MARKET_ORDER.to_vec();
+    d.push(ORDER_PACKET_IOC);
+    d.push(side);
+    put_opt_u64(&mut d, Some(limit_ticks));
+    d.extend_from_slice(&num_base_lots.to_le_bytes());
+    put_opt_u64(&mut d, None); // num_quote_lots
+    d.extend_from_slice(&0u64.to_le_bytes()); // min_base_lots_to_fill
+    d.extend_from_slice(&0u64.to_le_bytes()); // min_quote_lots_to_fill
+    d.push(SELF_TRADE_CANCEL_PROVIDE);
+    put_opt_u64(&mut d, None); // match_limit
+    d.extend_from_slice(&client_order_id.to_le_bytes());
+    put_opt_u64(&mut d, None); // last_valid_slot
+    d.push(if reduce_only { ORDER_FLAG_REDUCE_ONLY } else { 0 });
+    d.push(0); // cancel_existing
+
+    let mut c = Cpi::new();
+    c.ro(p.phoenix_program)
+        .ro(p.log_authority)
+        .w(p.global_config)
+        .ro_signer(p.authority)
+        .w(p.trader_account)
+        .w(p.perp_asset_map);
+    for a in p.gti.iter().chain(p.atb.iter()) {
+        c.w(a);
+    }
+    c.w(orderbook).w(spline);
+    c.invoke(p.phoenix_program, d, seeds)?;
+
+    // MatchingEngineCPIResponse: order_id (16) then six u64 counters.
+    let (pid, rd) = get_return_data().ok_or(error!(CoattailError::PhoenixDataError))?;
+    require_keys_eq!(pid, PHOENIX_PROGRAM_ID, CoattailError::PhoenixDataError);
+    require!(rd.len() >= 64, CoattailError::PhoenixDataError);
+    let q_in = read_u64(&rd, 16);
+    let b_in = read_u64(&rd, 24);
+    let q_out = read_u64(&rd, 32);
+    let b_out = read_u64(&rd, 40);
+    Ok(Fill { base_lots: b_in.max(b_out), quote_lots: q_in.max(q_out) })
+}
+
+/// Account-level margin view from Hawkeye.
+#[derive(Debug, Clone, Copy)]
+pub struct Margin {
+    pub collateral: i64,
+    pub withdrawable: u64,
+    pub unrealized_pnl: i64,
+    pub unsettled_funding: i64,
+}
+
+impl Margin {
+    /// Account equity in micro-USD: settled collateral + unrealized PnL at mark + unsettled funding.
+    pub fn equity(&self) -> i128 {
+        self.collateral as i128 + self.unrealized_pnl as i128 + self.unsettled_funding as i128
+    }
+}
+
+/// Per-market view from Hawkeye.
+#[derive(Debug, Clone, Copy)]
+pub struct AssetView {
+    pub base_lots: i64,
+    pub mark_price_ticks: u64,
+    pub position_value: i64,
+}
+
+fn hawkeye_view<'info>(p: &PhoenixAccounts<'_, 'info>, data: Vec<u8>, expect_len: usize) -> Result<Vec<u8>> {
+    let mut c = Cpi::new();
+    c.ro(p.phoenix_program).ro(p.global_config);
+    for a in p.gti.iter().chain(p.atb.iter()) {
+        c.ro(a);
+    }
+    c.ro(p.perp_asset_map).ro(p.trader_account);
+    c.invoke(p.hawkeye_program, data, &[])?;
+    let (pid, rd) = get_return_data().ok_or(error!(CoattailError::PhoenixDataError))?;
+    require_keys_eq!(pid, HAWKEYE_PROGRAM_ID, CoattailError::PhoenixDataError);
+    require!(rd.len() == expect_len, CoattailError::PhoenixDataError);
+    Ok(rd)
+}
+
+pub fn view_margin<'info>(p: &PhoenixAccounts<'_, 'info>) -> Result<Margin> {
+    let rd = hawkeye_view(p, VIEW_MARGIN.to_vec(), 112)?;
+    Ok(Margin {
+        collateral: read_i64(&rd, 16),
+        withdrawable: read_u64(&rd, 40),
+        unrealized_pnl: read_i64(&rd, 88),
+        unsettled_funding: read_i64(&rd, 104),
+    })
+}
+
+pub fn view_asset<'info>(p: &PhoenixAccounts<'_, 'info>, asset_id: u32) -> Result<AssetView> {
+    let mut d = VIEW_MARGIN_FOR_ASSET.to_vec();
+    d.extend_from_slice(&asset_id.to_le_bytes());
+    d.extend_from_slice(&[0u8; 4]);
+    let rd = hawkeye_view(p, d, 128)?;
+    require!(read_u32(&rd, 8) == asset_id, CoattailError::PhoenixDataError);
+    Ok(AssetView {
+        base_lots: read_i64(&rd, 24),
+        mark_price_ticks: read_u64(&rd, 40),
+        position_value: read_i64(&rd, 56),
+    })
+}
+
+fn read_u64(b: &[u8], o: usize) -> u64 {
+    u64::from_le_bytes(b[o..o + 8].try_into().unwrap())
+}
+fn read_i64(b: &[u8], o: usize) -> i64 {
+    i64::from_le_bytes(b[o..o + 8].try_into().unwrap())
+}
+fn read_u32(b: &[u8], o: usize) -> u32 {
+    u32::from_le_bytes(b[o..o + 4].try_into().unwrap())
+}

@@ -1,0 +1,94 @@
+use anchor_lang::prelude::*;
+
+pub const VAULT_SEED: &[u8] = b"vault";
+pub const SHARE_MINT_SEED: &[u8] = b"shares";
+pub const VAULT_USDC_SEED: &[u8] = b"vault_usdc";
+pub const VAULT_PHUSD_SEED: &[u8] = b"vault_phusd";
+
+/// Limits on what the caller may do with the vault. Fixed at creation; nobody can change them.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub struct Mandate {
+    /// Max position notional / vault equity, in bps (30_000 = 3x).
+    pub max_leverage_bps: u32,
+    /// Max distance of an order's limit price from the pre-trade mark price, in bps.
+    pub price_band_bps: u16,
+    /// Caller must own at least this share of the vault, in bps (1_000 = 10%).
+    pub min_caller_stake_bps: u16,
+    /// Caller's cut of gains above the high-water mark, in bps (2_000 = 20%).
+    pub profit_share_bps: u16,
+    /// Seconds between a caller announcing an exit and being able to withdraw.
+    pub caller_notice_secs: i64,
+}
+
+impl Mandate {
+    pub fn is_valid(&self) -> bool {
+        (10_000..=100_000).contains(&self.max_leverage_bps)
+            && (1..=500).contains(&self.price_band_bps)
+            && (100..=5_000).contains(&self.min_caller_stake_bps)
+            && self.profit_share_bps <= 5_000
+            && self.caller_notice_secs >= 60
+    }
+}
+
+/// Phoenix and Ember accounts the vault is bound to. Set once at creation.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub struct PhoenixConfig {
+    /// The one market (orderbook account) this vault may trade.
+    pub market: Pubkey,
+    /// The market's spline collection.
+    pub spline: Pubkey,
+    /// Phoenix asset id of the market.
+    pub asset_id: u32,
+    pub perp_asset_map: Pubkey,
+    pub global_vault: Pubkey,
+    pub withdraw_queue: Pubkey,
+    pub ember_state: Pubkey,
+    pub ember_vault: Pubkey,
+    /// Phoenix collateral mint (PhUSD).
+    pub phusd_mint: Pubkey,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum VaultStatus {
+    /// Caller may open and close positions.
+    Active,
+    /// Caller announced an exit: only position-reducing trades are allowed.
+    WindingDown,
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct Vault {
+    /// The trader who runs this vault.
+    pub caller: Pubkey,
+    /// Lets one caller run several vaults.
+    pub vault_id: u64,
+    /// SPL mint of follower shares. Mint authority is this vault PDA.
+    pub share_mint: Pubkey,
+    /// Caller's shares. Kept in vault state (not as tokens) so the stake can't be moved elsewhere.
+    pub caller_shares: u64,
+    /// Collateral mint (USDC).
+    pub usdc_mint: Pubkey,
+    /// Vault-owned USDC and PhUSD token accounts used to move funds in and out of Phoenix.
+    pub vault_usdc: Pubkey,
+    pub vault_phusd: Pubkey,
+    /// Phoenix trader account whose authority is this vault PDA.
+    pub trader_account: Pubkey,
+    pub phoenix: PhoenixConfig,
+    pub mandate: Mandate,
+    pub status: VaultStatus,
+    /// NAV per share (scaled by math::PRICE_SCALE) above which profit share is paid.
+    pub high_water_mark: u128,
+    /// Unix time after which a winding-down caller may withdraw.
+    pub caller_unlock_ts: i64,
+    pub bump: u8,
+    pub share_mint_bump: u8,
+    pub vault_usdc_bump: u8,
+    pub vault_phusd_bump: u8,
+}
+
+impl Vault {
+    pub fn total_shares(&self, follower_supply: u64) -> Option<u64> {
+        follower_supply.checked_add(self.caller_shares)
+    }
+}
