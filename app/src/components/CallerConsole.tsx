@@ -2,7 +2,7 @@
 
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { PHOENIX_COMPUTE_UNITS, marketParamsFor, type MarketParams } from "@/config";
 import { useNow, useVaultData } from "@/hooks/useVaultData";
@@ -42,8 +42,10 @@ import {
   withinBand,
   type LiveState,
 } from "@/lib/phoenix";
+import { toFormFill, type FormFill, type OrderContext, type ParsedOrder } from "@/lib/orderText";
 import { explainError, programErrorCode, sendAndConfirm } from "@/lib/tx";
 import { ConstraintRail, type RailState, type RailStep } from "./ConstraintRail";
+import { ProfileEditor } from "./ProfileEditor";
 import { PageMessage } from "./VaultView";
 import { BPS, USDC_DECIMALS, type Vault } from "@/lib/vault";
 import { Button, Field, Panel, Segmented, StatusBadge, TxNotice, cx, inputClass, type TxState } from "./ui";
@@ -114,6 +116,7 @@ export function CallerConsole({ address }: { address: string }) {
         </div>
         <div className="space-y-6">
           <StakePanel vault={vault} live={live} onDone={data.refresh} />
+          <ProfileEditor address={address} />
           <ExitPanel vault={vault} onDone={data.refresh} />
         </div>
       </fieldset>
@@ -163,17 +166,18 @@ function TradePanel({
   else if (lots !== null && Math.abs(lotsToUnits(lots, market) - sizeNum) > 1e-9)
     sizeHint = `Rounded to ${lotsToUnits(lots, market)} ${market.symbol}; size moves in steps of ${lotsToUnits(1, market)}.`;
 
-  // Largest order on this side that keeps leverage under the cap, with a 2% cushion for fees and
+  // Largest order on each side that keeps leverage under the cap, with a 2% cushion for fees and
   // the mark moving. A reduce-only order can at most close the position.
-  let maxUnits: number | null = null;
-  if (live?.margin && live.asset && markUsd !== null && markUsd > 0) {
-    const pos = lotsToUnits(live.asset.baseLots, market);
+  const step = lotsToUnits(1, market);
+  const posUnits = live?.asset ? lotsToUnits(live.asset.baseLots, market) : 0;
+  const maxFor = (s: "buy" | "sell", reduce: boolean): number | null => {
+    if (!live?.margin || !live.asset || markUsd === null || markUsd <= 0) return null;
     const equity = Number(live.margin.equity) / 1e6;
     const maxPos = ((vault.mandate.maxLeverageBps / BPS) * equity * 0.98) / markUsd;
-    const raw = reduceOnly || winding ? (side === "buy" ? Math.max(0, -pos) : Math.max(0, pos)) : side === "buy" ? maxPos - pos : maxPos + pos;
-    const step = lotsToUnits(1, market);
-    maxUnits = Math.max(0, Math.floor(raw / step) * step);
-  }
+    const raw = reduce ? (s === "buy" ? Math.max(0, -posUnits) : Math.max(0, posUnits)) : s === "buy" ? maxPos - posUnits : maxPos + posUnits;
+    return Math.max(0, Math.floor(raw / step) * step);
+  };
+  const maxUnits = maxFor(side, reduceOnly || winding);
 
   let priceError: string | null = null;
   if (price && ticks === null) priceError = "Enter a price in USD.";
@@ -299,6 +303,27 @@ function TradePanel({
       </div>
 
       <form onSubmit={submit} className="mt-5 space-y-4">
+        {markUsd !== null && band ? (
+          <DescribeOrder
+            symbol={market.symbol}
+            context={{
+              position: posUnits,
+              mark: markUsd,
+              bandLo: ticksToUsd(band.lo, market),
+              bandHi: ticksToUsd(band.hi, market),
+              maxBuy: maxFor("buy", winding) ?? 0,
+              maxSell: maxFor("sell", winding) ?? 0,
+              step,
+            }}
+            onFill={(f) => {
+              setSide(f.side);
+              setSize(f.size);
+              setPrice(f.price);
+              setReduceOnly(f.reduceOnly);
+              setRail({ phase: "idle" });
+            }}
+          />
+        ) : null}
         <Segmented<"buy" | "sell">
           label="Side"
           value={side}
@@ -657,5 +682,100 @@ function StakePanel({ vault, live, onDone }: { vault: Vault; live: LiveState | n
       )}
       <TxNotice state={tx} />
     </Panel>
+  );
+}
+
+/**
+ * "Describe the order": Claude (Haiku) reads the caller's words into intent; sizes and prices are
+ * computed locally from the live position and band. It only fills the form; nothing is sent until
+ * the caller presses the order button and signs. Hidden when the server has no API key.
+ */
+function DescribeOrder({ symbol, context, onFill }: { symbol: string; context: OrderContext; onFill: (f: FormFill) => void }) {
+  const [enabled, setEnabled] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/parse-order")
+      .then((r) => r.json())
+      .then((j: { enabled?: boolean }) => alive && setEnabled(!!j.enabled))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!enabled) return null;
+
+  async function run() {
+    const t = text.trim();
+    if (!t) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/parse-order", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: t, symbol, position: context.position, mark: context.mark }),
+      });
+      const j = (await res.json()) as ParsedOrder | { error: string };
+      if (!res.ok || "error" in j) {
+        setMsg({ tone: "error", text: "error" in j ? j.error : "Couldn't read that." });
+        return;
+      }
+      const fill = toFormFill(j, context);
+      if ("error" in fill) {
+        setMsg({ tone: "error", text: fill.error });
+        return;
+      }
+      onFill(fill);
+      const parts = [
+        `Filled in: ${fill.side} ${fill.size} ${symbol}, limit ${formatUsd(Number(fill.price))}`,
+        fill.reduceOnly ? ", reduce only" : "",
+        ". Check it, then place the order.",
+        fill.note ? ` ${fill.note}` : "",
+      ];
+      setMsg({ tone: "ok", text: parts.join("") });
+    } catch {
+      setMsg({ tone: "error", text: "Couldn't reach the server." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="rounded-md border border-line bg-sunken p-3">
+      <label htmlFor="describe-order" className="block text-sm font-medium text-ink">
+        Describe the order
+      </label>
+      <div className="mt-1.5 flex gap-2">
+        <input
+          id="describe-order"
+          value={text}
+          maxLength={200}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              run();
+            }
+          }}
+          placeholder={`e.g. "buy 2k USD of ${symbol} at the edge" or "close half"`}
+          autoComplete="off"
+          className="h-10 min-w-0 flex-1 rounded-md border border-line-strong bg-paper px-3 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
+        />
+        <Button type="button" variant="secondary" onClick={run} busy={busy} disabled={!text.trim()}>
+          Fill in
+        </Button>
+      </div>
+      {msg ? (
+        <p role="status" className={cx("mt-2 text-sm", msg.tone === "ok" ? "text-ink-2" : "text-loss")}>
+          {msg.text}
+        </p>
+      ) : (
+        <p className="mt-2 text-xs text-ink-2">Fills the form below. Nothing is sent until you place the order.</p>
+      )}
+    </div>
   );
 }
