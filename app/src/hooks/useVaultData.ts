@@ -1,0 +1,102 @@
+"use client";
+
+import { useConnection } from "@solana/wallet-adapter-react";
+import { PublicKey } from "@solana/web3.js";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { fetchVaultEvents, type EventRecord } from "@/lib/events";
+import { fetchLiveState, type LiveState } from "@/lib/phoenix";
+import { fetchVault, type Vault } from "@/lib/vault";
+
+export type VaultData = {
+  address: PublicKey | null;
+  vault: Vault | null;
+  live: LiveState | null;
+  events: EventRecord[];
+  loading: boolean;
+  error: string | null;
+  eventsError: string | null;
+  refresh: () => void;
+};
+
+export function parseAddress(s: string): PublicKey | null {
+  try {
+    return new PublicKey(s);
+  } catch {
+    return null;
+  }
+}
+
+/** Vault account, live Phoenix-derived NAV, and recent events for one vault. */
+export function useVaultData(addressStr: string, opts: { events?: boolean } = {}): VaultData {
+  const { connection } = useConnection();
+  const address = useMemo(() => parseAddress(addressStr), [addressStr]);
+  const wantEvents = opts.events !== false;
+  const [vault, setVault] = useState<Vault | null>(null);
+  const [live, setLive] = useState<LiveState | null>(null);
+  const [events, setEvents] = useState<EventRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [eventsError, setEventsError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+
+  const refresh = useCallback(() => setTick((t) => t + 1), []);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!address) return;
+    (async () => {
+      try {
+        const v = await fetchVault(connection, address);
+        if (cancelled) return;
+        if (!v) {
+          setError("No Coattail vault exists at this address on the connected cluster.");
+          setLoading(false);
+          return;
+        }
+        setVault(v);
+        setError(null);
+        const l = await fetchLiveState(connection, v);
+        if (!cancelled) setLive(l);
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+      if (!wantEvents) return;
+      try {
+        const ev = await fetchVaultEvents(connection, address);
+        if (!cancelled) {
+          setEvents(ev);
+          setEventsError(null);
+        }
+      } catch (e) {
+        if (!cancelled) setEventsError(e instanceof Error ? e.message : String(e));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [connection, address, tick, wantEvents]);
+
+  // Light polling keeps NAV and status current without a websocket.
+  useEffect(() => {
+    const id = setInterval(refresh, 30_000);
+    return () => clearInterval(id);
+  }, [refresh]);
+
+  if (!address) {
+    return { address, vault: null, live: null, events: [], loading: false, error: "That is not a valid vault address.", eventsError: null, refresh };
+  }
+  return { address, vault, live, events, loading, error, eventsError, refresh };
+}
+
+/** Current unix time in seconds, updated every second. */
+export function useNow(): number {
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    const id = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
+}

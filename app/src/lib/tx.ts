@@ -1,0 +1,65 @@
+import { Connection, PublicKey, Transaction, TransactionInstruction } from "@solana/web3.js";
+import type { WalletContextState } from "@solana/wallet-adapter-react";
+
+import { IS_LOCAL_RPC, RPC_URL } from "@/config";
+import { describeProgramError } from "./coattail";
+
+/** Build, sign (via the connected wallet), send and confirm a transaction. Returns the signature. */
+export async function sendAndConfirm(
+  connection: Connection,
+  wallet: WalletContextState,
+  instructions: TransactionInstruction[],
+): Promise<string> {
+  if (!wallet.publicKey) throw new Error("Connect a wallet first.");
+  const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
+  const tx = new Transaction({ feePayer: wallet.publicKey, blockhash, lastValidBlockHeight }).add(...instructions);
+  const signature = await wallet.sendTransaction(tx, connection, { preflightCommitment: "confirmed" });
+  const res = await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
+  if (res.value.err) throw new Error(`Transaction failed: ${JSON.stringify(res.value.err)}`);
+  return signature;
+}
+
+/** Turn wallet / RPC / program errors into one readable sentence. */
+export function explainError(e: unknown): string {
+  const parts: string[] = [];
+  let cur: unknown = e;
+  // Wallet adapter errors wrap the RPC error in `.error`.
+  for (let i = 0; i < 3 && cur; i++) {
+    if (cur instanceof Error) parts.push(cur.message);
+    const logs = (cur as { logs?: unknown }).logs;
+    if (Array.isArray(logs)) parts.push(...logs.map(String));
+    cur = (cur as { error?: unknown }).error;
+  }
+  const text = parts.join("\n");
+
+  const anchor = /Error Code: (\w+)\. Error Number: (\d+)/.exec(text);
+  if (anchor) return describeProgramError(Number(anchor[2])) ?? anchor[1];
+  const custom = /custom program error: 0x([0-9a-f]+)/i.exec(text);
+  if (custom) {
+    const code = parseInt(custom[1], 16);
+    return describeProgramError(code) ?? `Program error ${code}.`;
+  }
+  if (/User rejected|rejected the request/i.test(text)) return "You cancelled the request in your wallet.";
+  if (/insufficient (funds|lamports)|Attempt to debit an account but found no record/i.test(text))
+    return "Not enough SOL in this wallet to pay transaction fees.";
+  if (/insufficient funds/i.test(text)) return "Not enough tokens in this wallet.";
+  return parts[0] || "Something went wrong. Check the browser console for details.";
+}
+
+export function explorerTxUrl(signature: string): string {
+  const cluster = IS_LOCAL_RPC
+    ? `?cluster=custom&customUrl=${encodeURIComponent(RPC_URL)}`
+    : /devnet/.test(RPC_URL)
+      ? "?cluster=devnet"
+      : "";
+  return `https://explorer.solana.com/tx/${signature}${cluster}`;
+}
+
+export function explorerAddressUrl(address: PublicKey | string): string {
+  const cluster = IS_LOCAL_RPC
+    ? `?cluster=custom&customUrl=${encodeURIComponent(RPC_URL)}`
+    : /devnet/.test(RPC_URL)
+      ? "?cluster=devnet"
+      : "";
+  return `https://explorer.solana.com/address/${typeof address === "string" ? address : address.toBase58()}${cluster}`;
+}

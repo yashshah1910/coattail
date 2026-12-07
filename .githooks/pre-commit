@@ -10,12 +10,13 @@ files=$(git diff --cached --name-only --diff-filter=ACM)
 for f in $files; do
   case "$f" in
     *.env|*.env.*|*.pem|*.key|*id.json|*keypair*.json|*wallet.json)
-      [ "$f" = ".env.example" ] && continue
+      [ "$(basename "$f")" = ".env.example" ] && continue
       echo "blocked: '$f' looks like a secret file"; fail=1 ;;
   esac
 done
 
-added=$(git diff --cached -U0 --diff-filter=ACM -- . ':(exclude).githooks/pre-commit' | grep -E '^\+' | grep -vE '^\+\+\+' || true)
+# Lockfiles are excluded: their integrity hashes look like base58 keys.
+added=$(git diff --cached -U0 --diff-filter=ACM -- . ':(exclude).githooks/pre-commit' ':(exclude)**/package-lock.json' ':(exclude)Cargo.lock' | grep -E '^\+' | grep -vE '^\+\+\+' || true)
 
 check() {
   local label="$1" pattern="$2"

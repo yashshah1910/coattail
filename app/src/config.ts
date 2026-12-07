@@ -1,0 +1,93 @@
+import { PublicKey } from "@solana/web3.js";
+
+/** JSON-RPC endpoint. Set NEXT_PUBLIC_RPC_URL to point at devnet, mainnet or a local fork. */
+export const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL || "http://127.0.0.1:8899";
+
+/** True when the RPC endpoint is on this machine (local validator or fork). */
+export const IS_LOCAL_RPC = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?/i.test(RPC_URL);
+
+/** Coattail program, from `declare_id!` in programs/coattail/src/lib.rs. */
+export const PROGRAM_ID = new PublicKey("7JZsEEpHFbjE6RpmwcWzoucuL6vuhP9h72VfM5WAJ4Cc");
+
+/** Fixed Phoenix addresses. The program checks these with `#[account(address = ...)]`. */
+export const PHOENIX_PROGRAM_ID = new PublicKey("EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih");
+export const HAWKEYE_PROGRAM_ID = new PublicKey("RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj");
+export const EMBER_PROGRAM_ID = new PublicKey("EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy");
+export const PHOENIX_LOG_AUTHORITY = new PublicKey("GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS");
+export const PHOENIX_GLOBAL_CONFIG = new PublicKey("2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ");
+
+export const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+export const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+export const COMPUTE_BUDGET_PROGRAM_ID = new PublicKey("ComputeBudget111111111111111111111111111111");
+
+/**
+ * Phoenix GlobalTraderIndex and ActiveTraderBuffer arena accounts. Every instruction that touches
+ * Phoenix passes these as remaining accounts (GTI first, then ATB). Phoenix can add arenas over
+ * time; extend these lists when it does.
+ */
+export const PHOENIX_GTI: PublicKey[] = [new PublicKey("HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK")];
+export const PHOENIX_ATB: PublicKey[] = [new PublicKey("2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok")];
+
+/** Compute budget for transactions that CPI into Phoenix (matches the integration tests). */
+export const PHOENIX_COMPUTE_UNITS = 1_400_000;
+
+/**
+ * Order-size and price units for a Phoenix market.
+ * - price (USD) = ticks * tickSize * 10^baseLotDecimals / 1e6
+ * - size (base units, e.g. SOL) = baseLots / 10^baseLotDecimals
+ */
+export type MarketParams = {
+  symbol: string;
+  /** Tick size in quote lots per base lot. */
+  tickSize: number;
+  baseLotDecimals: number;
+};
+
+export const MARKET_PROFILES = {
+  /** SOL-PERP on Phoenix mainnet. */
+  "SOL-mainnet": { symbol: "SOL", tickSize: 100, baseLotDecimals: 2 },
+  /** SOL-PERP on the local test exchange used by the integration tests. */
+  "SOL-local": { symbol: "SOL", tickSize: 10, baseLotDecimals: 2 },
+} satisfies Record<string, MarketParams>;
+
+/**
+ * Known markets by orderbook address. Add entries here as markets are confirmed; a vault whose
+ * market is not listed falls back to DEFAULT_MARKET.
+ */
+export const KNOWN_MARKETS: Record<string, MarketParams> = {
+  // SOL-PERP on Phoenix mainnet (also on a local mainnet fork).
+  "71Si24E4uc3oCaPbPZTozC1ptSNNqygjjebxSmErSsC2": MARKET_PROFILES["SOL-mainnet"],
+  // SOL-PERP on the local test exchange used by the integration tests.
+  CByKdU5zCv8Z6Wf99nv7AbfXiLk1fCptyhAkq7cTJgAD: MARKET_PROFILES["SOL-local"],
+};
+
+/** Fallback market params when a vault's market is not in KNOWN_MARKETS. */
+export const DEFAULT_MARKET: MarketParams = MARKET_PROFILES["SOL-mainnet"];
+
+export function marketParamsFor(market: PublicKey): MarketParams {
+  return KNOWN_MARKETS[market.toBase58()] ?? DEFAULT_MARKET;
+}
+
+/**
+ * Optional defaults for the Create vault form's Phoenix accounts. Leave a field empty to require
+ * the caller to fill it in; the form can also copy these from an existing vault on the cluster.
+ */
+export const CREATE_DEFAULTS = {
+  // Phoenix mainnet SOL-PERP and its collateral rails (valid on mainnet and on a mainnet fork).
+  usdcMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  market: "71Si24E4uc3oCaPbPZTozC1ptSNNqygjjebxSmErSsC2",
+  spline: "EVhkquLbfm5rDRXtZu9FoyDSXX5mYq2EYU6yD8zfKEqM",
+  assetId: "0",
+  perpAssetMap: "2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC",
+  globalVault: "csZXgw2G58hbiWc9ndxaxrQVYVvqdXgQzYLuznEzHJu",
+  withdrawQueue: "3c3NTwpg7yW91FxijkHBXwVH1xUifun3Z8TC5eW5Si3K",
+  emberState: "6ur7v6AXNpnHeEb6xuk7PyezvZ1i5GrgYyWZkNCpzbRz",
+  emberVault: "FKcEb4TdPDTRuMnQDpSEPQBcrm15S73xiUD6Qf8ZLUkq",
+  phusdMint: "PhUsd11YkbjSaWjFncfAAmatntsjx3MgDR9B6g1ks3A",
+};
+
+/**
+ * Show the browser "Demo wallet" (a burner key in localStorage). On by default only for a local
+ * RPC; set NEXT_PUBLIC_ENABLE_DEMO_WALLET=1 to show it elsewhere (for example a hosted test cluster).
+ */
+export const SHOW_DEMO_WALLET = IS_LOCAL_RPC || process.env.NEXT_PUBLIC_ENABLE_DEMO_WALLET === "1";

@@ -34,3 +34,6 @@ npm-debug.log*
 notes/
 scratch/
 *.local.md
+
+# Local tooling
+.claude/

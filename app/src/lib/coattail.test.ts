@@ -1,0 +1,234 @@
+import { createHash } from "node:crypto";
+import { Keypair, PublicKey } from "@solana/web3.js";
+import { describe, expect, it } from "vitest";
+
+import { PROGRAM_ID } from "@/config";
+import base58Encode from "./base58";
+import { Writer } from "./bytes";
+import {
+  IX_DISCRIMINATORS,
+  createVaultIx,
+  depositIx,
+  encodeMandate,
+  encodePhoenixConfig,
+  findShareMint,
+  findTraderAccount,
+  findVaultAddress,
+  findVaultPhusd,
+  findVaultUsdc,
+  requestExitIx,
+  tradeIx,
+  withdrawIx,
+  type InstructionName,
+} from "./coattail";
+import { EVENT_DISCRIMINATORS, decodeEvent, navHistory, parseEventsFromLogs, type EventName } from "./events";
+import { HAWKEYE_DISCRIMINATORS, priceBandTicks, usdToTicks, withinBand } from "./phoenix";
+import { VAULT_ACCOUNT_SIZE, VAULT_DISCRIMINATOR, decodeVault, type Mandate, type PhoenixConfig } from "./vault";
+
+const sha = (s: string) => [...createHash("sha256").update(s).digest().subarray(0, 8)];
+const key = () => Keypair.generate().publicKey;
+
+const MANDATE: Mandate = {
+  maxLeverageBps: 30_000,
+  priceBandBps: 100,
+  minCallerStakeBps: 1_000,
+  profitShareBps: 2_000,
+  callerNoticeSecs: 3_600n,
+};
+
+function config(): PhoenixConfig {
+  return {
+    market: key(),
+    spline: key(),
+    assetId: 7,
+    perpAssetMap: key(),
+    globalVault: key(),
+    withdrawQueue: key(),
+    emberState: key(),
+    emberVault: key(),
+    phusdMint: key(),
+  };
+}
+
+function vaultBytes(caller: PublicKey, cfg: PhoenixConfig, status: 0 | 1): Uint8Array {
+  const vault = findVaultAddress(caller, 1n);
+  const wr = new Writer()
+    .bytes(VAULT_DISCRIMINATOR)
+    .pubkey(caller)
+    .u64(1n)
+    .pubkey(findShareMint(vault))
+    .u64(1_000_000_000n)
+    .pubkey(key())
+    .pubkey(findVaultUsdc(vault))
+    .pubkey(findVaultPhusd(vault))
+    .pubkey(findTraderAccount(vault));
+  encodePhoenixConfig(wr, cfg);
+  encodeMandate(wr, MANDATE);
+  wr.u8(status).u64(1_000_000_000_000n).u64(0n).i64(1_700_000_000n).u8(255).u8(254).u8(253).u8(252);
+  return wr.toBuffer();
+}
+
+describe("discriminators", () => {
+  it("instruction discriminators are sha256('global:<name>')[..8]", () => {
+    for (const name of Object.keys(IX_DISCRIMINATORS) as InstructionName[]) {
+      expect(IX_DISCRIMINATORS[name], name).toEqual(sha(`global:${name}`));
+    }
+  });
+
+  it("event discriminators are sha256('event:<Name>')[..8]", () => {
+    for (const name of Object.keys(EVENT_DISCRIMINATORS) as EventName[]) {
+      expect(EVENT_DISCRIMINATORS[name], name).toEqual(sha(`event:${name}`));
+    }
+  });
+
+  it("Vault account discriminator is sha256('account:Vault')[..8]", () => {
+    expect([...VAULT_DISCRIMINATOR]).toEqual(sha("account:Vault"));
+  });
+
+  it("Hawkeye view discriminators match the program's constants", () => {
+    expect(HAWKEYE_DISCRIMINATORS.view_margin).toEqual(sha("global:view_margin"));
+    expect(HAWKEYE_DISCRIMINATORS.view_margin_for_asset).toEqual(sha("global:view_margin_for_asset"));
+  });
+});
+
+describe("instruction encoding", () => {
+  it("create_vault: vault_id, Mandate and PhoenixConfig in borsh order", () => {
+    const caller = key();
+    const cfg = config();
+    const ix = createVaultIx({ caller, vaultId: 1n, usdcMint: key(), mandate: MANDATE, config: cfg });
+    // 8 disc + 8 vault_id + (4+2+2+2+8) mandate + (32*2 + 4 + 32*6) config
+    expect(ix.data.length).toBe(8 + 8 + 18 + 260);
+    expect(ix.data.readUInt32LE(16)).toBe(30_000);
+    expect(ix.data.readBigInt64LE(26)).toBe(3_600n);
+    expect(new PublicKey(ix.data.subarray(34, 66)).equals(cfg.market)).toBe(true);
+    expect(ix.data.readUInt32LE(98)).toBe(7);
+    expect(ix.keys).toHaveLength(9);
+    expect(ix.keys[0]).toMatchObject({ pubkey: caller, isSigner: true, isWritable: true });
+    expect(ix.keys[1].pubkey.equals(findVaultAddress(caller, 1n))).toBe(true);
+    expect(ix.programId.equals(PROGRAM_ID)).toBe(true);
+  });
+
+  it("vault PDA uses the u64 little-endian vault id", () => {
+    const caller = key();
+    const [expected] = PublicKey.findProgramAddressSync(
+      [Buffer.from("vault"), caller.toBuffer(), Buffer.from([2, 0, 0, 0, 0, 0, 0, 0])],
+      PROGRAM_ID,
+    );
+    expect(findVaultAddress(caller, 2n).equals(expected)).toBe(true);
+  });
+
+  it("deposit/withdraw: 5 named + 16 rails + arenas, counts appended", () => {
+    const v = decodeVault(findVaultAddress(key(), 1n), vaultBytes(key(), config(), 0));
+    const owner = key();
+    const arenas = { gti: [key(), key()], atb: [key()] };
+    for (const ix of [depositIx(v, owner, 5n, arenas), withdrawIx(v, owner, 5n, arenas)]) {
+      expect(ix.keys).toHaveLength(5 + 16 + 3);
+      expect(ix.data.length).toBe(8 + 8 + 2);
+      expect([...ix.data.subarray(16)]).toEqual([2, 1]);
+      expect(ix.keys[0]).toMatchObject({ pubkey: owner, isSigner: true, isWritable: false });
+    }
+  });
+
+  it("trade: side, base_lots, limit ticks, reduce_only, counts", () => {
+    const v = decodeVault(findVaultAddress(key(), 1n), vaultBytes(key(), config(), 0));
+    const ix = tradeIx(v, { signer: v.caller, side: 1, baseLots: 1000n, limitPriceTicks: 15100n, reduceOnly: true });
+    expect([...ix.data.subarray(0, 8)]).toEqual(sha("global:trade"));
+    expect(ix.data[8]).toBe(1);
+    expect(ix.data.readBigUInt64LE(9)).toBe(1000n);
+    expect(ix.data.readBigUInt64LE(17)).toBe(15100n);
+    expect(ix.data[25]).toBe(1);
+    expect(ix.keys).toHaveLength(10 + 2);
+    expect(ix.keys[1].isWritable).toBe(false);
+    expect(ix.keys[8].pubkey.equals(v.phoenix.market)).toBe(true);
+  });
+
+  it("request_exit: discriminator only", () => {
+    const v = decodeVault(findVaultAddress(key(), 1n), vaultBytes(key(), config(), 0));
+    expect(requestExitIx(v).data.length).toBe(8);
+  });
+});
+
+describe("vault decoding", () => {
+  it("round-trips the on-chain layout", () => {
+    const caller = key();
+    const cfg = config();
+    const bytes = vaultBytes(caller, cfg, 1);
+    expect(bytes.length).toBe(VAULT_ACCOUNT_SIZE);
+    const v = decodeVault(findVaultAddress(caller, 1n), bytes);
+    expect(v.caller.equals(caller)).toBe(true);
+    expect(v.callerShares).toBe(1_000_000_000n);
+    expect(v.phoenix.assetId).toBe(7);
+    expect(v.phoenix.phusdMint.equals(cfg.phusdMint)).toBe(true);
+    expect(v.mandate).toEqual(MANDATE);
+    expect(v.status).toBe("WindingDown");
+    expect(v.highWaterMark).toBe(1_000_000_000_000n);
+    expect(v.callerUnlockTs).toBe(1_700_000_000n);
+    expect(v.vaultPhusdBump).toBe(252);
+    // tests/src/lib.rs reads caller_shares at byte 80.
+    expect(Buffer.from(bytes).readBigUInt64LE(80)).toBe(1_000_000_000n);
+  });
+});
+
+describe("events", () => {
+  it("decodes Deposited from Coattail's own Program data lines only", () => {
+    const vault = key();
+    const payload = new Writer()
+      .bytes(EVENT_DISCRIMINATORS.Deposited)
+      .pubkey(vault)
+      .pubkey(key())
+      .bool(false)
+      .u64(4_000_000_000n)
+      .u64(4_000_000_000n)
+      .u64(1_000_000_000n)
+      .u64(5_000_000_000n)
+      .toBuffer()
+      .toString("base64");
+    const id = PROGRAM_ID.toBase58();
+    const other = key().toBase58();
+    const logs = [
+      `Program ${id} invoke [1]`,
+      `Program ${other} invoke [2]`,
+      `Program data: ${payload}`,
+      `Program ${other} success`,
+      `Program data: ${payload}`,
+      `Program ${id} success`,
+    ];
+    const events = parseEventsFromLogs(logs);
+    expect(events).toHaveLength(1);
+    const e = events[0];
+    expect(e.name).toBe("Deposited");
+    if (e.name !== "Deposited") return;
+    expect(e.vault.equals(vault)).toBe(true);
+    expect(e.totalSharesAfter).toBe(5_000_000_000n);
+
+    const hist = navHistory([{ event: e, signature: "s", slot: 1, blockTime: 1 }]);
+    expect(hist[0].navPerShare).toBeCloseTo(1, 9);
+  });
+
+  it("ignores unknown data", () => {
+    expect(decodeEvent(new Uint8Array(16))).toBeNull();
+  });
+});
+
+describe("price band (mirrors math::within_band tests)", () => {
+  it("matches the Rust cases", () => {
+    expect(withinBand(100_500n, 100_000n, 50)).toBe(true);
+    expect(withinBand(100_501n, 100_000n, 50)).toBe(false);
+    expect(withinBand(99_500n, 100_000n, 50)).toBe(true);
+    expect(withinBand(100_000n, 0n, 50)).toBe(false);
+    expect(priceBandTicks(100_000n, 50)).toEqual({ lo: 99_500n, hi: 100_500n });
+  });
+
+  it("converts USD to ticks like tests/src/lib.rs usd_to_ticks", () => {
+    expect(usdToTicks(151, { symbol: "SOL", tickSize: 10, baseLotDecimals: 2 })).toBe(151_000n);
+    expect(usdToTicks(151, { symbol: "SOL", tickSize: 100, baseLotDecimals: 2 })).toBe(15_100n);
+  });
+});
+
+describe("base58", () => {
+  it("matches PublicKey encoding", () => {
+    const k = key();
+    expect(base58Encode(k.toBytes())).toBe(k.toBase58());
+    expect(base58Encode(new Uint8Array([0, 0, 1]))).toBe("112");
+  });
+});

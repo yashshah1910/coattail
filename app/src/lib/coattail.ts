@@ -1,0 +1,353 @@
+/**
+ * Hand-encoded Coattail instructions. Each function mirrors the matching helper in
+ * tests/src/lib.rs: Anchor discriminator sha256("global:<name>")[..8] followed by borsh args,
+ * and the exact account order of the program's `#[derive(Accounts)]` structs (with the nested
+ * `Rails` struct flattened in field order, then the GTI and ATB arenas as remaining accounts).
+ */
+import { AccountMeta, PublicKey, TransactionInstruction } from "@solana/web3.js";
+import {
+  createAssociatedTokenAccountIdempotentInstruction,
+  getAssociatedTokenAddressSync,
+} from "@solana/spl-token";
+import { Buffer } from "buffer";
+
+import {
+  COMPUTE_BUDGET_PROGRAM_ID,
+  EMBER_PROGRAM_ID,
+  HAWKEYE_PROGRAM_ID,
+  PHOENIX_ATB,
+  PHOENIX_GLOBAL_CONFIG,
+  PHOENIX_GTI,
+  PHOENIX_LOG_AUTHORITY,
+  PHOENIX_PROGRAM_ID,
+  PROGRAM_ID,
+  TOKEN_PROGRAM_ID,
+} from "@/config";
+import { Writer } from "./bytes";
+import type { Mandate, PhoenixConfig } from "./vault";
+
+/** sha256("global:<name>")[..8], checked against sha256 in coattail.test.ts. */
+export const IX_DISCRIMINATORS = {
+  create_vault: [29, 237, 247, 208, 193, 82, 54, 135],
+  caller_deposit: [147, 104, 24, 29, 2, 157, 141, 15],
+  deposit: [242, 35, 198, 137, 82, 225, 242, 182],
+  withdraw: [183, 18, 70, 156, 148, 109, 161, 34],
+  caller_withdraw: [36, 235, 107, 179, 240, 99, 193, 194],
+  trade: [178, 144, 26, 216, 241, 187, 206, 130],
+  request_exit: [121, 186, 203, 74, 138, 218, 135, 151],
+  cancel_exit: [32, 59, 254, 50, 60, 16, 49, 75],
+} as const;
+
+export type InstructionName = keyof typeof IX_DISCRIMINATORS;
+
+export const SIDE_BID = 0;
+export const SIDE_ASK = 1;
+export type Side = typeof SIDE_BID | typeof SIDE_ASK;
+
+const VAULT_SEED = Buffer.from("vault");
+const SHARE_MINT_SEED = Buffer.from("shares");
+const VAULT_USDC_SEED = Buffer.from("vault_usdc");
+const VAULT_PHUSD_SEED = Buffer.from("vault_phusd");
+
+function u64le(v: bigint | number): Buffer {
+  return new Writer().u64(v).toBuffer();
+}
+
+// ---------- PDAs ----------
+
+export function findVaultAddress(caller: PublicKey, vaultId: bigint | number, programId = PROGRAM_ID): PublicKey {
+  return PublicKey.findProgramAddressSync([VAULT_SEED, caller.toBuffer(), u64le(vaultId)], programId)[0];
+}
+
+export function findShareMint(vault: PublicKey, programId = PROGRAM_ID): PublicKey {
+  return PublicKey.findProgramAddressSync([SHARE_MINT_SEED, vault.toBuffer()], programId)[0];
+}
+
+export function findVaultUsdc(vault: PublicKey, programId = PROGRAM_ID): PublicKey {
+  return PublicKey.findProgramAddressSync([VAULT_USDC_SEED, vault.toBuffer()], programId)[0];
+}
+
+export function findVaultPhusd(vault: PublicKey, programId = PROGRAM_ID): PublicKey {
+  return PublicKey.findProgramAddressSync([VAULT_PHUSD_SEED, vault.toBuffer()], programId)[0];
+}
+
+/** Phoenix trader account for an authority: PDA ["trader", authority, [0, 0]] under Phoenix. */
+export function findTraderAccount(authority: PublicKey): PublicKey {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("trader"), authority.toBuffer(), Buffer.from([0, 0])],
+    PHOENIX_PROGRAM_ID,
+  )[0];
+}
+
+export function ataAddress(owner: PublicKey, mint: PublicKey): PublicKey {
+  return getAssociatedTokenAddressSync(mint, owner, true);
+}
+
+// ---------- Shared instructions ----------
+
+/** ComputeBudget SetComputeUnitLimit (tag 2, u32 units). */
+export function computeBudgetIx(units: number): TransactionInstruction {
+  return new TransactionInstruction({
+    programId: COMPUTE_BUDGET_PROGRAM_ID,
+    keys: [],
+    data: new Writer().u8(2).u32(units).toBuffer(),
+  });
+}
+
+/** Associated token account CreateIdempotent: safe to include even if the account exists. */
+export function createAtaIdempotentIx(payer: PublicKey, owner: PublicKey, mint: PublicKey): TransactionInstruction {
+  return createAssociatedTokenAccountIdempotentInstruction(payer, ataAddress(owner, mint), owner, mint);
+}
+
+// ---------- Coattail ----------
+
+/** The vault fields an instruction needs. A decoded `Vault` satisfies this. */
+export type VaultKeys = {
+  address: PublicKey;
+  caller: PublicKey;
+  shareMint: PublicKey;
+  usdcMint: PublicKey;
+  vaultUsdc: PublicKey;
+  vaultPhusd: PublicKey;
+  traderAccount: PublicKey;
+  phoenix: PhoenixConfig;
+};
+
+export type Arenas = { gti: PublicKey[]; atb: PublicKey[] };
+export const DEFAULT_ARENAS: Arenas = { gti: PHOENIX_GTI, atb: PHOENIX_ATB };
+
+const w = (pubkey: PublicKey): AccountMeta => ({ pubkey, isSigner: false, isWritable: true });
+const ro = (pubkey: PublicKey): AccountMeta => ({ pubkey, isSigner: false, isWritable: false });
+const signer = (pubkey: PublicKey, isWritable = false): AccountMeta => ({ pubkey, isSigner: true, isWritable });
+
+function disc(name: InstructionName): Writer {
+  return new Writer().bytes(IX_DISCRIMINATORS[name]);
+}
+
+function arenaMetas(a: Arenas): AccountMeta[] {
+  return [...a.gti, ...a.atb].map(w);
+}
+
+function counts(wr: Writer, a: Arenas): Writer {
+  return wr.u8(a.gti.length).u8(a.atb.length);
+}
+
+/** `Rails` accounts, flattened in struct field order. */
+export function railsMetas(v: VaultKeys): AccountMeta[] {
+  return [
+    w(v.vaultUsdc),
+    w(v.vaultPhusd),
+    ro(v.usdcMint),
+    w(v.phoenix.phusdMint),
+    ro(EMBER_PROGRAM_ID),
+    ro(v.phoenix.emberState),
+    w(v.phoenix.emberVault),
+    ro(PHOENIX_PROGRAM_ID),
+    ro(PHOENIX_LOG_AUTHORITY),
+    w(PHOENIX_GLOBAL_CONFIG),
+    ro(HAWKEYE_PROGRAM_ID),
+    w(v.traderAccount),
+    w(v.phoenix.perpAssetMap),
+    w(v.phoenix.globalVault),
+    w(v.phoenix.withdrawQueue),
+    ro(TOKEN_PROGRAM_ID),
+  ];
+}
+
+const SYSTEM_PROGRAM_ID = new PublicKey("11111111111111111111111111111111");
+
+export type CreateVaultArgs = {
+  caller: PublicKey;
+  vaultId: bigint;
+  usdcMint: PublicKey;
+  mandate: Mandate;
+  config: PhoenixConfig;
+};
+
+export function encodeMandate(wr: Writer, m: Mandate): Writer {
+  return wr
+    .u32(m.maxLeverageBps)
+    .u16(m.priceBandBps)
+    .u16(m.minCallerStakeBps)
+    .u16(m.profitShareBps)
+    .i64(m.callerNoticeSecs);
+}
+
+export function encodePhoenixConfig(wr: Writer, c: PhoenixConfig): Writer {
+  return wr
+    .pubkey(c.market)
+    .pubkey(c.spline)
+    .u32(c.assetId)
+    .pubkey(c.perpAssetMap)
+    .pubkey(c.globalVault)
+    .pubkey(c.withdrawQueue)
+    .pubkey(c.emberState)
+    .pubkey(c.emberVault)
+    .pubkey(c.phusdMint);
+}
+
+export function createVaultIx(a: CreateVaultArgs, programId = PROGRAM_ID): TransactionInstruction {
+  const vault = findVaultAddress(a.caller, a.vaultId, programId);
+  const wr = disc("create_vault").u64(a.vaultId);
+  encodeMandate(wr, a.mandate);
+  encodePhoenixConfig(wr, a.config);
+  return new TransactionInstruction({
+    programId,
+    keys: [
+      signer(a.caller, true),
+      w(vault),
+      w(findShareMint(vault, programId)),
+      ro(a.usdcMint),
+      ro(a.config.phusdMint),
+      w(findVaultUsdc(vault, programId)),
+      w(findVaultPhusd(vault, programId)),
+      ro(SYSTEM_PROGRAM_ID),
+      ro(TOKEN_PROGRAM_ID),
+    ],
+    data: wr.toBuffer(),
+  });
+}
+
+export function callerDepositIx(v: VaultKeys, amount: bigint, arenas = DEFAULT_ARENAS, programId = PROGRAM_ID) {
+  return new TransactionInstruction({
+    programId,
+    keys: [
+      signer(v.caller),
+      w(v.address),
+      ro(v.shareMint),
+      w(ataAddress(v.caller, v.usdcMint)),
+      ...railsMetas(v),
+      ...arenaMetas(arenas),
+    ],
+    data: counts(disc("caller_deposit").u64(amount), arenas).toBuffer(),
+  });
+}
+
+export function depositIx(
+  v: VaultKeys,
+  owner: PublicKey,
+  amount: bigint,
+  arenas = DEFAULT_ARENAS,
+  programId = PROGRAM_ID,
+) {
+  return new TransactionInstruction({
+    programId,
+    keys: [
+      signer(owner),
+      w(v.address),
+      w(v.shareMint),
+      w(ataAddress(owner, v.usdcMint)),
+      w(ataAddress(owner, v.shareMint)),
+      ...railsMetas(v),
+      ...arenaMetas(arenas),
+    ],
+    data: counts(disc("deposit").u64(amount), arenas).toBuffer(),
+  });
+}
+
+export function withdrawIx(
+  v: VaultKeys,
+  owner: PublicKey,
+  shares: bigint,
+  arenas = DEFAULT_ARENAS,
+  programId = PROGRAM_ID,
+) {
+  return new TransactionInstruction({
+    programId,
+    keys: [
+      signer(owner),
+      w(v.address),
+      w(v.shareMint),
+      w(ataAddress(owner, v.usdcMint)),
+      w(ataAddress(owner, v.shareMint)),
+      ...railsMetas(v),
+      ...arenaMetas(arenas),
+    ],
+    data: counts(disc("withdraw").u64(shares), arenas).toBuffer(),
+  });
+}
+
+export function callerWithdrawIx(v: VaultKeys, shares: bigint, arenas = DEFAULT_ARENAS, programId = PROGRAM_ID) {
+  return new TransactionInstruction({
+    programId,
+    keys: [
+      signer(v.caller),
+      w(v.address),
+      ro(v.shareMint),
+      w(ataAddress(v.caller, v.usdcMint)),
+      ...railsMetas(v),
+      ...arenaMetas(arenas),
+    ],
+    data: counts(disc("caller_withdraw").u64(shares), arenas).toBuffer(),
+  });
+}
+
+export type TradeArgs = {
+  /** Normally the vault's caller. Anyone else is rejected on-chain with NotCaller. */
+  signer: PublicKey;
+  side: Side;
+  baseLots: bigint;
+  limitPriceTicks: bigint;
+  reduceOnly: boolean;
+};
+
+export function tradeIx(v: VaultKeys, t: TradeArgs, arenas = DEFAULT_ARENAS, programId = PROGRAM_ID) {
+  const wr = disc("trade").u8(t.side).u64(t.baseLots).u64(t.limitPriceTicks).bool(t.reduceOnly);
+  return new TransactionInstruction({
+    programId,
+    keys: [
+      signer(t.signer),
+      ro(v.address),
+      ro(PHOENIX_PROGRAM_ID),
+      ro(PHOENIX_LOG_AUTHORITY),
+      w(PHOENIX_GLOBAL_CONFIG),
+      ro(HAWKEYE_PROGRAM_ID),
+      w(v.traderAccount),
+      w(v.phoenix.perpAssetMap),
+      w(v.phoenix.market),
+      w(v.phoenix.spline),
+      ...arenaMetas(arenas),
+    ],
+    data: counts(wr, arenas).toBuffer(),
+  });
+}
+
+export function requestExitIx(v: VaultKeys, programId = PROGRAM_ID) {
+  return new TransactionInstruction({
+    programId,
+    keys: [signer(v.caller), w(v.address)],
+    data: disc("request_exit").toBuffer(),
+  });
+}
+
+export function cancelExitIx(v: VaultKeys, programId = PROGRAM_ID) {
+  return new TransactionInstruction({
+    programId,
+    keys: [signer(v.caller), w(v.address)],
+    data: disc("cancel_exit").toBuffer(),
+  });
+}
+
+/** Program error names by Anchor custom error code (6000 + variant index), from errors.rs. */
+export const PROGRAM_ERRORS: { name: string; message: string }[] = [
+  { name: "NotCaller", message: "Only the vault's caller can do this" },
+  { name: "InvalidMandate", message: "Mandate parameters are out of range" },
+  { name: "MarketNotAllowed", message: "Market is not allowed by this vault's mandate" },
+  { name: "OutsidePriceBand", message: "Order price is outside the allowed band around the mark price" },
+  { name: "LeverageTooHigh", message: "Trade would exceed the vault's leverage cap" },
+  { name: "VaultAtCapacity", message: "Deposit would push the caller below their minimum stake" },
+  { name: "CallerStakeTooLow", message: "Caller must keep their minimum stake while followers are in the vault" },
+  { name: "NoticePeriodActive", message: "Caller withdrawal is still in its notice period" },
+  { name: "NoPendingWithdrawal", message: "No caller withdrawal has been requested" },
+  { name: "WindingDown", message: "Vault is winding down: only position-reducing trades are allowed" },
+  { name: "ZeroAmount", message: "Amount must be greater than zero" },
+  { name: "MathError", message: "Arithmetic overflow or invalid accounting state" },
+  { name: "InsufficientFreeCollateral", message: "Not enough free collateral to pay this withdrawal" },
+  { name: "PhoenixDataError", message: "Phoenix account data could not be read" },
+];
+
+/** Turn a custom program error code (e.g. 0x1773) into a readable message, if it is one of ours. */
+export function describeProgramError(code: number): string | null {
+  const e = PROGRAM_ERRORS[code - 6000];
+  return e ? `${e.message} (${e.name})` : null;
+}

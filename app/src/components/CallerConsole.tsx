@@ -1,0 +1,540 @@
+"use client";
+
+import { useConnection, useWallet } from "@solana/wallet-adapter-react";
+import Link from "next/link";
+import { useState } from "react";
+
+import { PHOENIX_COMPUTE_UNITS, marketParamsFor, type MarketParams } from "@/config";
+import { useNow, useVaultData } from "@/hooks/useVaultData";
+import { useTokenBalance } from "@/hooks/useTokenBalance";
+import {
+  SIDE_ASK,
+  SIDE_BID,
+  callerDepositIx,
+  callerWithdrawIx,
+  cancelExitIx,
+  computeBudgetIx,
+  createAtaIdempotentIx,
+  requestExitIx,
+  tradeIx,
+} from "@/lib/coattail";
+import {
+  bpsToMultiple,
+  bpsToPercent,
+  formatCountdown,
+  formatDuration,
+  formatNumber,
+  formatShares,
+  formatUnits,
+  formatUsd,
+  formatUsdc,
+  parseUnits,
+  shortAddress,
+} from "@/lib/format";
+import {
+  lotsToUnits,
+  priceBandTicks,
+  tickUsd,
+  ticksToUsd,
+  unitsToLots,
+  usdToTicks,
+  withinBand,
+  type LiveState,
+} from "@/lib/phoenix";
+import { explainError, sendAndConfirm } from "@/lib/tx";
+import { BPS, USDC_DECIMALS, type Vault } from "@/lib/vault";
+import { Button, Field, Panel, Segmented, StatusBadge, TxNotice, cx, inputClass, type TxState } from "./ui";
+
+export function CallerConsole({ address }: { address: string }) {
+  const data = useVaultData(address, { events: false });
+  const { publicKey } = useWallet();
+  const { vault, live } = data;
+  const [params, setParams] = useState<MarketParams | null>(null);
+
+  if (data.loading && !vault) return <p className="py-24 text-center text-ink-2">Loading vault…</p>;
+  if (!vault) return <p className="py-24 text-center text-ink-2">{data.error ?? "Vault not found."}</p>;
+
+  const isCaller = !!publicKey && publicKey.equals(vault.caller);
+  const market = params ?? marketParamsFor(vault.phoenix.market);
+
+  return (
+    <div className="pt-6 sm:pt-10">
+      <nav aria-label="Breadcrumb" className="text-sm text-ink-2">
+        <Link href="/" className="hover:text-ink">
+          Vaults
+        </Link>
+        <span aria-hidden className="px-1.5">/</span>
+        <Link href={`/vault/${address}`} className="hover:text-ink">
+          {shortAddress(vault.address)}
+        </Link>
+        <span aria-hidden className="px-1.5">/</span>
+        <span className="text-ink">Caller console</span>
+      </nav>
+      <header className="mt-3 flex flex-wrap items-center gap-3 border-b border-line pb-6">
+        <h1 className="font-serif text-3xl font-semibold tracking-tight sm:text-4xl">Caller console</h1>
+        <StatusBadge status={vault.status} />
+      </header>
+
+      {!isCaller ? (
+        <div role="status" className="mt-6 rounded-xl border border-line bg-surface px-5 py-4 text-sm leading-relaxed">
+          <p className="font-medium">Only this vault&rsquo;s caller can use these controls.</p>
+          <p className="mt-1 text-ink-2">
+            Connect the caller wallet <span className="tabular text-ink">{shortAddress(vault.caller, 6)}</span>. Anyone
+            else who tries is rejected by the program.
+          </p>
+        </div>
+      ) : null}
+
+      <fieldset disabled={!isCaller} className="mt-6 grid min-w-0 gap-6 disabled:opacity-60 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <legend className="sr-only">Caller controls</legend>
+        <div className="min-w-0 space-y-6">
+          <TradePanel vault={vault} live={live} market={market} onDone={data.refresh} />
+          <MarketParamsEditor value={market} onChange={setParams} />
+        </div>
+        <div className="space-y-6">
+          <ExitPanel vault={vault} onDone={data.refresh} />
+          <StakePanel vault={vault} live={live} onDone={data.refresh} />
+        </div>
+      </fieldset>
+    </div>
+  );
+}
+
+// ---------- Trade ----------
+
+function TradePanel({
+  vault,
+  live,
+  market,
+  onDone,
+}: {
+  vault: Vault;
+  live: LiveState | null;
+  market: MarketParams;
+  onDone: () => void;
+}) {
+  const { connection } = useConnection();
+  const wallet = useWallet();
+  const [side, setSide] = useState<"buy" | "sell">("buy");
+  const [size, setSize] = useState("");
+  const [price, setPrice] = useState("");
+  const [reduceOnlyChoice, setReduceOnly] = useState(false);
+  const [tx, setTx] = useState<TxState>({ kind: "idle" });
+
+  const winding = vault.status === "WindingDown";
+  const reduceOnly = reduceOnlyChoice || winding;
+  const mark = live?.asset?.markPriceTicks ?? null;
+  const band = mark !== null ? priceBandTicks(mark, vault.mandate.priceBandBps) : null;
+
+  const sizeNum = Number(size);
+  const lots = size && Number.isFinite(sizeNum) && sizeNum > 0 ? unitsToLots(sizeNum, market) : null;
+  const priceNum = Number(price);
+  const ticks = price && Number.isFinite(priceNum) && priceNum > 0 ? usdToTicks(priceNum, market) : null;
+
+  let sizeError: string | null = null;
+  let sizeHint = lots ? `${lots.toString()} base lots` : `Steps of ${lotsToUnits(1, market)} ${market.symbol}`;
+  if (size && (lots === null || lots <= 0n)) sizeError = `Enter a size of at least ${lotsToUnits(1, market)} ${market.symbol}.`;
+  else if (lots !== null && Math.abs(lotsToUnits(lots, market) - sizeNum) > 1e-9)
+    sizeHint = `Rounded to ${lotsToUnits(lots, market)} ${market.symbol} (${lots.toString()} base lots); size moves in steps of ${lotsToUnits(1, market)}.`;
+
+  let priceError: string | null = null;
+  if (price && ticks === null) priceError = "Enter a price in USD.";
+  else if (ticks !== null && mark !== null && !withinBand(ticks, mark, vault.mandate.priceBandBps))
+    priceError = `Outside the ±${bpsToPercent(vault.mandate.priceBandBps)} band. The program would reject it (OutsidePriceBand).`;
+
+  // Rough post-trade leverage, for a warning only. The program checks the real number after the fill.
+  let leverageNote: string | null = null;
+  if (live?.margin && live.asset && lots && mark !== null && !reduceOnly) {
+    const pos = live.asset.baseLots + (side === "buy" ? lots : -lots);
+    const notional = Math.abs(lotsToUnits(pos, market)) * ticksToUsd(mark, market);
+    const equity = Number(live.margin.equity) / 1e6;
+    if (equity > 0) {
+      const lev = notional / equity;
+      const cap = vault.mandate.maxLeverageBps / BPS;
+      leverageNote =
+        lev > cap
+          ? `About ${formatNumber(lev, 2)}x after this trade, above the ${bpsToMultiple(vault.mandate.maxLeverageBps)} cap. It will fail with LeverageTooHigh.`
+          : `About ${formatNumber(lev, 2)}x after this trade (cap ${bpsToMultiple(vault.mandate.maxLeverageBps)}).`;
+    }
+  }
+
+  const ready = lots !== null && lots > 0n && ticks !== null && !priceError && mark !== null;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!wallet.publicKey || !ready || lots === null || ticks === null) return;
+    setTx({ kind: "pending", message: "Approve the order in your wallet." });
+    try {
+      const signature = await sendAndConfirm(connection, wallet, [
+        computeBudgetIx(PHOENIX_COMPUTE_UNITS),
+        tradeIx(vault, {
+          signer: wallet.publicKey,
+          side: side === "buy" ? SIDE_BID : SIDE_ASK,
+          baseLots: lots,
+          limitPriceTicks: ticks,
+          reduceOnly,
+        }),
+      ]);
+      setTx({ kind: "done", message: "Order sent. It fills immediately up to your limit or is cancelled.", signature });
+      onDone();
+    } catch (err) {
+      setTx({ kind: "error", message: explainError(err) });
+    }
+  }
+
+  return (
+    <Panel
+      title="Trade for the vault"
+      description="Immediate-or-cancel order for the whole vault. Your stake and every follower's get the same fill."
+      action={
+        <Button type="button" variant="quiet" onClick={onDone} className="h-8 px-2">
+          Refresh mark
+        </Button>
+      }
+    >
+      <div className="grid gap-3 rounded-lg bg-sunken p-4 text-sm sm:grid-cols-3">
+        <div>
+          <p className="text-ink-2">Mark price</p>
+          <p className="tabular mt-0.5 text-lg font-semibold">{mark !== null ? formatUsd(ticksToUsd(mark, market)) : "Unavailable"}</p>
+        </div>
+        <div className="sm:col-span-2">
+          <p className="text-ink-2">Allowed limit prices (±{bpsToPercent(vault.mandate.priceBandBps)})</p>
+          <p className="tabular mt-0.5 text-lg font-semibold">
+            {band ? `${formatUsd(ticksToUsd(band.lo, market))} to ${formatUsd(ticksToUsd(band.hi, market))}` : "Unavailable"}
+          </p>
+        </div>
+        {live?.asset ? (
+          <p className="text-ink-2 sm:col-span-3">
+            Vault position now:{" "}
+            <span className="tabular font-medium text-ink">
+              {live.asset.baseLots === 0n
+                ? "flat"
+                : `${live.asset.baseLots > 0n ? "long" : "short"} ${formatNumber(Math.abs(lotsToUnits(live.asset.baseLots, market)), 4)} ${market.symbol}`}
+            </span>
+          </p>
+        ) : null}
+        {live?.phoenixError ? <p className="text-caution sm:col-span-3">{live.phoenixError}.</p> : null}
+      </div>
+
+      <form onSubmit={submit} className="mt-5 space-y-4">
+        <Segmented<"buy" | "sell">
+          label="Side"
+          value={side}
+          onChange={setSide}
+          options={[
+            { value: "buy", label: "Buy / long" },
+            { value: "sell", label: "Sell / short" },
+          ]}
+        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            label="Size"
+            suffix={market.symbol}
+            error={sizeError}
+            hint={sizeHint}
+          >
+            {(id, d) => (
+              <input
+                id={id}
+                aria-describedby={d}
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="0.00"
+                className={`${inputClass} pr-16`}
+                value={size}
+                onChange={(e) => setSize(e.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            label="Limit price"
+            suffix="USD"
+            error={priceError}
+            hint={
+              <>
+                {ticks ? `${ticks.toString()} ticks. ` : `Tick ${formatUsd(tickUsd(market), 4)}. `}
+                {band ? (
+                  <button
+                    type="button"
+                    className="font-medium text-accent underline underline-offset-2"
+                    onClick={() => setPrice(String(ticksToUsd(side === "buy" ? band.hi : band.lo, market)))}
+                  >
+                    Use band edge
+                  </button>
+                ) : null}
+              </>
+            }
+          >
+            {(id, d) => (
+              <input
+                id={id}
+                aria-describedby={d}
+                aria-invalid={!!priceError || undefined}
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder={mark !== null ? ticksToUsd(mark, market).toFixed(2) : "0.00"}
+                className={`${inputClass} pr-16`}
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+              />
+            )}
+          </Field>
+        </div>
+        <label className="flex items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 accent-[var(--accent)]"
+            checked={reduceOnly}
+            disabled={winding}
+            onChange={(e) => setReduceOnly(e.target.checked)}
+          />
+          <span>
+            <span className="font-medium">Reduce only</span>
+            <span className="block text-ink-2">
+              {winding
+                ? "Always on while the vault is winding down."
+                : "The order can only shrink the current position, never flip or grow it."}
+            </span>
+          </span>
+        </label>
+        {leverageNote ? (
+          <p className={cx("text-sm", leverageNote.includes("fail") ? "text-loss" : "text-ink-2")}>{leverageNote}</p>
+        ) : null}
+        <Button type="submit" size="lg" className="w-full sm:w-auto" busy={tx.kind === "pending"} disabled={!ready}>
+          {side === "buy" ? "Place buy order" : "Place sell order"}
+        </Button>
+        <TxNotice state={tx} />
+      </form>
+    </Panel>
+  );
+}
+
+function MarketParamsEditor({ value, onChange }: { value: MarketParams; onChange: (m: MarketParams) => void }) {
+  return (
+    <details className="rounded-xl border border-line bg-surface px-5 py-4 sm:px-6">
+      <summary className="cursor-pointer text-sm font-medium">
+        Market units: tick size {value.tickSize}, base lot decimals {value.baseLotDecimals}
+      </summary>
+      <p className="mt-2 text-sm leading-relaxed text-ink-2">
+        Used to convert USD prices to ticks and {value.symbol} to base lots. Change these only if this market uses
+        different parameters (the local test exchange uses tick size 10).
+      </p>
+      <div className="mt-3 grid gap-4 sm:grid-cols-2">
+        <Field label="Tick size (quote lots per base lot)">
+          {(id) => (
+            <input
+              id={id}
+              type="number"
+              min={1}
+              className={inputClass}
+              value={value.tickSize}
+              onChange={(e) => onChange({ ...value, tickSize: Math.max(1, Number(e.target.value) || 1) })}
+            />
+          )}
+        </Field>
+        <Field label="Base lot decimals">
+          {(id) => (
+            <input
+              id={id}
+              type="number"
+              min={0}
+              max={9}
+              className={inputClass}
+              value={value.baseLotDecimals}
+              onChange={(e) => onChange({ ...value, baseLotDecimals: Math.min(9, Math.max(0, Number(e.target.value) || 0)) })}
+            />
+          )}
+        </Field>
+      </div>
+    </details>
+  );
+}
+
+// ---------- Exit ----------
+
+function ExitPanel({ vault, onDone }: { vault: Vault; onDone: () => void }) {
+  const { connection } = useConnection();
+  const wallet = useWallet();
+  const now = useNow();
+  const [confirming, setConfirming] = useState(false);
+  const [tx, setTx] = useState<TxState>({ kind: "idle" });
+  const winding = vault.status === "WindingDown";
+  const left = Number(vault.callerUnlockTs) - now;
+  const notice = formatDuration(Number(vault.mandate.callerNoticeSecs));
+
+  async function run(kind: "request" | "cancel") {
+    setTx({ kind: "pending", message: "Approve the transaction in your wallet." });
+    try {
+      const ix = kind === "request" ? requestExitIx(vault) : cancelExitIx(vault);
+      const signature = await sendAndConfirm(connection, wallet, [ix]);
+      setTx({ kind: "done", message: kind === "request" ? "Exit announced." : "Exit cancelled.", signature });
+      setConfirming(false);
+      onDone();
+    } catch (err) {
+      setTx({ kind: "error", message: explainError(err) });
+    }
+  }
+
+  return (
+    <Panel title="Exit" description={`Withdrawing your stake needs ${notice} of notice.`}>
+      {winding ? (
+        <>
+          <p className="text-sm leading-relaxed text-ink-2">
+            Exit announced. The vault is reduce-only and closed to new deposits.
+          </p>
+          <p className="tabular mt-3 text-2xl font-semibold">{left > 0 ? formatCountdown(left) : "Unlocked"}</p>
+          <p className="text-sm text-ink-2">
+            {left > 0
+              ? `until you can withdraw (${new Date(Number(vault.callerUnlockTs) * 1000).toLocaleString()})`
+              : "You can withdraw down to your minimum stake while followers remain."}
+          </p>
+          <Button type="button" variant="secondary" className="mt-4" busy={tx.kind === "pending"} onClick={() => run("cancel")}>
+            Cancel exit
+          </Button>
+        </>
+      ) : confirming ? (
+        <>
+          <p className="text-sm leading-relaxed">
+            Announcing an exit makes the vault reduce-only and stops new deposits right away. You can withdraw after{" "}
+            {notice}. You can cancel before then.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button type="button" variant="danger" busy={tx.kind === "pending"} onClick={() => run("request")}>
+              Announce exit
+            </Button>
+            <Button type="button" variant="quiet" onClick={() => setConfirming(false)}>
+              Keep trading
+            </Button>
+          </div>
+        </>
+      ) : (
+        <Button type="button" variant="secondary" onClick={() => setConfirming(true)}>
+          Announce exit
+        </Button>
+      )}
+      <TxNotice state={tx} />
+    </Panel>
+  );
+}
+
+// ---------- Stake ----------
+
+function StakePanel({ vault, live, onDone }: { vault: Vault; live: LiveState | null; onDone: () => void }) {
+  const { connection } = useConnection();
+  const wallet = useWallet();
+  const now = useNow();
+  const [mode, setMode] = useState<"add" | "withdraw">("add");
+  const [amount, setAmount] = useState("");
+  const [tx, setTx] = useState<TxState>({ kind: "idle" });
+  const [refreshKey, setRefreshKey] = useState(0);
+  const usdcBal = useTokenBalance(wallet.publicKey, vault.usdcMint, refreshKey);
+
+  const followers = live?.followerSupply ?? 0n;
+  const min = BigInt(vault.mandate.minCallerStakeBps);
+  // Keep caller_after * BPS >= (followers + caller_after) * min, i.e. caller_after >= min * followers / (BPS - min).
+  const floor = followers > 0n ? (min * followers + (BigInt(BPS) - min) - 1n) / (BigInt(BPS) - min) : 0n;
+  const maxWithdraw = vault.callerShares > floor ? vault.callerShares - floor : 0n;
+  const unlocked = vault.status === "WindingDown" && Number(vault.callerUnlockTs) <= now;
+  const nps = live?.navPerShare ?? 1;
+
+  const raw = parseUnits(amount, USDC_DECIMALS);
+  let problem: string | null = null;
+  if (amount && raw === null) problem = "Enter a number with up to 6 decimals.";
+  else if (raw && mode === "add" && usdcBal !== null && raw > usdcBal) problem = `You have ${formatUsdc(usdcBal)} USDC.`;
+  else if (raw && mode === "withdraw" && raw > maxWithdraw)
+    problem = `You can withdraw up to ${formatShares(maxWithdraw)} shares and keep your minimum stake.`;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!wallet.publicKey || !raw || raw <= 0n || problem) return;
+    setTx({ kind: "pending", message: "Approve the transaction in your wallet." });
+    try {
+      const ixs =
+        mode === "add"
+          ? [computeBudgetIx(PHOENIX_COMPUTE_UNITS), callerDepositIx(vault, raw)]
+          : [
+              computeBudgetIx(PHOENIX_COMPUTE_UNITS),
+              createAtaIdempotentIx(wallet.publicKey, wallet.publicKey, vault.usdcMint),
+              callerWithdrawIx(vault, raw),
+            ];
+      const signature = await sendAndConfirm(connection, wallet, ixs);
+      setTx({ kind: "done", message: mode === "add" ? "Stake added." : "Withdrawal confirmed.", signature });
+      setAmount("");
+      setRefreshKey((k) => k + 1);
+      onDone();
+    } catch (err) {
+      setTx({ kind: "error", message: explainError(err) });
+    }
+  }
+
+  return (
+    <Panel
+      title="Your stake"
+      description={`${formatShares(vault.callerShares)} shares, about ${formatUsdc(BigInt(Math.floor(Number(vault.callerShares) * nps)))}.`}
+    >
+      <Segmented<"add" | "withdraw">
+        label="Add or withdraw stake"
+        value={mode}
+        onChange={(m) => {
+          setMode(m);
+          setAmount("");
+          setTx({ kind: "idle" });
+        }}
+        options={[
+          { value: "add", label: "Add stake" },
+          { value: "withdraw", label: "Withdraw" },
+        ]}
+      />
+      {mode === "withdraw" && !unlocked ? (
+        <p className="mt-4 text-sm leading-relaxed text-ink-2">
+          {vault.status === "Active"
+            ? "Announce an exit first. You can withdraw once the notice period has passed."
+            : "Available when the notice period ends."}
+        </p>
+      ) : (
+        <form onSubmit={submit} className="mt-4 space-y-4">
+          <Field
+            label={mode === "add" ? "Amount" : "Shares"}
+            suffix={mode === "add" ? "USDC" : "shares"}
+            error={problem}
+            hint={
+              mode === "add" ? (
+                usdcBal !== null ? `Balance ${formatUsdc(usdcBal)}. Raises the vault's capacity by ${formatNumber(BPS / vault.mandate.minCallerStakeBps, 1)}x this amount.` : undefined
+              ) : (
+                <>
+                  Up to {formatShares(maxWithdraw)} shares.{" "}
+                  {maxWithdraw > 0n ? (
+                    <button
+                      type="button"
+                      className="font-medium text-accent underline underline-offset-2"
+                      onClick={() => setAmount(formatUnits(maxWithdraw, USDC_DECIMALS))}
+                    >
+                      Use max
+                    </button>
+                  ) : null}
+                </>
+              )
+            }
+          >
+            {(id, d) => (
+              <input
+                id={id}
+                aria-describedby={d}
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="0.00"
+                className={`${inputClass} pr-20`}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
+            )}
+          </Field>
+          <Button type="submit" className="w-full" busy={tx.kind === "pending"} disabled={!raw || raw <= 0n || !!problem}>
+            {mode === "add" ? "Add stake" : "Withdraw stake"}
+          </Button>
+        </form>
+      )}
+      <TxNotice state={tx} />
+    </Panel>
+  );
+}
