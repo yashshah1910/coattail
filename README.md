@@ -16,6 +16,8 @@ Copy-trading vaults for [Phoenix](https://phoenix.trade) perpetuals on Solana. O
 
 ![Coattail: one vault order, split to every holder at the same price](docs/images/home.jpg)
 
+> **Caller**: a trader with a following who runs a vault. **Mark**: Phoenix's reference price for the market, which every check below is measured against.
+
 ## The problem
 
 Crypto traders with a following ("callers") post trades in Telegram and Discord. Followers today:
@@ -54,20 +56,16 @@ Or follow the guided [**five-minute tour**](https://coattail-seven.vercel.app/to
 
 ## What the program enforces
 
-| Rule | What it stops | If broken |
-|---|---|---|
-| One Phoenix account per vault, owned by the vault | Followers getting worse fills than the caller | — |
-| One market per vault, fixed at creation | Trading illiquid or unrelated markets | `MarketNotAllowed` |
-| Limit price within the band (≤1%) of the mark read before the order | Fills set up at a bad price | `OutsidePriceBand` |
-| Leverage checked after the fill | Over-leveraging followers' money | `LeverageTooHigh` |
-| Fills away from the mark cost ≤0.5% of the vault in any 24h (1% for closing trades) | Draining by trading against your own orders | `TradeBudgetExceeded` |
-| Nothing but compute-budget instructions before a trade | Moving the mark in the same transaction | `TradeNotAlone` |
-| Caller keeps 5–50% of the vault, set per vault | Risking only other people's money | `VaultAtCapacity`, `CallerStakeTooLow` |
-| Caller exits need ≥24h notice | Leaving before followers can react | `NoticePeriodActive` |
-| Profit share only above a high-water mark | Getting paid for churn or twice for the same gain | — |
-| Withdrawals close your own slice, at a payout and cost you set | Being trapped, or exiting at a bad price | `UnwindTooCostly`, `SlippageExceeded` |
+| The rule | What it stops |
+|---|---|
+| Every order is within the vault's price band (at most 1% from the mark), and leverage stays under its cap | Bad fills and over-leveraging followers' money |
+| Bad fills can cost the vault at most 0.5% in any 24 hours | A caller draining the vault by trading against their own orders |
+| The caller keeps at least the vault's minimum stake in it (5–50%, set per vault) | Risking only other people's money |
+| The caller needs 24 hours' notice to take their stake out | Leaving before followers can react |
+| The caller is paid only on gains above the previous high | Being paid for churn, or twice for the same gain |
+| Withdrawals close only your own slice, at a payout you set | Being trapped, or exiting at a bad price |
 
-Full detail, and where the guarantees stop: [**docs/SECURITY.md**](docs/SECURITY.md).
+Each rule has its own on-chain error, so a broken rule reverts the whole transaction. Full list and the limits: [**docs/SECURITY.md**](docs/SECURITY.md) · [**docs/HOW-IT-WORKS.md**](docs/HOW-IT-WORKS.md#a-trade-step-by-step).
 
 ## How it compares
 
@@ -79,22 +77,22 @@ Full detail, and where the guarantees stop: [**docs/SECURITY.md**](docs/SECURITY
 | Trader's own money in it | 5–50%, enforced | None | ≥5% | Not required |
 | Getting out | Whenever the book can take your slice | Close each copy yourself | 1-day lockup | Redeem period (7 days default) |
 
-Sources: [Hyperliquid](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/vaults/for-vault-depositors), [Drift](https://docs.drift.trade/developers/vault-managers). Individual vaults can set different terms.
+Sources: [Hyperliquid](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/vaults/for-vault-depositors), [Drift](https://github.com/drift-labs/drift-vaults/wiki). Individual vaults can set different terms.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    F[Followers] -- deposit / withdraw USDC --> V
-    C[Caller] -- trade / exit notice --> V
+    F[Followers] -- "deposit / withdraw USDC" --> V
+    C[Caller] -- "trade / give notice" --> V
     subgraph Coattail program
-      V[Vault PDA<br/>shares, stake, rules,<br/>high-water mark]
+      V[Vault<br/>shares, stake, rules]
     end
-    V -- "one IOC order, signed by the vault" --> P[Phoenix perps<br/>the vault's trader account]
-    V -- "margin and mark" --> H[Hawkeye views]
-    V -- "USDC to PhUSD" --> E[Ember]
-    E --> P
+    V -- "one order for everyone" --> P[Phoenix perps<br/>the vault's own account]
+    P -- "price and margin, checked around every trade" --> V
 ```
+
+**Why Phoenix on Solana:** Phoenix is an on-chain order book, so the vault program can place the order and check price and margin in the same transaction. The rules are enforced around the trade, not reported after it.
 
 1. A caller **creates a vault** with its rules and puts in their own stake.
 2. Followers **deposit USDC** and get shares at the vault's value, read live from Phoenix.
@@ -113,7 +111,11 @@ More: [**docs/HOW-IT-WORKS.md**](docs/HOW-IT-WORKS.md), covering trade checks, w
 
 ## Built with
 
-**Program**: Anchor 1.2 (Rust), hand-encoded CPIs to Phoenix Eternal, Ember and Hawkeye. **Tests**: 19 unit tests plus 21 integration tests that load Phoenix's mainnet programs into LiteSVM, run in CI ([what's tested](docs/TESTING.md)). **App**: Next.js 16, React 19, Tailwind 4, Solana wallet adapter. **Demo**: LiteSVM on Vercel replaying each visitor's transactions. **AI**: Claude Sonnet 5.5 (vault Q&A) and Haiku 5.5 (order parsing).
+- **Program:** Anchor 1.2 (Rust), calling Phoenix directly. Program ID `7JZsEEpHFbjE6RpmwcWzoucuL6vuhP9h72VfM5WAJ4Cc` (on a mainnet fork; not on mainnet yet).
+- **Tests:** 19 unit and 21 integration tests that load Phoenix's real mainnet programs, run in CI ([what's tested](docs/TESTING.md)).
+- **App:** Next.js 16, React 19, Tailwind 4, Solana wallet adapter.
+- **Demo:** LiteSVM running inside Vercel, replaying each visitor's transactions.
+- **AI:** Claude Sonnet 5.5 answers questions about a vault; Haiku 5.5 turns plain-English orders into the order form.
 
 ## Run it yourself
 

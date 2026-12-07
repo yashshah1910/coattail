@@ -13,7 +13,7 @@
 | **The right market** | Checked at creation: a real Phoenix orderbook for the stated asset, with its own spline. Price and leverage checks read the market orders go to. |
 | **The exchange's own accounts** | At creation, the vault's PhUSD mint, global vault, perp asset map, withdrawal queue and Ember accounts must match Phoenix's global configuration and Ember's PDAs. On every call, arena accounts must be owned by Phoenix and match its headers. |
 | **Prices near the mark** | Limit prices within the band (≤1%) of the mark read **before** the order. |
-| **Leverage cap** | Checked **after** the fill; reduce-only orders may always go through. |
+| **Leverage cap** | Checked **after** the fill. Reduce-only orders skip it, but still face the price band and the cost cap. |
 | **Bounded self-dealing** | Fills away from the mark may cost at most 0.5% of the vault in any 24 hours for new risk, 1% including closing trades. |
 | **Nothing moves the mark first** | A trade refuses to run after anything but compute-budget instructions in its transaction. |
 | **Fair withdrawals** | You close only your slice, pay only your slice's cost, and set a minimum payout and a maximum unwind cost (0.5% by default). If the slice can't close, nothing changes. |
@@ -47,6 +47,10 @@ It has no admin instruction, but whoever holds the upgrade authority could deplo
 
 **Phoenix dependencies.**
 Each vault's trader account needs Phoenix's onboarding approval. Phoenix account fields are read at fixed offsets after checking discriminators and asset ids, so a Phoenix layout change makes trades fail rather than misread, but vaults would wait for an update.
+
+## Reporting a vulnerability
+
+Please report privately through [GitHub's security advisories](https://github.com/yashshah1910/coattail/security/advisories/new) rather than in a public issue.
 
 ## Onboarding a vault on Phoenix
 

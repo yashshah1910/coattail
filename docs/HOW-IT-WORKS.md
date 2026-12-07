@@ -89,9 +89,9 @@ stateDiagram-v2
 
 | State | Trading | Deposits | Caller's stake | Followers |
 |---|---|---|---|---|
-| **Active** | Yes | Yes | Locked at the minimum while followers remain | Withdraw any time the book allows |
-| **WindingDown** | Reduce-only | No | Withdrawable after ≥24h notice, keeping the minimum | Same |
-| **Closed** | No | No | Fully withdrawable | Same; with no position, nothing can block them |
+| **Active** | Yes | Yes | Fully locked; taking it out needs an exit notice | Withdraw any time the book allows |
+| **WindingDown** | Reduce-only | Caller only | Withdrawable after ≥24h notice, keeping the minimum while followers remain | Same |
+| **Closed** | No | No (`VaultClosed`) | Fully withdrawable | Same; with no position, nothing can block them |
 
 ## Follow link (Solana Blink)
 

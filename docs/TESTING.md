@@ -25,7 +25,7 @@ The integration tests download Phoenix's real **Eternal, Ember and Hawkeye** bin
 - A trade after any instruction other than compute-budget, including another Coattail instruction, is refused (`TradeNotAlone`).
 
 **Withdrawals**
-- A follower who deposits 4,000 USDC and stays through a 10% SOL rally on a 10 SOL long withdraws **4,089.11 USDC**, after Phoenix's fees, the spread and the caller's 20% profit share.
+- A follower who deposits 4,000 USDC and stays through a 10% SOL rally on a 10 SOL long gets back more than they put in, after Phoenix's fees, the spread and the caller's 20% profit share (4,089.11 USDC in the current run), and the caller's share count grows only by that profit share.
 - Withdrawing mid-trade closes exactly the withdrawer's slice; the rest keep the same exposure.
 - Asking for more than the slice is worth is refused (`SlippageExceeded`); with no liquidity inside the band the withdrawal is refused (`UnwindIncomplete`), and nothing changes.
 - Closing a slice against band-edge bids is refused at the 0.5% default (`UnwindTooCostly`), whatever minimum the client sends; allowing the full band lets the follower leave.
@@ -34,7 +34,7 @@ The integration tests download Phoenix's real **Eternal, Ember and Hawkeye** bin
 
 **Exits**
 - The caller can't withdraw without announcing an exit or before the notice ends, and keeps 10% of the vault while followers remain.
-- A flat vault can be closed for good after its notice (`close_vault`). Close is refused before the notice or with a position open. After closing: no trading, the exit can't be cancelled, the caller can take their whole stake, and followers can still leave.
+- A flat vault can be closed for good after its notice (`close_vault`). Close is refused before the notice or with a position open. After closing: no trading, no deposits from anyone (`VaultClosed`), the exit can't be cancelled, the caller can take their whole stake, and followers can still leave.
 
 **Account checks**
 - Weak mandates (a 1% stake, under 24 hours of notice) are refused.

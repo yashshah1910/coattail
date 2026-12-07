@@ -54,15 +54,17 @@ cargo run -p coattail-tests --bin demo -- price 66             # move SOL-PERP
 The Vercel deployment needs no validator. It's built from a seeded fork in three steps:
 
 ```bash
-cargo run -p coattail-tests --bin seed                                  # demo vaults, followers, trades
-cd app && RPC_URL=http://127.0.0.1:8999 npx jiti scripts/build-sandbox.ts  # LiteSVM state from the fork
-# record: run a production build with NEXT_PUBLIC_SNAPSHOT=1 SNAPSHOT_RECORD_UPSTREAM=<fork RPC>,
-# visit every page, then turn .snapshot/recording.jsonl into src/snapshot/rpc.json
+export RPC_URL=http://127.0.0.1:8999        # a fresh fork with Coattail deployed
+cargo run -p coattail-tests --bin demo -- prep
+cargo run -p coattail-tests --bin seed -- app/src/snapshot/social.json   # vaults, followers, trades, profiles
+cd app && JITI_ALIAS="{\"@\":\"$PWD/src\"}" npx jiti scripts/build-sandbox.ts  # LiteSVM state from the fork
 ```
+
+Then record: run a production build with `NEXT_PUBLIC_SNAPSHOT=1 SNAPSHOT_RECORD_UPSTREAM=$RPC_URL`, visit every page, and turn `.snapshot/recording.jsonl` into `src/snapshot/rpc.json`.
 
 - `build-sandbox.ts` copies the programs and every account the demo touches, with the fork's clock, restart slot and mainnet's runtime features, plus the oracle and market-maker accounts used for price moves.
 - While recording, account reads and simulations are answered from that same LiteSVM state, so the recording and the sandbox always agree.
-- After a program change, `npx jiti scripts/update-sandbox-programs.ts` swaps the new binary in without touching any account.
+- After a program change, `scripts/update-sandbox-programs.ts` (run the same way) swaps the new binary in without touching any account.
 
 How it works at runtime: [HOW-IT-WORKS.md](HOW-IT-WORKS.md#the-hosted-sandbox).
 
