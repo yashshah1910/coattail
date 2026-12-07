@@ -1,14 +1,15 @@
 "use client";
 
 import { useConnection } from "@solana/wallet-adapter-react";
+import NumberFlow from "@number-flow/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { RPC_URL, marketParamsFor } from "@/config";
-import { bpsToMultiple, bpsToPercent, formatDuration, formatNav, formatUsdc, percent, shortAddress } from "@/lib/format";
+import { bpsToMultiple, bpsToPercent, formatDuration, percent, shortAddress } from "@/lib/format";
 import { fetchLiveState, type LiveState } from "@/lib/phoenix";
 import { callerStakeFraction, capacityUsed, fetchAllVaults, type Vault } from "@/lib/vault";
-import { Button, Chip, Meter, StatusBadge } from "./ui";
+import { Button, Meter, StatusBadge } from "./ui";
 
 type Row = { vault: Vault; live: LiveState | null };
 
@@ -44,7 +45,7 @@ export function VaultList() {
 
   if (error) {
     return (
-      <div className="rounded-xl border border-line bg-surface px-5 py-6">
+      <div className="rounded-lg border border-line bg-surface px-5 py-6">
         <p className="font-medium">Could not reach the Solana RPC at {RPC_URL}.</p>
         <p className="mt-1 text-sm text-ink-2">
           Start a local validator, or set NEXT_PUBLIC_RPC_URL to a cluster where Coattail is deployed.
@@ -58,7 +59,7 @@ export function VaultList() {
   if (!rows) return <p className="py-10 text-ink-2">Loading vaults…</p>;
   if (rows.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-line px-5 py-10 text-center">
+      <div className="rounded-lg border border-dashed border-line-strong px-5 py-12 text-center">
         <p className="font-medium">No vaults on this cluster yet.</p>
         <p className="mt-1 text-sm text-ink-2">Callers create a vault, add their stake, and then followers can join.</p>
         <Link
@@ -71,72 +72,84 @@ export function VaultList() {
     );
   }
   return (
-    <ul className="grid gap-4">
-      {rows.map((r) => (
-        <li key={r.vault.address.toBase58()}>
-          <VaultCard {...r} />
-        </li>
-      ))}
-    </ul>
+    <div className="overflow-hidden rounded-lg border border-line">
+      <div
+        role="row"
+        className="hidden grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))_minmax(0,1.3fr)] gap-6 border-b border-line bg-surface px-5 py-2.5 text-xs text-ink-2 md:grid"
+      >
+        <span>Vault</span>
+        <span className="text-right">NAV per share</span>
+        <span className="text-right">Value</span>
+        <span className="text-right">Caller stake</span>
+        <span>Capacity</span>
+        <span>Rules</span>
+      </div>
+      <ul>
+        {rows.map((r) => (
+          <li key={r.vault.address.toBase58()} className="border-b border-line last:border-b-0">
+            <VaultRow {...r} />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
-function VaultCard({ vault, live }: Row) {
+function VaultRow({ vault, live }: Row) {
   const m = vault.mandate;
   const market = `${marketParamsFor(vault.phoenix.market).symbol}-PERP`;
   const supply = live?.followerSupply ?? 0n;
   const stake = callerStakeFraction(vault, supply);
   const used = capacityUsed(vault, supply);
   const href = `/vault/${vault.address.toBase58()}`;
+  const nps = live?.navPerShare;
+  const up = nps !== undefined && nps >= 1;
 
   return (
-    <article className="group relative rounded-xl border border-line bg-surface p-5 transition-colors hover:border-ink-2/60 sm:p-6">
-      <div className="flex flex-col gap-5 md:flex-row md:items-center md:gap-8">
-        <div className="min-w-0 md:w-56">
-          <div className="flex items-center gap-2">
-            <h3 className="font-serif text-xl font-semibold tracking-tight">
-              <Link href={href} className="after:absolute after:inset-0 after:rounded-xl">
-                {market}
-              </Link>
-            </h3>
-            <StatusBadge status={vault.status} />
-          </div>
-          <p className="mt-1 text-sm text-ink-2">
-            Caller <span className="tabular text-ink">{shortAddress(vault.caller)}</span>
-          </p>
+    <Link
+      href={href}
+      className="grid grid-cols-2 gap-x-6 gap-y-3 px-5 py-4 transition-colors hover:bg-surface md:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))_minmax(0,1.3fr)] md:items-center"
+    >
+      <div className="col-span-2 min-w-0 md:col-span-1">
+        <div className="flex items-center gap-2">
+          <span className="text-base font-semibold">{market}</span>
+          <StatusBadge status={vault.status} />
         </div>
-
-        <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
-          <div>
-            <dt className="text-xs text-ink-2">NAV per share</dt>
-            <dd className="tabular mt-0.5 text-lg font-semibold">{live ? formatNav(live.navPerShare) : "…"}</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-ink-2">Total value</dt>
-            <dd className="tabular mt-0.5 text-lg font-semibold">{live ? formatUsdc(live.nav, true) : "…"}</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-ink-2">Caller stake</dt>
-            <dd className="tabular mt-0.5 text-lg font-semibold">
-              {vault.callerShares === 0n ? "None yet" : percent(stake)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-ink-2">Capacity used</dt>
-            <dd className="mt-2">
-              <Meter value={used} label="Capacity used" tone={used > 0.9 ? "caution" : "accent"} />
-              <span className="tabular mt-1 block text-xs text-ink-2">{percent(used, 0)}</span>
-            </dd>
-          </div>
-        </dl>
+        <p className="mt-0.5 text-sm text-ink-2">
+          Caller <span className="chain text-ink">{shortAddress(vault.caller)}</span>
+        </p>
       </div>
-      <ul aria-label="Mandate" className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
-        <li><Chip>Max {bpsToMultiple(m.maxLeverageBps)} leverage</Chip></li>
-        <li><Chip>±{bpsToPercent(m.priceBandBps)} price band</Chip></li>
-        <li><Chip>{bpsToPercent(m.profitShareBps)} profit share</Chip></li>
-        <li><Chip>{formatDuration(Number(m.callerNoticeSecs))} exit notice</Chip></li>
-        <li><Chip>{bpsToPercent(m.minCallerStakeBps)} min stake</Chip></li>
-      </ul>
-    </article>
+      <Cell label="NAV per share">
+        {nps === undefined ? (
+          "…"
+        ) : (
+          <span className={up ? "text-ink" : "text-loss"}>
+            <NumberFlow value={nps} format={{ minimumFractionDigits: 4, maximumFractionDigits: 4 }} />
+          </span>
+        )}
+      </Cell>
+      <Cell label="Value">{live ? <NumberFlow value={Number(live.nav) / 1e6} format={usd} /> : "…"}</Cell>
+      <Cell label="Caller stake">{vault.callerShares === 0n ? "None yet" : percent(stake)}</Cell>
+      <div className="min-w-0">
+        <span className="text-xs text-ink-2 md:hidden">Capacity</span>
+        <Meter value={used} label="Capacity used" tone={used > 0.9 ? "caution" : "accent"} />
+        <span className="tabular mt-1 block text-xs text-ink-2">{percent(used, 0)} full</span>
+      </div>
+      <p className="col-span-2 text-sm tabular text-ink-2 md:col-span-1">
+        {bpsToMultiple(m.maxLeverageBps)} max, ±{bpsToPercent(m.priceBandBps)} band, {bpsToPercent(m.profitShareBps)} of
+        gains, {formatDuration(Number(m.callerNoticeSecs))} notice
+      </p>
+    </Link>
+  );
+}
+
+const usd = { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 } as const;
+
+function Cell({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0 md:text-right">
+      <span className="text-xs text-ink-2 md:hidden">{label}</span>
+      <p className="tabular text-base font-medium">{children}</p>
+    </div>
   );
 }
