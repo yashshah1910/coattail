@@ -85,6 +85,7 @@ impl<'info> Cpi<'info> {
         self.infos.push(a.clone());
         self
     }
+    #[allow(dead_code)]
     fn w_signer(&mut self, a: &AccountInfo<'info>) -> &mut Self {
         self.metas.push(AccountMeta::new(*a.key, true));
         self.infos.push(a.clone());

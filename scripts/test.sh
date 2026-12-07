@@ -1,0 +1,10 @@
+#!/bin/bash
+# Build the program and run integration tests against Phoenix's mainnet programs in LiteSVM.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+cargo build-sbf --tools-version v1.58 --manifest-path programs/coattail/Cargo.toml --sbf-out-dir target/deploy
+cargo test -p coattail --lib
+PHOENIX_MAINNET_BPF_PROGRAMS=1 \
+PHOENIX_MAINNET_BPF_PROGRAM_CACHE_DIR="$PWD/target/deploy/.cache" \
+RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1 \
+  cargo test -p coattail-tests -- --test-threads=1 "$@"

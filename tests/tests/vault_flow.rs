@@ -195,3 +195,26 @@ fn phoenix_actor(w: &World) -> phoenix_rise_litesvm_test::FixtureActor {
     let name = format!("pda:{}", w.keys.vault);
     w.ctx.actor(&name)
 }
+
+#[test]
+fn caller_exits_after_notice_but_keeps_minimum_stake() {
+    let Some(mut w) = setup() else { return };
+    follower_share_account(&mut w);
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
+    ok(send(&mut w.ctx, vec![w.keys.request_exit()], "caller"), "request exit");
+
+    // Move the chain clock past the 1-hour notice.
+    let mut clock: solana_clock::Clock = w.ctx.svm.get_sysvar();
+    clock.unix_timestamp += MANDATE.caller_notice_secs + 1;
+    w.ctx.svm.set_sysvar(&clock);
+    w.ctx.refresh_all_prices().expect("refresh prices");
+
+    // Followers hold 4,000 shares; the caller must keep 10% of the vault: at least 445 shares.
+    expect_err(send(&mut w.ctx, vec![w.keys.caller_withdraw(600 * USDC)], "caller"), "CallerStakeTooLow");
+    let usdc = ata_address(&w.caller, &w.keys.usdc_mint);
+    let before = token_balance(&w.ctx, &usdc);
+    ok(send(&mut w.ctx, vec![w.keys.caller_withdraw(500 * USDC)], "caller"), "caller partial exit");
+    assert!(token_balance(&w.ctx, &usdc) > before);
+    assert_eq!(w.keys.caller_shares(&w.ctx), 500 * USDC);
+}

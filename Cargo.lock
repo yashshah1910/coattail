@@ -1047,6 +1047,7 @@ version = "0.1.0"
 dependencies = [
  "phoenix-rise-litesvm-test",
  "sha2 0.10.9",
+ "solana-clock",
  "solana-instruction",
  "solana-pubkey 3.0.0",
 ]
