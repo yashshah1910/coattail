@@ -8,10 +8,11 @@ import { useMemo, useSyncExternalStore } from "react";
 import { marketLabel, marketParamsFor } from "@/config";
 import { useTokenBalance } from "@/hooks/useTokenBalance";
 import { useNow, useVaultData } from "@/hooks/useVaultData";
-import { navHistory, type EventRecord } from "@/lib/events";
-import { bpsToMultiple, formatCountdown, formatNumber, formatUsd, shortAddress } from "@/lib/format";
+import { navHistory, type EventRecord, type NavPoint } from "@/lib/events";
+import { bpsToMultiple, formatCountdown, formatDuration, formatNumber, formatUsd, shortAddress } from "@/lib/format";
 import { lotsToUnits, ticksToUsd, type LiveState } from "@/lib/phoenix";
 import { followerCount } from "@/lib/positions";
+import { trackRecord } from "@/lib/trackRecord";
 import { highWaterMark, type Vault } from "@/lib/vault";
 import { Activity } from "./Activity";
 import { CallerCard, useCallerProfile } from "./CallerProfile";
@@ -133,12 +134,27 @@ export function VaultView({ address }: { address: string }) {
 
       <InShort vault={vault} live={live} followers={followers} />
 
-      <a
-        href="#follow"
-        className="mt-4 flex h-11 items-center justify-center rounded-md bg-accent-fill text-sm font-medium text-on-accent hover:bg-accent-fill-hover lg:hidden"
-      >
-        {vault.status === "Active" ? "Deposit or withdraw" : "Withdraw"}
-      </a>
+      {/* Phones: the main action stays in reach while reading the tabs. */}
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur-md lg:hidden">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
+          <div className="min-w-0 text-sm">
+            <p className="text-ink-2">{myShares && myShares > 0n ? "Your position" : "Since launch"}</p>
+            <p className="tabular font-semibold text-ink">
+              {myShares && myShares > 0n && live?.navKnown
+                ? formatUsd((Number(myShares) / 1e6) * live.navPerShare)
+                : sinceLaunch === null
+                  ? "…"
+                  : `${sinceLaunch >= 0 ? "+" : ""}${(sinceLaunch * 100).toFixed(2)}%`}
+            </p>
+          </div>
+          <a
+            href="#follow"
+            className="flex h-11 shrink-0 items-center justify-center rounded-md bg-accent-fill px-5 text-sm font-medium text-on-accent hover:bg-accent-fill-hover"
+          >
+            {vault.status === "Active" ? (myShares && myShares > 0n ? "Add or withdraw" : "Deposit") : "Withdraw"}
+          </a>
+        </div>
+      </div>
 
       {vault.status === "WindingDown" ? <WindingDownNotice vault={vault} /> : null}
 
@@ -178,7 +194,8 @@ export function VaultView({ address }: { address: string }) {
               <>
                 <PositionPanel vault={vault} live={live} events={events} />
                 <WhatIf vault={vault} live={live} myShares={myShares} />
-                <Panel title="NAV per share" description="What one share has been worth over time.">
+                <Panel title="Track record" description="From this vault's own history on Solana: what a share has been worth, and how the caller has traded.">
+                  <TrackRecordStats events={events} points={points} live={live} />
                   <NavChart points={points} current={live && !live.phoenixError ? live.navPerShare : null} hwm={highWaterMark(vault)} />
                 </Panel>
                 <VaultAssistant address={address} />
@@ -309,5 +326,32 @@ function HeaderStat({ label, children }: { label: string; children: React.ReactN
       <dt className="text-sm text-ink-2">{label}</dt>
       <dd className="tabular text-2xl font-semibold sm:text-[1.75rem]">{children}</dd>
     </div>
+  );
+}
+
+function TrackRecordStats({ events, points, live }: { events: EventRecord[]; points: NavPoint[]; live: LiveState | null }) {
+  const now = useNow();
+  const series = [...points.map((p) => p.navPerShare), ...(live?.navKnown ? [live.navPerShare] : [])];
+  const r = trackRecord(events, series);
+  const items: { label: string; value: string; hint: string }[] = [
+    {
+      label: "Running for",
+      value: r.since ? formatDuration(Math.max(60, now - r.since)).split(" ").slice(0, 2).join(" ") : "Not yet",
+      hint: r.since ? `Since ${new Date(r.since * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "No deposits yet",
+    },
+    { label: "Trades", value: String(r.trades), hint: r.reducingShare === null ? "None yet" : `${Math.round(r.reducingShare * 100)}% reduced the position` },
+    { label: "Biggest drop", value: `${(r.maxDrawdown * 100).toFixed(1)}%`, hint: "Largest fall from a high, per share" },
+    { label: "New highs paid", value: String(r.profitSharePaid), hint: "Times the caller earned a profit share" },
+  ];
+  return (
+    <dl className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-4">
+      {items.map((it) => (
+        <div key={it.label} className="bg-sunken px-3 py-2.5">
+          <dt className="text-xs text-ink-2">{it.label}</dt>
+          <dd className="mt-0.5 tabular text-lg font-semibold text-ink">{it.value}</dd>
+          <dd className="text-xs text-ink-2">{it.hint}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
