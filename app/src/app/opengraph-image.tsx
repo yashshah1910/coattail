@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Coattail: trade alongside a caller you don't have to trust";
+export const alt = "Coattail: trade alongside a caller without handing them your money";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -26,7 +26,7 @@ export default function OpenGraphImage() {
             Coattail
           </div>
           <div style={{ display: "flex", fontSize: 64, fontWeight: 700, lineHeight: 1.04, letterSpacing: -2 }}>
-            Trade alongside a caller you don&rsquo;t have to trust.
+            Trade alongside a caller without handing them your money.
           </div>
           <div style={{ display: "flex", fontSize: 26, color: "#8b93a1" }}>Program-enforced vaults on Phoenix perps</div>
         </div>

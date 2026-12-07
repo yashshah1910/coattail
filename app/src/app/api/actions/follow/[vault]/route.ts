@@ -53,7 +53,7 @@ export async function GET(req: Request, { params }: Params) {
       `One Phoenix order for everyone in the vault, same fill as the caller. Rules enforced on-chain: ` +
       `max ${bpsToMultiple(m.maxLeverageBps)} leverage, ±${bpsToPercent(m.priceBandBps)} price band, ` +
       `caller keeps ≥${bpsToPercent(m.minCallerStakeBps)}, ${bpsToPercent(m.profitShareBps)} of gains above the ` +
-      `high-water mark, ${formatDuration(Number(m.callerNoticeSecs))} exit notice. Withdraw any time.`,
+      `high-water mark, ${formatDuration(Number(m.callerNoticeSecs))} exit notice. Withdraw your share whenever you like; your slice of any open trade is closed first.`,
     label: "Deposit",
     disabled: winding,
     ...(winding ? { error: { message: "The caller announced an exit; this vault takes no new deposits." } } : {}),
@@ -102,6 +102,6 @@ export async function POST(req: Request, { params }: Params) {
   return actionsJson({
     type: "transaction",
     transaction: tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64"),
-    message: `Depositing ${Number(amount) / 1e6} USDC. You receive vault shares at the current NAV and can withdraw any time.`,
+    message: `Depositing ${Number(amount) / 1e6} USDC. You receive vault shares at the current NAV and can withdraw whenever you like.`,
   });
 }

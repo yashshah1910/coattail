@@ -25,7 +25,7 @@ const RULES = [
 
 const STEPS = [
   { title: "The caller posts their vault's link", body: "In Telegram, Discord or X, wherever their group already is." },
-  { title: "It opens as the vault's rules", body: "Wallets that support Solana Blinks show the mandate and deposit buttons before anyone pays." },
+  { title: "It opens as the vault's rules", body: "On X, wallets with Blinks support show the rules and deposit buttons right in the post. Elsewhere the link opens the vault page, or the same card on dial.to." },
   { title: "A follower taps and signs once", body: "They're in the next trade at the same fill as the caller. The program still checks every rule." },
 ];
 
@@ -262,7 +262,7 @@ function BlinkCard({ phase, reduce }: { phase: Phase; reduce: boolean }) {
             {deposited ? (
               <span className="text-gain">Mei deposited 100 USDC and received 98.71 shares.</span>
             ) : (
-              "Withdraw your share any time. Your slice of an open trade is closed for you."
+              "Withdraw your share when you like. Your slice of an open trade is closed for you."
             )}
           </p>
         </div>

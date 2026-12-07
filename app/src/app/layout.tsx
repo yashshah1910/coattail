@@ -11,7 +11,7 @@ const mono = Martian_Mono({ subsets: ["latin"], variable: "--font-martian", disp
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
   title: { default: "Coattail", template: "%s | Coattail" },
-  description: "Trade alongside a caller you don't have to trust. Program-enforced trading vaults on Phoenix perps.",
+  description: "Trade alongside a caller without handing them your money. Program-enforced trading vaults on Phoenix perps.",
 };
 
 export const viewport: Viewport = {

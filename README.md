@@ -1,10 +1,10 @@
 # Coattail
 
-**Trade alongside a caller you don't have to trust.**
+**Trade alongside a caller without handing them your money.**
 
 Coattail is a vault program for [Phoenix](https://phoenix.trade) perpetuals on Solana. A trader (the *caller*) runs a vault; followers deposit USDC and own shares of it. Every trade the caller makes is one trade for the whole vault, so the caller and every follower always get the same fill at the same moment.
 
-**Who it's for:** people who follow trade calls in Telegram and Discord groups. Today they copy by hand, get worse prices than the caller, and can't verify the caller's results. Handing a copy-trading service a "trade-only" key doesn't fix it: a key that can't withdraw can still drain an account by trading it against the key holder's own orders, which is how trade-only API keys were abused in the past. Coattail replaces the key with a program whose rules nobody can bend.
+**Who it's for:** people who follow trade calls in Telegram and Discord groups. Today they copy by hand, get worse prices than the caller, and can't verify the caller's results. Handing a copy-trading service a "trade-only" key doesn't fix it: a key that can't withdraw can still drain an account by trading it against the key holder's own orders, which is how trade-only API keys were abused in the past. Coattail replaces the key with a program whose rules nobody can change. Trust doesn't drop to zero (see [Security model and known limits](#security-model-and-known-limits)), but it is bounded and stated in numbers.
 
 ![Home: one order, split to every holder at the same price](docs/home.jpg)
 
@@ -15,9 +15,9 @@ The rules live in an on-chain program, not in anyone's goodwill:
 | **One shared Phoenix account per vault** | Callers trading followers at worse prices than themselves |
 | **Caller stake**: the caller keeps at least a minimum share of the vault | Callers risking only other people's money |
 | **Caller lockup**: caller withdrawals need notice and a timelock | Callers exiting before their followers |
-| **Mandate**: market allowlist, leverage cap, price band vs. the pre-trade mark | Pump-and-dump fills, over-leverage, illiquid markets |
+| **Mandate**: one market per vault, leverage cap, price band vs. the pre-trade mark | Pump-and-dump fills, over-leverage, illiquid markets |
 | **Profit share above a high-water mark** | Callers being paid for churning, or paid twice for the same gain |
-| **Pro-rata withdrawals for followers, any time** | Funds being trapped |
+| **Pro-rata withdrawals for followers, any time the market can take their slice**, with a minimum payout they choose | Funds being trapped; withdrawals filled at a bad price |
 | **No admin key over vault funds** | Anyone, including us, moving or freezing deposits |
 
 The program can trade the vault's Phoenix account. It cannot send funds anywhere except back to depositors.
@@ -47,7 +47,7 @@ The vault PDA is the only authority of its Phoenix trader account. Followers and
 
 ## Follow link (Solana Blink)
 
-Callers post their vault link (`https://<app>/vault/<address>`) in Telegram, Discord or X. Wallets and apps that support Solana Actions unfurl it into a card with the vault's rules and **Deposit 50 / 100 / 250 / custom USDC** buttons, so followers join without leaving the chat.
+Callers post their vault link (`https://<app>/vault/<address>`) wherever their group is. On X, wallet extensions with Blinks support (Phantom, Solflare, Backpack) unfurl it into a card with the vault's rules and **Deposit 50 / 100 / 250 / custom USDC** buttons; this needs the action to be registered with Dialect for a production domain. Telegram and Discord don't unfurl Blinks natively: there the link opens the vault page, and any link works on dial.to. The card's image is generated per vault (`/vault/<address>/opengraph-image`).
 
 - `GET /api/actions/follow/<vault>` returns the card (rules summary, deposit buttons).
 - `POST /api/actions/follow/<vault>?amount=<usdc>` with `{ "account": "<wallet>" }` returns an unsigned deposit transaction for that wallet. The program still enforces every rule, including the vault's capacity.
@@ -90,6 +90,8 @@ Integration tests load the real Phoenix, Ember and Hawkeye program binaries from
 - only the caller can trade; orders outside the price band and trades above the leverage cap are rejected
 - a follower who deposits 4,000 USDC and stays through a 10% SOL rally on a 10 SOL long withdraws 4,094.02 USDC, after Phoenix fees and the caller's 20% profit share; the caller's share count grows only because of that profit
 - the caller can't withdraw without announcing an exit, can't withdraw before the notice period ends, and must keep 10% of the vault while followers remain; a winding-down vault takes no new deposits
+- a withdrawal asking for more than its slice is worth is refused (`SlippageExceeded`); with no liquidity inside the band the withdrawal is refused (`UnwindIncomplete`) and the position and shares are unchanged
+- mandates below the floors (a 1% stake, a one-minute notice) are refused
 
 ## Run the demo on a mainnet fork
 
@@ -134,15 +136,18 @@ What the program guarantees, and where it stops. Unaudited; do not use with fund
 - One Phoenix trader account per vault, authority = vault PDA. Caller and followers share every fill.
 - The vault's market is verified at creation: a real Phoenix orderbook for the stated asset, with its own spline. The band and leverage checks can't read a different market than orders go to.
 - Trades: caller-only, IOC only, limit within the band (max 1%) of the mark read before the order, leverage checked after the fill.
-- Withdrawals close the withdrawer's pro-rata slice of the open position first (reduce-only, inside the band) and charge that cost to the withdrawer. Remaining holders keep the same leverage and value per share. Phoenix's withdrawal fee comes out of the payout; a queued or shortened withdrawal reverts.
+- Withdrawals close the withdrawer's pro-rata slice of the open position first (reduce-only, inside the band) and charge that cost to the withdrawer. If Phoenix can't close the whole slice inside the band, the withdrawal reverts (`UnwindIncomplete`), so remaining holders keep the same leverage and value per share. The withdrawer passes `min_usdc_out`; a payout below it reverts (`SlippageExceeded`). Phoenix's withdrawal fee comes out of the payout; a queued or shortened withdrawal reverts.
 - Stray USDC/PhUSD in the vault's token accounts is swept into Phoenix before pricing, so donations can't block the last withdrawal.
 - 1 USDC minimum deposit (no dust share inflation or cooldown griefing). Vault capacity = caller stake / minimum stake.
+- Mandate floors: the minimum caller stake is at least 5% (so a vault is at most 20x the caller's money), the exit notice at least 1 hour, leverage at most 10x, the price band at most 1%.
 - Caller exit needs notice; while winding down the vault only reduces risk and takes no deposits.
 
 **Known limits**
-- The price band bounds, but does not eliminate, value a dishonest caller could move to a counterparty they control by trading at the band edge; the 1% cap and the caller's own stake (which takes the same loss) limit it. A per-epoch slippage budget is on the roadmap.
+- **Self-dealing is bounded per trade, not over time.** A dishonest caller with resting orders on Phoenix could trade the vault against them at up to the band (at most 1%) from the mark, and repeat it trade after trade. The caller's own stake takes the same loss, and every trade is public on-chain. A rolling slippage budget (total distance from the mark per day, capped as a share of NAV) is the next program change.
+- The caller lockup covers the caller's stake. Money the caller holds through another wallet as a follower is just a follower's: it can leave any time, like everyone else's.
+- Withdrawals depend on Phoenix: a slice that can't close inside the band, a queued Phoenix withdrawal, or a payout under the follower's minimum makes the withdrawal revert until conditions allow it.
 - NAV uses Phoenix's mark (via Hawkeye); deposits and withdrawals price at the mark in that slot.
-- Profit share is crystallized on deposits and withdrawals, so its timing follows vault activity.
+- Profit share is crystallized on deposits and withdrawals (at the current mark, so it can include unrealized gains), so its timing follows vault activity; a caller could time it with a deposit.
 - Phoenix currently requires its onboarding approval for new trader accounts, including a vault's.
 
 ## Build and test

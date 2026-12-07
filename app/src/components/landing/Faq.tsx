@@ -3,15 +3,15 @@
 const QA: [string, React.ReactNode][] = [
   [
     "Can the caller take my deposit?",
-    "No. The vault's Phoenix account belongs to the vault program, and the program only sends money back to the people who deposited it. The caller can trade within the rules and nothing else.",
+    "No. The vault's Phoenix account belongs to the vault program, and the program only sends money back to the people who deposited it. The caller can trade within the rules and nothing else. That still leaves trust in two places: a caller can trade badly, and a dishonest caller could trade the vault against their own orders at up to the price band (at most 1%) away from the mark on each trade. Their own stake takes the same hit, and every trade is public.",
   ],
   [
     "What if the caller wants out, or disappears?",
-    "To withdraw, the caller must announce an exit and wait out the notice period. From that moment the vault only reduces its position and takes no new deposits. You can withdraw at any time, with or without the caller.",
+    "To withdraw, the caller must announce an exit and wait out the notice period. From that moment the vault only reduces its position and takes no new deposits. You can withdraw whenever you like, with or without the caller.",
   ],
   [
     "What happens if I withdraw in the middle of a trade?",
-    "The program closes your share of the open position first, at a price within the vault's band, and pays you your share of the vault after that cost. Everyone who stays keeps the same leverage they had.",
+    "The program closes your share of the open position first, at a price within the vault's band, and pays you your share of the vault after that cost. You set the least you'll accept; if Phoenix can't close your whole share inside the band, or the payout would come in under your minimum, nothing happens and you can try again. Everyone who stays keeps the same leverage they had.",
   ],
   [
     "What does it cost?",

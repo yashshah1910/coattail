@@ -95,7 +95,7 @@ function rulesFor(v: Vault): Rule[] {
     {
       key: "withdraw",
       value: "Any time",
-      statement: <>Followers can withdraw their pro-rata share at any time, at the current NAV.</>,
+      statement: <>Followers can withdraw their pro-rata share at any time, at the current NAV, as long as Phoenix can close their slice of any open trade inside the price band. They set the least they&rsquo;ll accept; anything less and nothing happens.</>,
       stops: "Funds being trapped or gated by the caller.",
       enforced: "Limited only by free collateral on Phoenix (InsufficientFreeCollateral).",
     },

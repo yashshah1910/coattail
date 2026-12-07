@@ -15,7 +15,7 @@ const STEPS = [
   },
   {
     title: "Followers deposit USDC",
-    body: "You get shares at the vault's current value. The vault can only grow to ten times the caller's own stake.",
+    body: "You get shares at the vault's current value. The vault can only grow to a set multiple of the caller's own stake: 10x at a 10% stake, never more than 20x.",
   },
   {
     title: "The caller trades the whole vault",
@@ -23,7 +23,7 @@ const STEPS = [
   },
   {
     title: "Anyone can leave",
-    body: "Followers withdraw their share at any time. The caller has to give notice and keep their stake while followers remain.",
+    body: "Followers withdraw their share whenever the market can take their slice. The caller has to give notice and keep their stake while followers remain.",
   },
 ];
 
@@ -33,7 +33,7 @@ export default function Home() {
       <section className="grid gap-12 pb-12 pt-12 sm:pt-20 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-center lg:gap-16">
         <div>
           <h1 className="text-[2.75rem] font-semibold leading-[1.02] text-ink sm:text-[3.5rem]">
-            Trade alongside a caller you don&rsquo;t have to trust.
+            Trade alongside a caller without handing them your money.
           </h1>
           <p className="mt-6 max-w-[46ch] text-[1.0625rem] leading-relaxed text-ink-2">
             A caller runs one Phoenix perps account for everyone in their vault. A Solana program holds the money and

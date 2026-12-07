@@ -2,16 +2,16 @@
 
 const FOLLOW = [
   ["The caller's exact fill", "You're in the same order at the same price. Nobody fills ahead of you."],
-  ["Your money stays withdrawable", "Take your share out whenever you like. Your slice of an open trade is closed for you."],
-  ["Limits you can read first", "Leverage, price band and markets are fixed on-chain before you deposit."],
+  ["Your money stays withdrawable", "Take your share out when you like. Your slice of an open trade is closed for you, and you set the least you'll accept."],
+  ["Limits you can read first", "Leverage, price band and the one market it trades are fixed on-chain before you deposit."],
   ["A track record that can't be edited", "The vault's NAV history comes from the chain, not a screenshot."],
 ];
 
 const CALL = [
   ["Paid when followers make money", "Earn a share of gains above the high-water mark, never on losses or churn."],
   ["Your record speaks for itself", "Every trade and its result is public and verifiable."],
-  ["Room grows with your stake", "The vault can hold ten times your own money at a 10% minimum stake."],
-  ["One link for your group", "Post the follow link; members join without leaving the chat."],
+  ["Room grows with your stake", "The vault can hold up to 10x your own money at a 10% minimum stake (the floor is 5%, so never more than 20x)."],
+  ["One link for your group", "Post the follow link. On X, members can deposit straight from the post."],
 ];
 
 function Column({ title, items }: { title: string; items: string[][] }) {
