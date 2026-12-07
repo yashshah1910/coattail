@@ -390,46 +390,62 @@ fn self_dealing_is_capped_per_day() {
 }
 
 #[test]
-fn closing_against_own_orders_is_capped_too() {
+fn closing_skips_the_daily_cap_but_not_the_30_day_cap() {
     let Some(mut w) = setup() else { return };
     ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
-    // Open a long at the normal book.
     let buy = usd_to_ticks(&w.ctx, SYMBOL, 151.5);
-    let six = units_to_lots(&w.ctx, SYMBOL, 6.0);
-    for _ in 0..2 {
-        ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, six, buy, false)], "caller"), "open");
-        w.ctx.maker().place_levels(SYMBOL).expect("liquidity");
-    }
-    let opened = w.ctx.position(&phoenix_actor(&w), SYMBOL).expect("position").base_lots;
-    assert!(opened > 0);
-
-    // The only bids left are "the caller's own", resting 0.95% under the mark, inside the 1% band.
-    w.ctx.remove_spline_liquidity(SYMBOL).expect("pull spline");
-    w.ctx.maker().cancel_levels(SYMBOL).expect("pull maker levels");
-    w.ctx
-        .maker()
-        .place_levels_with(SYMBOL, MakerLiquidity::default().spread_bps(95).levels(1).base_size(50.0))
-        .expect("edge bids");
-
-    // Reduce-only sells into those bids each cost the vault ~0.95% of their size. They may use the
-    // reserve above the 0.5% opening limit, but stop at the 1% ceiling, well before the position is gone.
     let sell = usd_to_ticks(&w.ctx, SYMBOL, 148.5);
+    let six = units_to_lots(&w.ctx, SYMBOL, 6.0);
     let one = units_to_lots(&w.ctx, SYMBOL, 1.0);
-    let mut sold = 0;
-    loop {
-        match send(&mut w.ctx, vec![w.keys.trade(w.caller, 1, one, sell, true)], "caller") {
-            Ok(_) => sold += 1,
-            Err(logs) => {
-                assert!(logs.iter().any(|l| l.contains("TradeBudgetExceeded")), "unexpected failure:\n{}", logs.join("\n"));
-                break;
+    let mut stopped_on = None;
+    'days: for day in 0..10 {
+        // Open a long at the normal book.
+        w.ctx.maker().cancel_levels(SYMBOL).expect("reset maker");
+        w.ctx.maker().place_levels(SYMBOL).expect("liquidity");
+        ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, six, buy, false)], "caller"), "open");
+
+        // The only bids left are "the caller's own", resting 0.95% under the mark, inside the 1% band.
+        w.ctx.remove_spline_liquidity(SYMBOL).expect("pull spline");
+        w.ctx.maker().cancel_levels(SYMBOL).expect("pull maker levels");
+        w.ctx
+            .maker()
+            .place_levels_with(SYMBOL, MakerLiquidity::default().spread_bps(95).levels(1).base_size(50.0))
+            .expect("edge bids");
+
+        // Reduce-only sells into those bids each hand ~0.95% of their size to the bidder. A day's
+        // worth (6 SOL, ~1.3% of the vault's equity on the open and close) is past the daily opening
+        // limit, but closing trades never face it, so the caller can always cut risk.
+        fn held(w: &mut World) -> i64 {
+            let actor = phoenix_actor(w);
+            w.ctx.position(&actor, SYMBOL).map(|p| p.base_lots).unwrap_or(0)
+        }
+        assert!(held(&mut w) > 0, "the open didn't fill");
+        while held(&mut w) > 0 {
+            let lots = one.min(held(&mut w) as u64);
+            if let Err(logs) = send(&mut w.ctx, vec![w.keys.trade(w.caller, 1, lots, sell, true)], "caller") {
+                assert!(logs.iter().any(|l| l.contains("MonthlyBudgetExceeded")), "unexpected failure:\n{}", logs.join("\n"));
+                stopped_on = Some(day);
+                break 'days;
             }
         }
-        assert!(sold < 12, "closing trades were never capped");
+        assert_eq!(held(&mut w), 0, "closing was refused");
+
+        if day == 0 {
+            // New risk is still stopped at the daily opening limit.
+            w.ctx.maker().cancel_levels(SYMBOL).expect("reset maker");
+            w.ctx.maker().place_levels(SYMBOL).expect("liquidity");
+            expect_err(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, one, buy, false)], "caller"), "TradeBudgetExceeded");
+        }
+
+        let mut clock: solana_clock::Clock = w.ctx.svm.get_sysvar();
+        clock.unix_timestamp += 25 * 3_600;
+        w.ctx.svm.set_sysvar(&clock);
+        w.ctx.refresh_all_prices().expect("refresh prices");
     }
-    eprintln!("closing at the band edge stopped after {sold} SOL");
-    assert!(sold >= 4, "closing should be able to use the reserve above the opening limit");
-    let left = w.ctx.position(&phoenix_actor(&w), SYMBOL).expect("position").base_lots;
-    assert!(left > 0, "the cap should stop the drain before the position is closed");
+    // Doing it again the next day and the day after is what the 30-day cap (2% of the vault) stops.
+    let day = stopped_on.expect("the 30-day cap never triggered");
+    eprintln!("the 30-day cap stopped closing at the band edge on day {day}");
+    assert!(day >= 1, "one day of closing at the band edge should fit");
 }
 
 #[test]

@@ -356,9 +356,15 @@ impl VaultKeys {
             AccountMeta::new(self.trade_budget(), false),
             AccountMeta::new_readonly(pk(SYSTEM), false),
             AccountMeta::new_readonly(pk("Sysvar1nstructions1111111111111111111111111"), false),
+            AccountMeta::new(self.monthly_budget(), false),
         ];
         accounts.extend(self.arenas());
         Instruction { program_id: self.program, accounts, data }
+    }
+
+    /// The vault's 30-day account (cap on what fills away from the mark hand to counterparties).
+    pub fn monthly_budget(&self) -> Pubkey {
+        Pubkey::find_program_address(&[b"monthly_budget", self.vault.as_ref()], &self.program).0
     }
 
     /// The vault's trade-budget account (daily cap on fills away from the mark).
