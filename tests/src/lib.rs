@@ -355,6 +355,7 @@ impl VaultKeys {
             AccountMeta::new(self.spline, false),
             AccountMeta::new(self.trade_budget(), false),
             AccountMeta::new_readonly(pk(SYSTEM), false),
+            AccountMeta::new_readonly(pk("Sysvar1nstructions1111111111111111111111111"), false),
         ];
         accounts.extend(self.arenas());
         Instruction { program_id: self.program, accounts, data }

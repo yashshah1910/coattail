@@ -86,8 +86,11 @@ pub fn caller_deposit_handler<'info>(
 
     let supply = a.share_mint.supply;
     let (nav, total) = price_vault(&mut a.vault, &a.rails, supply, gti, atb)?;
-    let shares = math::shares_for_deposit(amount, nav, total).ok_or(error!(CoattailError::MathError))?;
+    // The entry spread stays in the vault for existing holders (none before the first deposit).
+    let priced = if total == 0 { amount } else { math::after_spread(amount) };
+    let shares = math::shares_for_deposit(priced, nav, total).ok_or(error!(CoattailError::MathError))?;
     require!(shares > 0, CoattailError::ZeroAmount);
+    a.vault.high_water_mark = a.vault.high_water_mark.saturating_add(math::hwm_lift(amount - priced, total + shares));
 
     token::transfer(
         CpiContext::new(
@@ -131,8 +134,11 @@ pub fn deposit_handler<'info>(
 
     let supply = a.share_mint.supply;
     let (nav, total) = price_vault(&mut a.vault, &a.rails, supply, gti, atb)?;
-    let shares = math::shares_for_deposit(amount, nav, total).ok_or(error!(CoattailError::MathError))?;
+    // The entry spread stays in the vault for existing holders (none before the first deposit).
+    let priced = if total == 0 { amount } else { math::after_spread(amount) };
+    let shares = math::shares_for_deposit(priced, nav, total).ok_or(error!(CoattailError::MathError))?;
     require!(shares > 0, CoattailError::ZeroAmount);
+    a.vault.high_water_mark = a.vault.high_water_mark.saturating_add(math::hwm_lift(amount - priced, total + shares));
 
     // Skin in the game: total shares may not exceed what the caller's minimum stake allows.
     let cap = math::max_supply(a.vault.caller_shares, a.vault.mandate.min_caller_stake_bps)

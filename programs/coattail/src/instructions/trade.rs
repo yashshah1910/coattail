@@ -50,6 +50,9 @@ pub struct Trade<'info> {
     )]
     pub budget: Box<Account<'info, TradeBudget>>,
     pub system_program: Program<'info, System>,
+    /// CHECK: the instructions sysvar, read to make sure nothing before the trade can move the mark.
+    #[account(address = phoenix::INSTRUCTIONS_SYSVAR @ CoattailError::TradeNotAlone)]
+    pub instructions: UncheckedAccount<'info>,
 }
 
 pub fn trade_handler<'info>(
@@ -65,6 +68,7 @@ pub fn trade_handler<'info>(
     require!(base_lots > 0, CoattailError::ZeroAmount);
     let a = ctx.accounts;
     let v = &a.vault;
+    phoenix::require_trade_runs_alone(a.instructions.as_ref())?;
     let (gti, atb) = split_arenas(ctx.remaining_accounts, gti_count, atb_count)?;
     phoenix::check_arena_headers(a.global_config.as_ref(), gti, atb)?;
 

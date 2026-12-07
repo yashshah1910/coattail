@@ -40,4 +40,8 @@ pub enum CoattailError {
     SlippageExceeded,
     #[msg("This trade would push what fills away from the mark cost the vault in the last 24 hours past its limit")]
     TradeBudgetExceeded,
+    #[msg("Closing your share of the open position would cost more than the limit you allowed; nothing was changed")]
+    UnwindTooCostly,
+    #[msg("A trade may only follow compute-budget instructions in its transaction")]
+    TradeNotAlone,
 }

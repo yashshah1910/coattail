@@ -111,6 +111,37 @@ pub fn check_arena_headers(global_config: &AccountInfo, gti: &[AccountInfo], atb
     Ok(())
 }
 
+pub const INSTRUCTIONS_SYSVAR: Pubkey = pubkey!("Sysvar1nstructions1111111111111111111111111");
+const COMPUTE_BUDGET_PROGRAM: Pubkey = pubkey!("ComputeBudget111111111111111111111111111111");
+const SYSTEM_PROGRAM: Pubkey = pubkey!("11111111111111111111111111111111");
+
+/// The cost cap measures fills against the mark read just before the order. Nothing earlier in the
+/// transaction may be able to move that mark, so only compute-budget, System and Coattail instructions
+/// may come before a trade (any other program could reach Phoenix through a CPI).
+pub fn require_trade_runs_alone(ix_sysvar: &AccountInfo) -> Result<()> {
+    require_keys_eq!(*ix_sysvar.key, INSTRUCTIONS_SYSVAR, CoattailError::TradeNotAlone);
+    let d = ix_sysvar.try_borrow_data()?;
+    require!(d.len() >= 4, CoattailError::TradeNotAlone);
+    let u16_at = |o: usize| -> Result<usize> {
+        require!(o + 2 <= d.len(), CoattailError::TradeNotAlone);
+        Ok(u16::from_le_bytes([d[o], d[o + 1]]) as usize)
+    };
+    // Layout: u16 count, u16 offsets[count], instructions..., and the current index in the last 2 bytes.
+    let current = u16_at(d.len() - 2)?;
+    for i in 0..current {
+        let start = u16_at(2 + 2 * i)?;
+        let accounts = u16_at(start)?;
+        let program_at = start + 2 + 33 * accounts;
+        require!(program_at + 32 <= d.len(), CoattailError::TradeNotAlone);
+        let program = Pubkey::new_from_array(d[program_at..program_at + 32].try_into().unwrap());
+        require!(
+            program == COMPUTE_BUDGET_PROGRAM || program == SYSTEM_PROGRAM || program == crate::ID,
+            CoattailError::TradeNotAlone
+        );
+    }
+    Ok(())
+}
+
 /// Accounts shared by every Phoenix call the vault makes.
 pub struct PhoenixAccounts<'a, 'info> {
     pub phoenix_program: &'a AccountInfo<'info>,

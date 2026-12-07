@@ -143,6 +143,26 @@ pub const MAX_DAILY_TRADE_COST_BPS: u64 = 50;
 /// so a caller can still cut risk after the opening limit is used, without leaving reduce-only
 /// trades uncapped.
 pub const MAX_DAILY_TOTAL_COST_BPS: u64 = 100;
+/// Entry and exit spread (0.1%), kept by the vault for the other holders. Deposits and withdrawals
+/// are priced at Phoenix's mark; the spread makes a round trip timed against a lagging mark cost more
+/// than it could take from the holders who stay.
+pub const SPREAD_BPS: u64 = 10;
+
+pub fn after_spread(x: u64) -> u64 {
+    x - ((x as u128 * SPREAD_BPS as u128) / BPS) as u64
+}
+
+/// How much to raise the high-water mark (per share, PRICE_SCALE) when the vault keeps `kept` of
+/// spread with `total_after` shares outstanding, so the caller's profit share never applies to
+/// spread income, only to trading gains.
+pub fn hwm_lift(kept: u64, total_after: u64) -> u128 {
+    if total_after == 0 {
+        0
+    } else {
+        (kept as u128 * PRICE_SCALE) / total_after as u128
+    }
+}
+
 /// Unless the withdrawer accepts more, closing their slice may cost at most this much of its value at
 /// the mark (0.5%).
 pub const DEFAULT_MAX_UNWIND_COST_BPS: u16 = 50;
@@ -334,5 +354,11 @@ mod tests {
         assert_eq!(unwind_limit_bps(100, 100), 100);
         assert_eq!(unwind_limit_bps(500, 100), 100);
         assert_eq!(unwind_limit_bps(0, 30), 30);
+    }
+
+    #[test]
+    fn spread_keeps_a_tenth_of_a_percent() {
+        assert_eq!(after_spread(10_000 * USDC), 9_990 * USDC);
+        assert_eq!(after_spread(0), 0);
     }
 }

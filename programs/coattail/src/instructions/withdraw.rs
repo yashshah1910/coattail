@@ -121,11 +121,15 @@ fn prepare_exit<'info>(
         let tick_size = phoenix::orderbook_tick_size(market.orderbook.as_ref(), vault.phoenix.asset_id)?;
         let notional = (slice as u128) * (asset.mark_price_ticks as u128) * (tick_size as u128);
         let max_cost = notional * (limit_bps as u128) / math::BPS;
-        require!((nav_before.saturating_sub(nav_after) as u128) <= max_cost, CoattailError::SlippageExceeded);
+        require!((nav_before.saturating_sub(nav_after) as u128) <= max_cost, CoattailError::UnwindTooCostly);
     }
 
     // 3. Pro-rata value before the unwind, minus what the unwind cost the vault.
     let pro_rata = math::usdc_for_shares(shares, nav_before, total).ok_or(error!(CoattailError::MathError))?;
+    // The exit spread stays in the vault for the holders who remain (none when the last one leaves).
+    let kept_pro_rata = if shares < total { math::after_spread(pro_rata) } else { pro_rata };
+    vault.high_water_mark = vault.high_water_mark.saturating_add(math::hwm_lift(pro_rata - kept_pro_rata, total - shares));
+    let pro_rata = kept_pro_rata;
     let amount = pro_rata.saturating_sub(nav_before.saturating_sub(nav_after));
     require!(amount > 0, CoattailError::ZeroAmount);
     Ok(Exit { nav_before, total, amount })

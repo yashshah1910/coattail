@@ -104,9 +104,10 @@ fn deposits_respect_caller_stake() {
     assert_eq!(w.keys.caller_shares(&w.ctx), 1_000 * USDC);
 
     // With a 10% minimum stake, $1,000 from the caller allows a $10,000 vault: $9,000 from followers.
-    expect_err(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 9_001 * USDC)], "follower"), "VaultAtCapacity");
+    // (9,020 USDC buys 9,010.98 shares after the 0.1% entry spread: over the cap.)
+    expect_err(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 9_020 * USDC)], "follower"), "VaultAtCapacity");
     ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
-    assert_eq!(token_balance(&w.ctx, &shares_ata), 4_000 * USDC);
+    assert_eq!(token_balance(&w.ctx, &shares_ata), 3_996 * USDC, "4,000 USDC less the 0.1% entry spread");
 
     let margin = w.ctx.margin(&phoenix_actor(&w)).expect("margin");
     assert_eq!(margin.collateral_quote_lots, 5_000 * USDC as i64, "all deposits reach Phoenix");
@@ -268,8 +269,9 @@ fn withdrawing_mid_trade_closes_only_your_slice() {
 
     // The program closed exactly the follower's slice (40% of 40 SOL = 16 SOL); 24 SOL stays open,
     // so the remaining holders keep the same exposure per share instead of absorbing extra leverage.
+    // (The entry spread makes the follower's half 39.99% of the shares, so allow one lot of rounding.)
     let pos = w.ctx.position(&phoenix_actor(&w), SYMBOL).expect("position");
-    assert_eq!(pos.base_lots, units_to_lots(&w.ctx, SYMBOL, 24.0) as i64);
+    assert!((pos.base_lots - units_to_lots(&w.ctx, SYMBOL, 24.0) as i64).abs() <= 1, "position {}", pos.base_lots);
 }
 
 #[test]
@@ -343,8 +345,11 @@ fn withdrawal_charges_phoenix_fee_once() {
     let received = token_balance(&w.ctx, &usdc) - before;
     let charged = 4_000 * USDC - received;
     eprintln!("deposited 4000.000000, received {:.6}, charged {:.6} USDC", received as f64 / 1e6, charged as f64 / 1e6);
-    // With no trades the only cost is Phoenix's withdrawal fee (0.50 USDC today), charged once.
-    assert!(charged <= 600_000, "charged {charged} micro-USDC: the fee was taken more than once");
+    // With no trades the costs are the 0.1% exit spread (about 4 USDC, kept by the vault for the
+    // caller, who stays), what's left of the entry spread (the follower owned 80% of the vault, so got
+    // most of their own back), and Phoenix's withdrawal fee (0.50 USDC today), charged once.
+    assert!(charged <= 5 * USDC + 600_000, "charged {charged} micro-USDC: the fee was taken more than once");
+    assert!(charged >= 4 * USDC, "charged {charged} micro-USDC: the spread wasn't applied");
 }
 
 #[test]
@@ -450,8 +455,8 @@ fn withdrawals_without_a_minimum_get_a_default_one() {
     // By default closing the slice may cost at most 0.5%, so it can't be filled that far from the
     // mark, whatever minimum payout the client passed...
     let shares = token_balance(&w.ctx, &shares_ata) / 2;
-    expect_err(send(&mut w.ctx, vec![w.keys.withdraw(w.follower, shares)], "follower"), "SlippageExceeded");
-    expect_err(send(&mut w.ctx, vec![w.keys.withdraw_min(w.follower, shares, 1)], "follower"), "SlippageExceeded");
+    expect_err(send(&mut w.ctx, vec![w.keys.withdraw(w.follower, shares)], "follower"), "UnwindTooCostly");
+    expect_err(send(&mut w.ctx, vec![w.keys.withdraw_min(w.follower, shares, 1)], "follower"), "UnwindTooCostly");
     // ...but a follower who explicitly accepts up to the band can still leave.
     ok(send(&mut w.ctx, vec![w.keys.withdraw_with(w.follower, shares, 1, 100)], "follower"), "withdraw accepting the band");
 }
@@ -466,6 +471,33 @@ fn arena_accounts_must_be_phoenixs_own_headers() {
     let size = units_to_lots(&w.ctx, SYMBOL, 1.0);
     let limit = usd_to_ticks(&w.ctx, SYMBOL, 151.0);
     expect_err(send(&mut w.ctx, vec![swapped.trade(w.caller, 0, size, limit, false)], "caller"), "PhoenixDataError");
+}
+
+#[test]
+fn a_trade_must_not_follow_other_programs() {
+    let Some(mut w) = setup() else { return };
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    let size = units_to_lots(&w.ctx, SYMBOL, 1.0);
+    let limit = usd_to_ticks(&w.ctx, SYMBOL, 151.0);
+    // Anything but compute-budget, System or Coattail before the trade could reach Phoenix and move
+    // the mark the cost cap measures against, so the trade is refused.
+    let payer = w.ctx.signer_pubkey("payer");
+    let usdc = w.ctx.fake_usdc_mint();
+    let before = create_ata_ix(payer, w.caller, usdc);
+    expect_err(send(&mut w.ctx, vec![before, w.keys.trade(w.caller, 0, size, limit, false)], "caller"), "TradeNotAlone");
+    // (send() puts a compute-budget instruction first, which is allowed.)
+    ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, size, limit, false)], "caller"), "trade after compute budget");
+}
+
+#[test]
+fn deposits_and_withdrawals_leave_a_spread_for_other_holders() {
+    let Some(mut w) = setup() else { return };
+    let shares_ata = follower_share_account(&mut w);
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    // The caller's first deposit is priced 1:1; the follower's pays the 0.1% entry spread.
+    ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 1_000 * USDC)], "follower"), "follower deposit");
+    let shares = token_balance(&w.ctx, &shares_ata);
+    assert_eq!(shares, 999 * USDC, "1,000 USDC buys 999 shares at 1.0 after the spread");
 }
 
 #[test]
