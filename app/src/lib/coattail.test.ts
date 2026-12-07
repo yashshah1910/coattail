@@ -243,3 +243,17 @@ describe("base58", () => {
     expect(base58Encode(new Uint8Array([0, 0, 1]))).toBe("112");
   });
 });
+
+describe("navPerShareAfterFee", () => {
+  it("matches the program: 100 shares, NAV 1.0 -> 1.5, 20% fee leaves 1.40 per share", async () => {
+    const { navPerShareAfterFee, decodeVault } = await import("./vault");
+    const v = decodeVault(findVaultAddress(key(), 1n), vaultBytes(key(), config(), 0));
+    const nps = navPerShareAfterFee({ ...v, mandate: { ...v.mandate, profitShareBps: 2_000 } }, 150_000_000n, 100_000_000n);
+    expect(nps).toBeCloseTo(1.4, 6);
+  });
+  it("charges nothing at or below the high-water mark", async () => {
+    const { navPerShareAfterFee, decodeVault } = await import("./vault");
+    const v = decodeVault(findVaultAddress(key(), 1n), vaultBytes(key(), config(), 0));
+    expect(navPerShareAfterFee(v, 90_000_000n, 100_000_000n)).toBeCloseTo(0.9, 9);
+  });
+});

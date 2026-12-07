@@ -200,6 +200,21 @@ export function highWaterMark(v: Vault): number {
   return Number(v.highWaterMark) / Number(PRICE_SCALE);
 }
 
+/**
+ * NAV per share after the profit share the program pays at the start of every deposit and withdrawal
+ * (mirror of math::performance_fee): what a share is actually priced at in that transaction.
+ */
+export function navPerShareAfterFee(v: Vault, nav: bigint, total: bigint): number {
+  if (total === 0n) return 1;
+  const nps = (nav * PRICE_SCALE) / total;
+  if (nps <= v.highWaterMark || v.mandate.profitShareBps === 0) return Number(nps) / Number(PRICE_SCALE);
+  const gain = ((nps - v.highWaterMark) * total) / PRICE_SCALE;
+  const feeValue = (gain * BigInt(v.mandate.profitShareBps)) / BigInt(BPS);
+  if (feeValue === 0n || feeValue >= nav) return Number(nps) / Number(PRICE_SCALE);
+  const feeShares = (feeValue * total) / (nav - feeValue);
+  return Number((nav * PRICE_SCALE) / (total + feeShares)) / Number(PRICE_SCALE);
+}
+
 /** Follower shares the vault can still accept before hitting its cap. */
 export function remainingCapacityShares(v: Vault, followerSupply: bigint): bigint {
   const cap = maxSupply(v);
