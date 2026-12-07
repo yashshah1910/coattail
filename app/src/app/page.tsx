@@ -1,7 +1,12 @@
-import Link from "next/link";
-
 import { OneFill } from "@/components/OneFill";
-import { VaultList } from "@/components/VaultList";
+import { Audience } from "@/components/landing/Audience";
+import { PrimaryCta, SecondaryCta } from "@/components/landing/Cta";
+import { Faq } from "@/components/landing/Faq";
+import { FinalCta } from "@/components/landing/FinalCta";
+import { FollowLinkPreview } from "@/components/landing/FollowLinkPreview";
+import { NetworkStats } from "@/components/landing/NetworkStats";
+import { ProblemTimeline } from "@/components/landing/ProblemTimeline";
+import { RuleBreaker } from "@/components/landing/RuleBreaker";
 
 const STEPS = [
   {
@@ -25,7 +30,7 @@ const STEPS = [
 export default function Home() {
   return (
     <>
-      <section className="grid gap-12 pb-16 pt-12 sm:pt-20 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-center lg:gap-16">
+      <section className="grid gap-12 pb-12 pt-12 sm:pt-20 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-center lg:gap-16">
         <div>
           <h1 className="text-[2.75rem] font-semibold leading-[1.02] text-ink sm:text-[3.5rem]">
             Trade alongside a caller you don&rsquo;t have to trust.
@@ -34,19 +39,11 @@ export default function Home() {
             A caller runs one Phoenix perps account for everyone in their vault. A Solana program holds the money and
             checks every trade. There is no admin key, not even ours.
           </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <a
-              href="#vaults"
-              className="inline-flex h-11 items-center rounded-md bg-accent px-5 font-medium text-on-accent transition-colors hover:bg-accent-strong"
-            >
-              Browse vaults
-            </a>
-            <Link
-              href="/create"
-              className="inline-flex h-11 items-center rounded-md border border-line-strong px-5 font-medium text-ink transition-colors hover:border-ink-2"
-            >
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <PrimaryCta href="/vaults">Browse vaults</PrimaryCta>
+            <SecondaryCta href="/create" note="For traders with a following">
               Run a vault
-            </Link>
+            </SecondaryCta>
           </div>
         </div>
         <div className="min-w-0 rounded-lg border border-line bg-surface p-4 sm:p-7">
@@ -54,23 +51,15 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="vaults" aria-labelledby="vaults-title" className="scroll-mt-24 border-t border-line pt-10">
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 id="vaults-title" className="text-2xl font-semibold">
-              Vaults
-            </h2>
-            <p className="mt-1 text-ink-2">Every vault on this cluster, read straight from the program.</p>
-          </div>
-        </div>
-        <VaultList />
-      </section>
+      <NetworkStats />
+      <ProblemTimeline />
+      <RuleBreaker />
 
-      <section aria-labelledby="how-title" className="mt-20 border-t border-line pt-10">
-        <h2 id="how-title" className="text-2xl font-semibold">
+      <section aria-labelledby="how-title" className="mt-24">
+        <h2 id="how-title" className="text-3xl font-semibold sm:text-4xl">
           How a vault works
         </h2>
-        <ol className="mt-8 grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
+        <ol className="mt-10 grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map((s, i) => (
             <li key={s.title} className="bg-paper p-5">
               <p className="tabular text-sm text-ink-3">{i + 1}</p>
@@ -80,6 +69,11 @@ export default function Home() {
           ))}
         </ol>
       </section>
+
+      <FollowLinkPreview />
+      <Audience />
+      <Faq />
+      <FinalCta />
     </>
   );
 }
