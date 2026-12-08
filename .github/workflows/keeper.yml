@@ -1,0 +1,59 @@
+name: Stop keeper
+
+# Fires any Coattail stop-loss the mark has reached, every 5 minutes, so followers don't depend on
+# the caller (or on any one machine) being online. trigger_stop is permissionless: this job only
+# pays the transaction fee, from a dedicated keeper wallet that holds a little SOL and nothing else.
+#
+# Secrets (repository settings → Secrets and variables → Actions):
+#   KEEPER_KEYPAIR   the keeper wallet's keypair, the JSON array from solana-keygen
+#   MAINNET_RPC_URL  optional: a keyed mainnet RPC; the public endpoint is used without it
+# Without KEEPER_KEYPAIR the job only simulates and reports what it would fire.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: stop-keeper
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  keeper:
+    name: Fire reached stops
+    if: github.repository == 'yashshah1910/coattail'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Sweep every vault's stop once
+        env:
+          KEEPER_KEYPAIR: ${{ secrets.KEEPER_KEYPAIR }}
+          MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
+        run: |
+          export RPC_URL="${MAINNET_RPC_URL:-https://api.mainnet-beta.solana.com}"
+          SEND=""
+          if [ -n "$KEEPER_KEYPAIR" ]; then
+            umask 077
+            printf '%s' "$KEEPER_KEYPAIR" > "$RUNNER_TEMP/keeper.json"
+            export KEEPER_KEY="$RUNNER_TEMP/keeper.json"
+            SEND="--send"
+          else
+            echo "KEEPER_KEYPAIR is not set: simulating only."
+          fi
+          JITI_ALIAS="{\"@\":\"$PWD/src\"}" npx jiti scripts/keeper.ts $SEND --once
+      - name: Remove the key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/keeper.json"

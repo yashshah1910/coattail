@@ -81,7 +81,8 @@ async function sweep() {
 }
 
 async function main() {
-  console.log(`keeper ${keeper.publicKey.toBase58()} on ${connection.rpcEndpoint}${SEND ? "" : " (simulating)"}`);
+  // Only the host: a keyed RPC URL carries its API key in the query string.
+  console.log(`keeper ${keeper.publicKey.toBase58()} on ${new URL(connection.rpcEndpoint).host}${SEND ? "" : " (simulating)"}`);
   for (;;) {
     await sweep().catch((e) => console.error(`sweep failed: ${e instanceof Error ? e.message : e}`));
     if (ONCE) return;
