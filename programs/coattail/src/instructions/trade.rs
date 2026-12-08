@@ -274,17 +274,20 @@ pub fn trade_handler<'info>(
         flight,
     };
     let placed = place(order, side, base_lots, limit_price_ticks, reduce_only, false)?;
-    clear_stale_stop(a.stop.as_ref(), a.vault.key(), placed.post.base_lots)
+    clear_stale_stop(a.stop.as_ref(), a.vault.key(), placed.pre.base_lots, placed.post.base_lots)
 }
 
 /// A stop protects the position it was set on: once a trade leaves the vault flat, or on the other
-/// side, the stop is cleared rather than left waiting for the caller's next position.
-fn clear_stale_stop<'info>(stop: &'info AccountInfo<'info>, vault: Pubkey, position_base_lots: i64) -> Result<()> {
+/// side, the stop is cleared rather than left waiting for the caller's next position. A trade that
+/// opens from flat clears any stop too: it was set on an earlier position (one a withdrawal or a
+/// liquidation closed).
+fn clear_stale_stop<'info>(stop: &'info AccountInfo<'info>, vault: Pubkey, pre_base_lots: i64, position_base_lots: i64) -> Result<()> {
     if stop.owner != &crate::ID || stop.data_is_empty() {
         return Ok(());
     }
     let mut s: Account<StopLoss> = Account::try_from(stop)?;
-    let stale = s.trigger_price_ticks > 0 && if s.below { position_base_lots <= 0 } else { position_base_lots >= 0 };
+    let stale = s.trigger_price_ticks > 0
+        && (pre_base_lots == 0 || if s.below { position_base_lots <= 0 } else { position_base_lots >= 0 });
     if stale {
         s.trigger_price_ticks = 0;
         s.exit(&crate::ID)?;
@@ -308,18 +311,78 @@ pub struct SetStop<'info> {
     )]
     pub stop: Box<Account<'info, StopLoss>>,
     pub system_program: Program<'info, System>,
+    /// CHECK: fixed program id.
+    #[account(address = PHOENIX_PROGRAM_ID)]
+    pub phoenix_program: UncheckedAccount<'info>,
+    /// CHECK: fixed address.
+    #[account(address = PHOENIX_LOG_AUTHORITY)]
+    pub log_authority: UncheckedAccount<'info>,
+    /// CHECK: fixed address.
+    #[account(mut, address = PHOENIX_GLOBAL_CONFIG)]
+    pub global_config: UncheckedAccount<'info>,
+    /// CHECK: fixed program id.
+    #[account(address = HAWKEYE_PROGRAM_ID)]
+    pub hawkeye_program: UncheckedAccount<'info>,
+    /// CHECK: must be the vault's trader account.
+    #[account(mut, address = vault.trader_account)]
+    pub trader_account: UncheckedAccount<'info>,
+    /// CHECK: must be the vault's perp asset map.
+    #[account(mut, address = vault.phoenix.perp_asset_map)]
+    pub perp_asset_map: UncheckedAccount<'info>,
+    /// CHECK: the instructions sysvar: nothing before this may move the mark the stop is checked against.
+    #[account(address = phoenix::INSTRUCTIONS_SYSVAR @ CoattailError::TradeNotAlone)]
+    pub instructions: UncheckedAccount<'info>,
 }
 
-/// The caller sets (or, with a price of 0, removes) the vault's stop. `below` = the stop protects a
-/// long and fires when the mark falls to the price; otherwise it protects a short and fires when the
-/// mark rises to it.
-pub fn set_stop_handler(ctx: Context<SetStop>, trigger_price_ticks: u64, below: bool) -> Result<()> {
+/// The caller sets the vault's stop, checked against the position and the mark read now:
+/// - it must protect the open position (`below` for a long: fires when the mark falls to the price;
+///   otherwise a short, when it rises to it), and the mark must not have reached it yet, so a caller
+///   can't set a stop only to fire it straight away into their own quotes;
+/// - while it protects a position it can only move closer to the mark, never further away or off,
+///   so a caller can't take the protection away once followers rely on it. It is cleared when the
+///   position closes; a price of 0 removes a stop that protects nothing.
+pub fn set_stop_handler<'info>(
+    ctx: Context<'info, SetStop<'info>>,
+    trigger_price_ticks: u64,
+    below: bool,
+    gti_count: u8,
+    atb_count: u8,
+) -> Result<()> {
     let a = ctx.accounts;
     require!(a.vault.status != VaultStatus::Closed, CoattailError::VaultClosed);
+    phoenix::require_trade_runs_alone(a.instructions.as_ref())?;
+    let (gti, atb, _) = split_arenas(ctx.remaining_accounts, gti_count, atb_count)?;
+    phoenix::check_arena_headers(a.global_config.as_ref(), gti, atb)?;
+    let authority = a.vault.to_account_info();
+    let p = PhoenixAccounts {
+        phoenix_program: a.phoenix_program.as_ref(),
+        log_authority: a.log_authority.as_ref(),
+        global_config: a.global_config.as_ref(),
+        hawkeye_program: a.hawkeye_program.as_ref(),
+        authority: &authority,
+        trader_account: a.trader_account.as_ref(),
+        perp_asset_map: a.perp_asset_map.as_ref(),
+        gti,
+        atb,
+    };
+    let now = phoenix::view_asset(&p, a.vault.phoenix.asset_id)?;
     let s = &mut a.stop;
     if s.vault == Pubkey::default() {
         s.vault = a.vault.key();
         s.bump = ctx.bumps.stop;
+    }
+    let protecting = s.trigger_price_ticks > 0 && if s.below { now.base_lots > 0 } else { now.base_lots < 0 };
+    if trigger_price_ticks == 0 {
+        require!(!protecting, CoattailError::StopCanOnlyTighten);
+    } else {
+        require!(if below { now.base_lots > 0 } else { now.base_lots < 0 }, CoattailError::InvalidStop);
+        let unreached = if below { now.mark_price_ticks > trigger_price_ticks } else { now.mark_price_ticks < trigger_price_ticks };
+        require!(unreached, CoattailError::StopAlreadyReached);
+        if protecting {
+            let tighter = below == s.below
+                && if below { trigger_price_ticks >= s.trigger_price_ticks } else { trigger_price_ticks <= s.trigger_price_ticks };
+            require!(tighter, CoattailError::StopCanOnlyTighten);
+        }
     }
     s.trigger_price_ticks = trigger_price_ticks;
     s.below = below;

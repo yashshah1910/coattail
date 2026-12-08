@@ -54,8 +54,12 @@ pub enum CoattailError {
     NotAlone,
     #[msg("A Flight route must use Coattail's builder and Flight's own accounts")]
     InvalidFlightRoute,
-    #[msg("Set a stop price above zero")]
+    #[msg("A stop must protect the open position: set it below the mark for a long, above it for a short")]
     InvalidStop,
     #[msg("The stop hasn't been reached, or there is no position on the side it protects")]
     StopNotTriggered,
+    #[msg("The mark has already passed that stop price")]
+    StopAlreadyReached,
+    #[msg("A stop on an open position can only move closer to the mark; it is removed when the position closes")]
+    StopCanOnlyTighten,
 }

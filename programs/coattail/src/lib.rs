@@ -104,10 +104,11 @@ pub mod coattail {
         )
     }
 
-    /// Caller sets the vault's stop-loss price, or removes it with a price of 0. `below` = protects a
-    /// long (fires when the mark falls to the price); otherwise protects a short.
-    pub fn set_stop(ctx: Context<SetStop>, trigger_price_ticks: u64, below: bool) -> Result<()> {
-        instructions::trade::set_stop_handler(ctx, trigger_price_ticks, below)
+    /// Caller sets the vault's stop-loss price on the open position (`below` = protects a long, fires
+    /// when the mark falls to the price; otherwise a short). It must not be reached yet and, while it
+    /// protects a position, can only move closer to the mark. 0 removes a stop that protects nothing.
+    pub fn set_stop<'info>(ctx: Context<'info, SetStop<'info>>, trigger_price_ticks: u64, below: bool, gti_count: u8, atb_count: u8) -> Result<()> {
+        instructions::trade::set_stop_handler(ctx, trigger_price_ticks, below, gti_count, atb_count)
     }
 
     /// Anyone fires a reached stop: one reduce-only order at the band edge closes the position.

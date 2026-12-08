@@ -420,16 +420,22 @@ impl VaultKeys {
         let mut data = disc("set_stop").to_vec();
         data.extend_from_slice(&trigger_ticks.to_le_bytes());
         data.push(below as u8);
-        Instruction {
-            program_id: self.program,
-            accounts: vec![
-                AccountMeta::new(signer, true),
-                AccountMeta::new_readonly(self.vault, false),
-                AccountMeta::new(self.stop(), false),
-                AccountMeta::new_readonly(pk(SYSTEM), false),
-            ],
-            data,
-        }
+        data.extend_from_slice(&self.counts());
+        let mut accounts = vec![
+            AccountMeta::new(signer, true),
+            AccountMeta::new_readonly(self.vault, false),
+            AccountMeta::new(self.stop(), false),
+            AccountMeta::new_readonly(pk(SYSTEM), false),
+            AccountMeta::new_readonly(pk(PHOENIX), false),
+            AccountMeta::new_readonly(self.log_authority, false),
+            AccountMeta::new(self.global_config, false),
+            AccountMeta::new_readonly(pk(HAWKEYE), false),
+            AccountMeta::new(self.trader, false),
+            AccountMeta::new(self.perp_asset_map, false),
+            AccountMeta::new_readonly(pk("Sysvar1nstructions1111111111111111111111111"), false),
+        ];
+        accounts.extend(self.arenas());
+        Instruction { program_id: self.program, accounts, data }
     }
 
     /// Anyone may send this; it closes the position if the stop has been reached.

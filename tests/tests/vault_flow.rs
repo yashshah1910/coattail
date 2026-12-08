@@ -762,10 +762,9 @@ fn anyone_can_fire_a_reached_stop() {
     // Only the caller sets the stop.
     let stop_at = usd_to_ticks(&w.ctx, SYMBOL, 140.0);
     expect_err(send(&mut w.ctx, vec![w.keys.set_stop(w.follower, stop_at, true)], "follower"), "NotCaller");
-    // A stop that protects a short does nothing to a long.
-    let short_stop = usd_to_ticks(&w.ctx, SYMBOL, 145.0);
-    ok(send(&mut w.ctx, vec![w.keys.set_stop(w.caller, short_stop, false)], "caller"), "wrong-side stop");
-    expect_err(send(&mut w.ctx, vec![w.keys.trigger_stop(w.follower)], "follower"), "StopNotTriggered");
+    // A stop must protect the open position: one for a short is refused on a long.
+    let short_stop = usd_to_ticks(&w.ctx, SYMBOL, 155.0);
+    expect_err(send(&mut w.ctx, vec![w.keys.set_stop(w.caller, short_stop, false)], "caller"), "InvalidStop");
 
     ok(send(&mut w.ctx, vec![w.keys.set_stop(w.caller, stop_at, true)], "caller"), "set stop");
     assert_eq!(w.keys.stop_price(&w.ctx), stop_at);
@@ -809,6 +808,30 @@ fn a_stop_is_cleared_when_its_position_closes() {
     let buy_low = usd_to_ticks(&w.ctx, SYMBOL, 140.0);
     ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, one, buy_low, false)], "caller"), "new long");
     expect_err(send(&mut w.ctx, vec![w.keys.trigger_stop(w.follower)], "follower"), "StopNotTriggered");
+}
+
+#[test]
+fn a_caller_can_only_tighten_a_stop() {
+    let Some(mut w) = setup() else { return };
+    follower_share_account(&mut w);
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
+    let [p135, p140, p145, p151, p155] = [135.0, 140.0, 145.0, 151.0, 155.0].map(|usd| usd_to_ticks(&w.ctx, SYMBOL, usd));
+
+    // No position, nothing to protect.
+    expect_err(send(&mut w.ctx, vec![w.keys.set_stop(w.caller, p140, true)], "caller"), "InvalidStop");
+    let ten = units_to_lots(&w.ctx, SYMBOL, 10.0);
+    ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, ten, p151, false)], "caller"), "buy");
+
+    // A stop the mark has already passed would fire at once, into whoever is quoting: refused.
+    expect_err(send(&mut w.ctx, vec![w.keys.set_stop(w.caller, p155, true)], "caller"), "StopAlreadyReached");
+    ok(send(&mut w.ctx, vec![w.keys.set_stop(w.caller, p140, true)], "caller"), "set stop");
+    // Followers can rely on it: it can't be loosened or removed while it protects the long.
+    expect_err(send(&mut w.ctx, vec![w.keys.set_stop(w.caller, p135, true)], "caller"), "StopCanOnlyTighten");
+    expect_err(send(&mut w.ctx, vec![w.keys.set_stop(w.caller, 0, true)], "caller"), "StopCanOnlyTighten");
+    // Tightening is fine.
+    ok(send(&mut w.ctx, vec![w.keys.set_stop(w.caller, p145, true)], "caller"), "tighten");
+    assert_eq!(w.keys.stop_price(&w.ctx), p145);
 }
 
 #[test]
@@ -891,9 +914,11 @@ fn a_stop_still_closes_after_the_30_day_cap_is_used_up() {
     let left = held(&mut w);
     assert!(left > 0, "the position closed before the cap was used up");
 
-    // The stop is reached; a follower fires it and it closes everything left, on the stop reserve.
-    let stop_at = usd_to_ticks(&w.ctx, SYMBOL, 155.0);
+    // The caller's stop sits just under the mark; SOL dips through it and a follower fires it. It
+    // closes everything left, on the stop reserve.
+    let stop_at = usd_to_ticks(&w.ctx, SYMBOL, 149.9);
     ok(send(&mut w.ctx, vec![w.keys.set_stop(w.caller, stop_at, true)], "caller"), "set stop");
+    w.ctx.set_mark_price(SYMBOL, 149.8).expect("mark down");
     ok(send(&mut w.ctx, vec![w.keys.trigger_stop(w.follower)], "follower"), "fire stop past the 30-day cap");
     assert_eq!(held(&mut w), 0, "the stop closed what the cap had left open");
 }
