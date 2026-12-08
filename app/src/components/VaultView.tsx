@@ -75,8 +75,11 @@ export function VaultView({ address }: { address: string }) {
 
   const market = marketLabel(vault.phoenix.market);
   const isCaller = !!publicKey && publicKey.equals(vault.caller);
+  // What a share is priced at right now: after the caller's profit share on gains above the
+  // high-water mark, as every deposit and withdrawal prices it, so the header matches the quotes.
+  const navNow = live?.navKnown ? navPerShareAfterFee(vault, live.nav, live.totalShares) : null;
   // Shares start at 1 USDC, so NAV per share minus one is the return since the first deposit.
-  const sinceLaunch = live?.navKnown && live.totalShares > 0n ? live.navPerShare - 1 : null;
+  const sinceLaunch = navNow !== null && live && live.totalShares > 0n ? navNow - 1 : null;
   const followers = followerCount(events, vault.caller);
   const myShares = tokenShares === null ? null : tokenShares + (isCaller ? vault.callerShares : 0n);
   const title = profile?.name ? `${profile.name}'s ${market} vault` : `${market} vault`;
@@ -113,7 +116,7 @@ export function VaultView({ address }: { address: string }) {
         </div>
         <dl className="grid shrink-0 grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-4 lg:text-right">
           <HeaderStat label="NAV per share">
-            {!live ? "…" : live.navKnown ? <NumberFlow value={live.navPerShare} format={{ minimumFractionDigits: 4, maximumFractionDigits: 4 }} /> : <span className="text-ink-2">Unavailable</span>}
+            {!live ? "…" : navNow !== null ? <NumberFlow value={navNow} format={{ minimumFractionDigits: 4, maximumFractionDigits: 4 }} /> : <span className="text-ink-2">Unavailable</span>}
           </HeaderStat>
           <HeaderStat label="Since launch">
             {sinceLaunch === null ? (
@@ -198,7 +201,7 @@ export function VaultView({ address }: { address: string }) {
                 <WhatIf vault={vault} live={live} myShares={myShares} />
                 <Panel title="Track record" description="From this vault's own history on Solana: what a share has been worth, and how the caller has traded.">
                   <TrackRecordStats events={events} points={points} live={live} loaded={data.eventsLoaded} />
-                  <NavChart points={points} current={live && !live.phoenixError ? live.navPerShare : null} hwm={highWaterMark(vault)} />
+                  <NavChart points={points} current={live && !live.phoenixError ? navNow : null} hwm={highWaterMark(vault)} />
                 </Panel>
                 <VaultAssistant address={address} />
               </>

@@ -111,7 +111,7 @@ function rulesFor(v: Vault): Rule[] {
       value: "No admin",
       statement: <>Nobody can change these rules, move deposits or freeze the vault through the program. Not the caller, not the app.</>,
       stops: "Anyone redirecting or locking up funds.",
-      enforced: "The program has no admin instruction; funds leave only to depositors. The program is upgradeable while in testing; its upgrade authority is removed at mainnet launch.",
+      enforced: "The program has no admin instruction; funds leave only to depositors. The program is upgradeable while in testing; during a mainnet beta a timelocked multisig holds the upgrade authority, then it is removed.",
     },
   ];
 }

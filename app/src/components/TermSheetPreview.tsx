@@ -33,7 +33,7 @@ export function TermSheetPreview({ mandate, market }: { mandate: Mandate; market
     { text: "Your share of gains above the high-water mark", value: `${fmt(fee)}%`, valid: ok(mandate.profitShareBps, L.profitShareBps.min, L.profitShareBps.max) },
     { text: "Followers withdraw whenever the market can take their slice; you can't stop them", value: "No lockup", valid: true },
     { text: "One order for everyone; same fill as you", value: "Same fill", valid: true },
-    { text: "No admin instruction can change these rules or move deposits (the program is upgradeable until mainnet launch)", value: "No admin", valid: true },
+    { text: "No admin instruction can change these rules or move deposits (the program stays upgradeable through a timelocked multisig during the beta, then the authority is removed)", value: "No admin", valid: true },
   ];
 
   return (

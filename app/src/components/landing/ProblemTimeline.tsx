@@ -7,10 +7,10 @@
 type Beat = { at: string; who: string; what: string; tone?: "loss" | "muted" | "fill" };
 
 const MANUAL: Beat[] = [
-  { at: "12:00:00", who: "Caller", what: "Buys SOL at $62.00 in their own account", tone: "muted" },
+  { at: "12:00:00", who: "Caller", what: "Buys SOL at $62.38 in their own account", tone: "muted" },
   { at: "12:00:04", who: "Group chat", what: "“Long SOL here”" },
   { at: "12:00:19", who: "You", what: "See the message, open your app" },
-  { at: "12:00:30", who: "You", what: "Buy at $62.19, 0.3% worse: one late copy in ten on real Phoenix fills", tone: "loss" },
+  { at: "12:00:30", who: "You", what: "Buy at $62.57, 0.3% worse: one late copy in ten on real Phoenix fills", tone: "loss" },
   { at: "Later", who: "Caller", what: "Posts a +18% screenshot you can’t check", tone: "muted" },
 ];
 

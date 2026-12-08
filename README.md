@@ -46,7 +46,7 @@ The hosted demo is a **sandbox**: every deposit, trade and withdrawal runs the r
 2. **[Trade as the caller](https://coattail-seven.vercel.app/vault/EK3WdEeSpW13L1UdS6nSgZ8TB3N69dV7RbtjA5C7Hkgx/caller?as=caller)**: buy 1 SOL, then try 400 SOL and watch it get refused.
 3. Press **+5%** in the banner to move SOL, then **withdraw** and see your profit paid out (1,000 in, about 1,053 back).
 4. Press **Try to drain the vault** in the caller console and watch the program stop a dishonest caller.
-5. In the caller console, **set a stop** with **Use … (5% below the mark)**. Back on the vault page as the follower, press **−5%** (twice if you moved SOL up in step 3): SOL falls through the stop and the sandbox's keeper fires it, closing the caller's position with nobody's help.
+5. In the caller console, **set a stop** with **Use … (5% below the mark)**. Back on the vault page as the follower, press **−5%** (again if it hasn't fired): SOL falls through the stop and the sandbox's keeper fires it, closing the caller's position with nobody's help.
 6. Announce an exit, press **+24h**, and close the vault for good.
 
 Press **Get alerts in Telegram** on the vault page before you start, and each step arrives as a message.
@@ -128,7 +128,7 @@ More: [**docs/HOW-IT-WORKS.md**](docs/HOW-IT-WORKS.md), covering trade checks, w
 - 👥 **No users yet.** It hasn't been put in front of real callers.
 - 💰 **The builder fee is opt-in at the program level.** The app and keeper route vault orders through Flight, but the program doesn't require it, so trading never depends on Flight; right after a deposit Phoenix briefly holds collateral moves and orders go straight to Phoenix without the fee. The 2 bps rate is what Coattail's builder registered with Phoenix.
 - 📉 **Stop-loss, but no take-profit, and only the caller sets it.** Followers can fire a reached stop but can't set their own; their protection beyond that is withdrawing. A stop closes at the band edge, not at its price, and its reserve is finite: a very large, leveraged position in a thin book may take several pieces over time. It protects against an absent caller; a dishonest one who has already spent the cost caps trading against their own quotes can leave it too little to close.
-- 📏 **Vault size follows the caller's stake.** At a 10% minimum stake, a caller with $1,000 in can take about $10,000 from followers. That is the point of skin in the game, and also a ceiling on growth.
+- 📏 **Vault size follows the caller's stake.** At a 10% minimum stake, a caller with $1,000 in can run a vault of about $10,000, $9,000 of it followers'. That is the point of skin in the game, and also a ceiling on growth.
 
 ## Built with
 

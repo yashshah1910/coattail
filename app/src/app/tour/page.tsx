@@ -39,18 +39,18 @@ const STEPS: { title: string; href: string; link: string; doThis: string; see: s
     see: "The program closes your slice of the open position first, then pays you; the confirmation says exactly how much USDC arrived.",
   },
   {
-    title: "Fire the caller's stop",
-    href: `${VAULT}/caller?as=caller`,
-    link: "Caller console",
-    doThis: "Under Stop-loss, press Use (5% below the mark) and Set the stop. Then open the vault as the follower and press −5% in the banner twice.",
-    see: "As SOL falls through the stop, Coattail's keeper fires it: the caller's whole position closes at one price for everyone, and Activity shows who sent it. Nobody needed the caller. If a stop is reached with no keeper watching, Fire the stop lets any follower do it.",
-  },
-  {
     title: "Try to cheat",
     href: `${VAULT}/caller?as=caller`,
     link: "Caller console",
     doThis: "Under Try to drain the vault, press Trade against my own quotes.",
     see: "A dishonest caller buys from their own quotes 0.9% above the mark. Each buy passes the price band; after about $35 of cost the program refuses the next one with TradeBudgetExceeded.",
+  },
+  {
+    title: "Fire the caller's stop",
+    href: `${VAULT}/caller?as=caller`,
+    link: "Caller console",
+    doThis: "Under Stop-loss, press Use (5% below the mark) and Set the stop. Then open the vault as the follower and press −5% in the banner (again if the stop hasn't fired).",
+    see: "As SOL falls through the stop, Coattail's keeper fires it: the caller's whole position closes at one price for everyone, and Activity shows who sent it. Nobody needed the caller. If a stop is reached with no keeper watching, Fire the stop lets any follower do it.",
   },
   {
     title: "Leave properly",

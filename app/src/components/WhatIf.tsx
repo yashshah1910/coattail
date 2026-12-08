@@ -6,7 +6,7 @@ import { useState } from "react";
 import { marketParamsFor } from "@/config";
 import { formatUsd } from "@/lib/format";
 import { lotsToUnits, ticksToUsd, type LiveState } from "@/lib/phoenix";
-import type { Vault } from "@/lib/vault";
+import { navPerShareAfterFee, type Vault } from "@/lib/vault";
 import { Panel, cx } from "./ui";
 
 /**
@@ -25,7 +25,8 @@ export function WhatIf({ vault, live, myShares }: { vault: Vault; live: LiveStat
   const newMark = mark * (1 + move / 100);
   const newNav = Math.max(0, nav + size * (newMark - mark));
   const change = nav > 0 ? newNav / nav - 1 : 0;
-  const mine = myShares && myShares > 0n ? (Number(myShares) / Number(live.totalShares)) * nav : null;
+  // Priced like a withdrawal: after the caller's profit share, so it matches the deposit box.
+  const mine = myShares && myShares > 0n ? (Number(myShares) / 1e6) * navPerShareAfterFee(vault, live.nav, live.totalShares) : null;
   const mineAfter = mine !== null ? mine * (1 + change) : null;
   const wiped = newNav <= 0 && size !== 0;
 

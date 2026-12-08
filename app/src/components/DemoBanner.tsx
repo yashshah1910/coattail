@@ -43,8 +43,12 @@ export function DemoBanner() {
   return (
     <div className="border-b border-caution/30 bg-caution-soft">
       <p className="mx-auto max-w-6xl px-4 py-2 text-sm leading-relaxed text-ink sm:px-6">
-        <span className="font-medium text-caution">Sandbox demo.</span> Deposits, trades and withdrawals run the real Coattail
-        and Phoenix programs against a copy of a Solana mainnet fork, in this browser only. The callers and their four weeks of history are made-up demo data.{" "}
+        <span className="font-medium text-caution">Sandbox demo.</span>{" "}
+        <span className="hidden sm:inline">
+          Deposits, trades and withdrawals run the real Coattail and Phoenix programs against a copy of a Solana mainnet fork, in
+          this browser only. The callers and their four weeks of history are made-up demo data.{" "}
+        </span>
+        <span className="sm:hidden">Real programs, made-up callers, this browser only. </span>
         <a className="font-medium underline underline-offset-2" href="/tour">
           Take the five-minute tour
         </a>

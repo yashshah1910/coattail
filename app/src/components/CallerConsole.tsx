@@ -723,7 +723,7 @@ function ExitPanel({ vault, live, onDone }: { vault: Vault; live: LiveState | nu
   }
 
   return (
-    <Panel title="Exit" description={vault.status === "Closed" ? "This vault is closed." : `Withdrawing your stake needs ${notice} of notice.`}>
+    <Panel title="Exit" description={vault.status === "Closed" ? undefined : `Withdrawing your stake needs ${notice} of notice.`}>
       {vault.status === "Closed" ? (
         <p className="text-sm leading-relaxed text-ink-2">
           This vault is closed for good: no trading and no deposits. Followers withdraw whenever they like, and you can take

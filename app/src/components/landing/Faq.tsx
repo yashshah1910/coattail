@@ -15,11 +15,11 @@ const QA: [string, React.ReactNode][] = [
   ],
   [
     "What does it cost?",
-    "Phoenix trading fees on each fill, plus Coattail's 2 bps builder fee on the vault's trades (through Phoenix's builder codes; withdrawals don't pay it), Phoenix's withdrawal fee when you withdraw, and the caller's profit share, which is only taken from gains above the vault's previous high. The builder fee can only go to Coattail, never to the caller.",
+    "Phoenix trading fees on each fill, plus Coattail's 2 bps builder fee on the vault's trades (through Phoenix's builder codes; withdrawals don't pay it), a 0.1% spread on each deposit and withdrawal that stays in the vault for the other holders, Phoenix's withdrawal fee when you withdraw, and the caller's profit share, which is only taken from gains above the vault's previous high. The builder fee can only go to Coattail, never to the caller.",
   ],
   [
     "Can the rules change after I deposit?",
-    "Not through the program. A vault's mandate is fixed when it's created and the program has no admin instruction, so neither the caller nor we can change it. The program code itself is still upgradeable while it's in testing; before mainnet its upgrade authority is removed, so the code can't change either.",
+    "Not through the program. A vault's mandate is fixed when it's created and the program has no admin instruction, so neither the caller nor we can change it. The program code itself is still upgradeable while it's in testing; for a mainnet beta the upgrade authority moves to a timelocked multisig, so followers can leave before any change lands, and after the beta it is removed for good.",
   ],
   [
     "Is this audited?",
