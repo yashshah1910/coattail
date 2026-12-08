@@ -43,7 +43,7 @@ Holding followers' money in a program is the baseline for a trading vault. Coatt
 - **Self-dealing is capped by what it costs, not by how much is traded.** Each fill is measured against Phoenix's mark read before the order. New risk stops once bad fills cost the vault 0.5% in 24 hours, and every trade stops at 1% in 30 days.
 - **A stop that doesn't need the trader.** While the position is open, the caller can only tighten it. Anyone can fire it once the price reaches it, and an open-source keeper does it automatically.
 - **Open and tested.** The program is open source, with 51 tests that run it against Phoenix's real mainnet programs in CI.
-- **Built for Telegram callers.** A bot posts every trade, stop and exit to the group, and a follow link unfurls on X.
+- **Built for Telegram callers.** [@CoattailVaultsBot](https://t.me/CoattailVaultsBot) lists vaults, answers questions about one from its on-chain data, and posts every trade, stop and exit to the group, each read from the transaction on Solana. A follow link unfurls on X.
 - **A business model aligned with Phoenix.** Coattail earns 2 bps per vault order through Phoenix's builder codes. The fee can only go to Coattail, so a caller can't earn by churning the vault.
 
 ## Try it (no wallet needed)
@@ -84,6 +84,8 @@ Coattail runs on Solana mainnet as a capped beta at **[coattail.xyz](https://coa
 ![Vault #1 on mainnet at coattail.xyz: long 0.05 SOL at 0.6x leverage with a $57 stop, and its activity read from the chain](docs/images/mainnet-vault.jpg)
 
 The first transactions: [create the vault](https://solscan.io/tx/5J4jeEU53Q6bLBfC6deccMpvUcwQU9e3NnvhMBPsJBmfNJ5cACbhaVknysXZxoZbV4wYCmYMPKDhU2y1mif6VPUg) · [caller deposits 5 USDC](https://solscan.io/tx/3ySHQJB4XR16d8kvYPg2gH6yGQmHeEY6t32jQFhE6L4FvBsWgjTRhHpuAmcWhJFu7TZ2eydm6h1gGauan2c9r4DW) · [first trade, 0.05 SOL through Flight](https://solscan.io/tx/62FDYNBVge9KVNJJZGViAgSxXWpt3QECiZfv2znFmTC5B3abAec9j43Pbmwr6A82R8asdPnsB81hQy1bYjMzz6sD) · [stop set at $57](https://solscan.io/tx/wySqQrMCYCfF2ytpX5y5xMthRnQryVEw1Murds6TSKUywspiVaM6HQmRxsTYmsjSqnMqRgJHH74aWPkEBghDBJ4). A keeper watches the stop.
+
+The [Telegram bot](https://t.me/CoattailVaultsBot) and the vault assistant run on mainnet too: try `/vaults`, or `/ask FMvxum22zhFgUWZiD7QHLF1gSiujs6eM3G3nRJ5toshs what if SOL drops 10%?`.
 
 ## How it works
 
@@ -158,7 +160,7 @@ cd app && npm install && npm run dev  # run the app
 
 - [How it works](docs/HOW-IT-WORKS.md): trade checks, withdrawals, profit share, the stop and keeper, the sandbox, Telegram and AI
 - [Security model](docs/SECURITY.md): what the program guarantees and its known limits
-- [What's tested](docs/TESTING.md): 21 unit, 30 integration and 67 app tests
+- [What's tested](docs/TESTING.md): 21 unit, 30 integration and 69 app tests
 - [Mainnet plan](docs/MAINNET.md): launch checklist and onboarding on Phoenix
 - [Late-copy research](research/late-copy/README.md): what copying a trade late really costs
 

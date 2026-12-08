@@ -140,17 +140,17 @@ In the hosted sandbox the card is shown as read-only.
 | `/alerts <address>` | A message in this chat (private or group) whenever the caller trades (with the fill followers got), announces an exit, cancels it or closes the vault. Callers add the bot to their group from the caller console. |
 | A pasted vault link | Replies with the vault's card. In groups it stays quiet unless the address is a vault. |
 
-The bot runs as a webhook on the same Next.js app (`app/src/lib/telegram/`). It turns on when `TELEGRAM_BOT_TOKEN` is set.
+The bot runs as a webhook on the mainnet site (`app/src/lib/telegram/`), so `/vaults`, `/vault` and `/ask` read mainnet. It turns on when `TELEGRAM_BOT_TOKEN` is set.
 
 ### Alerts
 
 **Get alerts in Telegram** on a vault page opens the bot, which turns alerts on for that chat.
 
-- Alerts are built from the program's own events (`Traded`, `ExitRequested`, `ExitCancelled`, `VaultClosed`), so they say exactly what happened on-chain.
-- **In the hosted sandbox**, trades happen in the visitor's browser, so the bot replies with a "Connect my sandbox" link. It carries a token signed with a key derived from the bot token that names only that chat and that vault. After each sandbox transaction, the browser asks `/api/telegram/alert` to describe it; the server replays the session, reads the transaction's events and messages that chat. The request names a transaction, never the text, and each token is rate-limited.
-![A Telegram alert for a trade](images/telegram-alert.jpg)
+- Alerts are built from the program's own events (`Traded`, `ExitRequested`, `ExitCancelled`, `VaultClosed`, `StopTriggered`), so they say exactly what happened on-chain.
+- **On mainnet**, the bot replies with a **Connect alerts** link carrying a token signed with a key derived from the bot token, naming only that chat and that vault (valid 30 days). The browser that opens it, usually the caller's, reports each Coattail transaction it sends and each vault event it sees on the vault page. The server reads that transaction from mainnet, keeps only this vault's program events and messages the chat, so a report can only point at a real transaction. No database is needed. Alerts go out while a connected browser is in use; a server-side watcher would remove that limit ([MAINNET.md](MAINNET.md)).
+- **In the hosted sandbox**, trades happen in the visitor's browser, so the bot replies to a sandbox vault with a "Connect my sandbox" link. It carries a token signed with a key derived from the bot token that names only that chat and that vault. After each sandbox transaction, the browser asks `/api/telegram/alert` to describe it; the server replays the session, reads the transaction's events and messages that chat. The request names a transaction, never the text, and each token is rate-limited.
 
-- **On mainnet** the same messages would come from a watcher on the program's events, with subscriptions stored server-side ([MAINNET.md](MAINNET.md)).
+![A Telegram alert for a trade](images/telegram-alert.jpg)
 
 ## AI helpers
 

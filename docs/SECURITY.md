@@ -65,7 +65,7 @@ It has no admin instruction, but whoever holds the upgrade authority could deplo
 Each vault's trader account is onboarded through Coattail's Phoenix Flight builder (or Phoenix's onboarding API); the vault PDA never signs either flow. Phoenix account fields are read at fixed offsets after checking discriminators and asset ids, so a Phoenix layout change makes trades fail rather than misread, but vaults would wait for an update.
 
 **The hosted sandbox's alerts.**
-In the sandbox, signatures aren't checked, so anyone holding a chat's alert token could replay trades from their own sandbox session into that chat. Tokens are per chat and rate-limited, and alerts are marked "(sandbox)". On mainnet, alerts would come from the program's events on chain.
+In the sandbox, signatures aren't checked, so anyone holding a chat's alert token could replay trades from their own sandbox session into that chat. Tokens are per chat and rate-limited, and alerts are marked "(sandbox)". On mainnet the server reads each reported transaction from the chain, so a token holder can only make that chat hear about the vault's real transactions.
 
 ## Reporting a vulnerability
 

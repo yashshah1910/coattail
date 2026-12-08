@@ -6,7 +6,7 @@
 |---|---|---|---|
 | Program unit tests (share, NAV, profit share, cost cap math) | 21 | CI | `cargo test -p coattail --lib` |
 | **Integration tests on Phoenix's mainnet programs** | 30 | CI | `scripts/test.sh` |
-| App tests (instruction encoding, payout math, parsing, alert tokens, the sandbox keeper) | 67 | CI | `cd app && npx vitest run` |
+| App tests (instruction encoding, payout math, parsing, alert tokens, the sandbox keeper) | 69 | CI | `cd app && npx vitest run` |
 
 The integration tests download Phoenix's real **Eternal, Ember, Hawkeye and Flight** binaries from mainnet, load them into [LiteSVM](https://github.com/LiteSVM/litesvm) with an exchange and market makers, and drive the Coattail program through them.
 
