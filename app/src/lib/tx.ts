@@ -89,5 +89,8 @@ export function programErrorCode(e: unknown): number | null {
   const anchor = /Error Number: (\d+)/.exec(text);
   if (anchor) return Number(anchor[1]);
   const custom = /custom program error: 0x([0-9a-f]+)/i.exec(text);
-  return custom ? parseInt(custom[1], 16) : null;
+  if (custom) return parseInt(custom[1], 16);
+  // A transaction that landed and failed: "Transaction failed: {"InstructionError":[1,{"Custom":6012}]}".
+  const landed = /"Custom":(\d+)/.exec(text);
+  return landed ? Number(landed[1]) : null;
 }

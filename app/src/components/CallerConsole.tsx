@@ -297,6 +297,8 @@ function TradePanel({
       setTx({ kind: "idle" });
       setRail({ phase: "passed", signature });
       setLastFill({ side, units: lotsToUnits(lots, market), limit: ticksToUsd(ticks, market), reduceOnly });
+      // The fill moved the mark, so the old limit may now sit outside the band: pick a fresh one.
+      setPrice("");
       onDone();
     } catch (err) {
       const code = programErrorCode(err);
@@ -701,6 +703,9 @@ function ExitPanel({ vault, live, onDone }: { vault: Vault; live: LiveState | nu
   const notice = formatDuration(Number(vault.mandate.callerNoticeSecs));
 
   const flat = !!live?.asset && live.asset.baseLots === 0n;
+  // "Exit announced." is old news once the notice period is over; the panel says what's next.
+  const noticeOver = winding && left <= 0;
+  const shownTx: TxState = noticeOver && tx.kind === "done" && tx.message === "Exit announced." ? { kind: "idle" } : tx;
 
   async function run(kind: "request" | "cancel" | "close") {
     setTx({ kind: "pending", message: "Approve the transaction in your wallet." });
@@ -787,7 +792,7 @@ function ExitPanel({ vault, live, onDone }: { vault: Vault; live: LiveState | nu
           Announce exit
         </Button>
       )}
-      <TxNotice state={tx} />
+      <TxNotice state={shownTx} />
     </Panel>
   );
 }

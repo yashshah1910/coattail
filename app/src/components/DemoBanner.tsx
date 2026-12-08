@@ -20,7 +20,14 @@ export function DemoBanner() {
     setMoving(false);
     setMoveError(err);
   };
-  const move = (bps: number) => run(() => movePrice(bps));
+  const [note, setNote] = useState<string | null>(null);
+  const move = (bps: number) =>
+    run(async () => {
+      setNote(null);
+      const r = await movePrice(bps);
+      if (r.stopFired) setNote("SOL reached a vault's stop, and Coattail's keeper fired it: the position is closed.");
+      return r.error;
+    });
   useEffect(() => {
     if (!SNAPSHOT) return;
     const update = () => setCount(sandboxTxs().length);
@@ -80,6 +87,11 @@ export function DemoBanner() {
           </button>
         </span>
         {moveError ? <span className="ml-2 text-loss">{moveError}</span> : null}
+        {note ? (
+          <span role="status" className="ml-2 font-medium">
+            {note}
+          </span>
+        ) : null}
         {count > 0 ? (
           <>
             {" "}

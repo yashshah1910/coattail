@@ -32,8 +32,10 @@ export function useStop(vault: Vault, key: unknown): StopLoss | null | undefined
 /**
  * Sends a vault order through Phoenix Flight so Coattail's builder collects its fee, and falls back
  * to the direct route when Flight can't take it (Phoenix holds collateral moves, Flight's fee among
- * them, for a short while after a deposit). The vault's own rules fail the same way on both routes,
- * so those errors are not retried.
+ * them, for a short while after a deposit). Only a failure that a program reported is retried: then
+ * nothing traded. The vault's own rules fail the same way on both routes, so those aren't retried,
+ * and neither is a request cancelled in the wallet or a send whose outcome is unknown (it may have
+ * landed), so an order is never placed twice.
  */
 export async function sendVaultOrder(
   connection: Connection,
@@ -45,7 +47,7 @@ export async function sendVaultOrder(
     return { signature, viaFlight: true };
   } catch (err) {
     const code = programErrorCode(err);
-    if (code !== null && code >= 6000 && code < 6100) throw err;
+    if (code === null || (code >= 6000 && code < 6100)) throw err;
     const signature = await sendAndConfirm(connection, wallet, [computeBudgetIx(PHOENIX_COMPUTE_UNITS), build(false)]);
     return { signature, viaFlight: false };
   }
@@ -93,7 +95,7 @@ export function CallerStopPanel({ vault, live, market, onDone }: { vault: Vault;
   return (
     <Panel
       title="Stop-loss"
-      description="Once the mark reaches your stop, anyone can close the whole position: a follower, a bot, or this app. It works even if you're away, under the same band and limits as your own trades."
+      description="Once the mark reaches your stop, anyone can close the whole position: Coattail's keeper, a follower, or any bot. It works even if you're away, under the same band and limits as your own trades, and it keeps working after the 30-day cost cap is used up."
     >
       <p className="text-sm leading-relaxed">
         {stop === undefined ? "Reading the stop…" : stop ? <>Stop at {describeStop(stop, market)}.</> : "No stop set."}

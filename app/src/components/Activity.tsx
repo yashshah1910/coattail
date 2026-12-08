@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 
-import { marketParamsFor } from "@/config";
+import { SANDBOX_KEEPER, marketParamsFor } from "@/config";
 import type { EventRecord } from "@/lib/events";
 import { formatNav, formatNumber, formatShares, formatUsd, formatUsdc, shortAddress, timeAgo } from "@/lib/format";
 import { lotsToUnits, ticksToUsd } from "@/lib/phoenix";
@@ -68,7 +68,7 @@ function describe(r: EventRecord, v: Vault): { title: string; detail: string; ki
     case "StopTriggered":
       return {
         title: `Stop-loss fired at ${formatUsd(ticksToUsd(e.markPriceTicks, m))}`,
-        detail: `Closed ${formatNumber(lotsToUnits(e.filledBaseLots, m), 4)} ${m.symbol}, sent by ${shortAddress(e.keeper)}. Position after: ${formatNumber(lotsToUnits(e.positionBaseLots, m), 4)} ${m.symbol}`,
+        detail: `Closed ${formatNumber(lotsToUnits(e.filledBaseLots, m), 4)} ${m.symbol}, sent by ${e.keeper.equals(SANDBOX_KEEPER) ? "Coattail's keeper" : shortAddress(e.keeper)}. Position after: ${formatNumber(lotsToUnits(e.positionBaseLots, m), 4)} ${m.symbol}`,
         kind: "exit",
       };
   }

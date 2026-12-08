@@ -41,6 +41,8 @@ export const COATTAIL_BUILDER_STATE = new PublicKey("AjFyPKRSDtFzgHSwKraq8sovjjX
 /** The builder's Phoenix trader account, where Flight pays the fee: PDA ["trader", builder, [0, 0]]. */
 export const COATTAIL_BUILDER_TRADER = new PublicKey("GLYWLYqTpGk4DJofKYeeRAwNu5zr6fqMimvHdaDs6jqT");
 export const COATTAIL_BUILDER_FEE_BPS = 2;
+/** The hosted sandbox's stop keeper (the server fires reached stops as this wallet; see lib/server/sandbox.ts). */
+export const SANDBOX_KEEPER = new PublicKey("F4iQzQxjL7H2VxKNsXW3gyg7uKjbRYVwN3YdJPZUxCHK");
 
 export const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 export const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");

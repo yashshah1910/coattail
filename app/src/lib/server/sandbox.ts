@@ -15,16 +15,16 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 
-import { address, getTransactionDecoder } from "@solana/kit";
+import { address, getTransactionDecoder, lamports } from "@solana/kit";
 import { PublicKey, Transaction, VersionedTransaction } from "@solana/web3.js";
 import bs58 from "bs58";
 import { Clock, FailedTransactionMetadata, LiteSVM, type TransactionMetadata } from "litesvm";
 
-import { PROGRAM_ID } from "@/config";
+import { PROGRAM_ID, SANDBOX_KEEPER } from "@/config";
 import { HAWKEYE_DISCRIMINATORS, decodeAssetView, hawkeyeIx } from "@/lib/phoenix";
 import { decodeVault, type Vault } from "@/lib/vault";
 
-import { computeBudgetIx, findTradeBudget, tradeBudgetUsed, tradeIx } from "@/lib/coattail";
+import { computeBudgetIx, findTradeBudget, parseStop, tradeBudgetUsed, tradeIx, triggerStopIx } from "@/lib/coattail";
 
 import { priceMoveInstructions, splineShiftInstructions } from "./sandboxPrice";
 
@@ -104,6 +104,41 @@ function priceMoveTxs(s: Session, bps: number, at: { ticks: bigint; vault: Vault
   });
 }
 
+// SANDBOX_KEEPER is a wallet that is neither the caller nor a follower, standing in for the bot that
+// watches stops on mainnet (scripts/keeper.ts). Signatures aren't checked, so it holds no key here.
+const STOP_ACCOUNT_SIZE = 50;
+
+/** A "keeper" entry: fire every reached stop, through Flight first as the app does. */
+function keeperTxs(s: Session): string[] {
+  s.svm.setAccount({
+    address: address(SANDBOX_KEEPER.toBase58()),
+    data: new Uint8Array(),
+    executable: false,
+    lamports: lamports(1_000_000_000n),
+    programAddress: address("11111111111111111111111111111111"),
+    space: 0n,
+  });
+  const out: string[] = [];
+  for (const a of s.svm.getProgramAccounts(address(PROGRAM_ID.toBase58()))) {
+    if (a.data.length !== STOP_ACCOUNT_SIZE || !parseStop(a.data as Uint8Array)) continue;
+    const vaultKey = new PublicKey((a.data as Uint8Array).subarray(8, 40));
+    const acct = s.svm.getAccount(address(vaultKey.toBase58()));
+    if (!acct.exists) continue;
+    const vault = decodeVault(vaultKey, Buffer.from(acct.data));
+    for (const viaFlight of [true, false]) {
+      const tx = new Transaction().add(computeBudgetIx(1_400_000), triggerStopIx(vault, SANDBOX_KEEPER, { viaFlight }));
+      tx.feePayer = SANDBOX_KEEPER;
+      tx.recentBlockhash = s.svm.latestBlockhash();
+      const raw = tx.serialize({ requireAllSignatures: false, verifySignatures: false });
+      if (!(s.svm.simulateTransaction(getTransactionDecoder().decode(raw)) instanceof FailedTransactionMetadata)) {
+        out.push(raw.toString("base64"));
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 function execute(s: Session, entry: string): Record {
   const parsed = parseEntry(entry);
   const index = s.records.length;
@@ -117,7 +152,15 @@ function execute(s: Session, entry: string): Record {
   const warp = /^warp:(\d+)$/.exec(parsed.raw);
   const quote = /^quote:(\d+)$/.exec(parsed.raw);
   let raw = parsed.raw;
-  if (quote) {
+  if (parsed.raw === "keeper") {
+    const txs = keeperTxs(s);
+    if (!txs.length) return { signature: "", raw: "", keys: [], ok: false, logs: ["No stop has been reached."], err: "NoStop", slot: s.slot, blockTime: s.time, unitsConsumed: 0 };
+    for (const t of txs.slice(0, -1)) {
+      s.svm.sendTransaction(getTransactionDecoder().decode(Buffer.from(t, "base64")));
+      s.svm.expireBlockhash();
+    }
+    raw = txs[txs.length - 1];
+  } else if (quote) {
     // Every market maker re-centres its quotes on this price (ticks), without any oracle report.
     const { vault } = markTicks(s);
     const tx = new Transaction().add(...splineShiftInstructions(s.svm, vault.phoenix.spline, () => BigInt(quote[1])));
@@ -417,8 +460,18 @@ export function sandboxAnswer(txs: string[], call: Call): SandboxAnswer {
       const rec = execute(fork, entry);
       if (!rec.ok) return { error: { code: -32002, message: "The price move failed.", data: { logs: rec.logs } } };
       fork.records.push(rec);
-      cache.set(createHash("sha256").update([...txs, entry].join(",")).digest("hex"), fork);
-      return { result: { signature: rec.signature, entry: `move:${bps}` } };
+      // The keeper watches every price: once the move reaches a vault's stop, it fires it.
+      const stamp = entry.slice(0, entry.indexOf(":"));
+      const kept = execute(fork, `${stamp}:keeper`);
+      const entries = [entry];
+      if (kept.ok) {
+        fork.records.push(kept);
+        entries.push(`${stamp}:keeper`);
+      }
+      cache.set(createHash("sha256").update([...txs, ...entries].join(",")).digest("hex"), fork);
+      return {
+        result: { signature: rec.signature, entry: `move:${bps}`, entries: entries.map((e) => e.slice(e.indexOf(":") + 1)), stopFired: kept.ok ? kept.signature : null },
+      };
     }
     case "sandbox_selfDeal": {
       // The caller trades the vault against "their own" quotes: before each buy, the market makers

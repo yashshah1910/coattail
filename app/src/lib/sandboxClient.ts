@@ -45,15 +45,26 @@ export async function skipTime(secs: number): Promise<string | null> {
 }
 
 async function action(method: string, params: unknown[]): Promise<string | null> {
+  return (await sandboxAction(method, params)).error;
+}
+
+type ActionResult = { error: string | null; stopFired: string | null };
+
+async function sandboxAction(method: string, params: unknown[]): Promise<ActionResult> {
   const res = await fetch("/api/rpc", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ sandbox: sandboxTxs(), call: { jsonrpc: "2.0", id: 1, method, params } }),
   });
-  const body = (await res.json().catch(() => null)) as { result?: { entry?: string }; error?: { message?: string } } | null;
-  if (!body?.result?.entry) return body?.error?.message ?? "That didn't work. Try again.";
-  save([...sandboxTxs(), `${Math.floor(Date.now() / 1000)}:${body.result.entry}`]);
-  return null;
+  const body = (await res.json().catch(() => null)) as
+    | { result?: { entry?: string; entries?: string[]; stopFired?: string | null }; error?: { message?: string } }
+    | null;
+  if (!body?.result?.entry) return { error: body?.error?.message ?? "That didn't work. Try again.", stopFired: null };
+  const stamp = Math.floor(Date.now() / 1000);
+  save([...sandboxTxs(), ...(body.result.entries ?? [body.result.entry]).map((e) => `${stamp}:${e}`)]);
+  const stopFired = body.result.stopFired ?? null;
+  if (stopFired) notifyAlerts(stopFired);
+  return { error: null, stopFired };
 }
 
 export type SelfDealResult = { rounds: number; stopped: string | null; usedUsd: number };
@@ -88,8 +99,8 @@ type RpcCall = { method?: string; params?: unknown[] };
  * Move SOL's price in this browser's sandbox by `bps` (500 = +5%): Phoenix's oracles report the new
  * price and the market makers re-centre their quotes on it. Returns an error message on failure.
  */
-export async function movePrice(bps: number): Promise<string | null> {
-  return action("sandbox_movePrice", [bps]);
+export async function movePrice(bps: number): Promise<ActionResult> {
+  return sandboxAction("sandbox_movePrice", [bps]);
 }
 
 // ---------- Telegram alerts ----------

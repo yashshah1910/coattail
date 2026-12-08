@@ -43,7 +43,7 @@ const STEPS: { title: string; href: string; link: string; doThis: string; see: s
     href: `${VAULT}/caller?as=caller`,
     link: "Caller console",
     doThis: "Under Stop-loss, press Use (5% below the mark) and Set the stop. Then open the vault as the follower and press −5% in the banner twice.",
-    see: "The vault page shows the stop has been reached, and Fire the stop closes the caller's whole position: you did it, as a follower, without the caller.",
+    see: "As SOL falls through the stop, Coattail's keeper fires it: the caller's whole position closes at one price for everyone, and Activity shows who sent it. Nobody needed the caller. If a stop is reached with no keeper watching, Fire the stop lets any follower do it.",
   },
   {
     title: "Try to cheat",
