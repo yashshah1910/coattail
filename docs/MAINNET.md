@@ -26,8 +26,9 @@ What has to be true before Coattail holds real money, in the order it would be d
 - [x] Coattail's Flight builder (`J3uS…MqR`, 2 bps) registered against Phoenix's real Flight program on a mainnet fork, and vault orders through it are tested (`builder_fee_goes_to_coattail_through_flight`).
 - [x] Full launch rehearsed on a mainnet fork with `app/scripts/mainnet.ts`, which simulates every step before it sends: deploy, onboard the builder and vault, register the builder, create the vault, deposit the caller's stake, buy through Flight, set a stop, sell.
 - [x] A stop keeper, `app/scripts/keeper.ts`: finds every reached stop and fires it (Flight first, then direct). Rehearsed on the mainnet fork: it found a reached stop and closed the vault's position.
-- [ ] Run the keeper on mainnet from more than one place; anyone else can run one too.
-- [ ] Run that script against mainnet: about 2.3 SOL (almost all of it recoverable rent, with a size-optimised build) and a 5 USDC caller stake.
+- [x] A keeper watching the mainnet vault's stop.
+- [ ] Run the keeper from more than one place, on a server rather than a laptop; anyone else can run one too.
+- [x] Launched on mainnet with that script (8 Dec 2026): program [`7JZs…4Cc`](https://solscan.io/account/7JZsEEpHFbjE6RpmwcWzoucuL6vuhP9h72VfM5WAJ4Cc), vault #1 [`FMvx…shs`](https://solscan.io/account/FMvxum22zhFgUWZiD7QHLF1gSiujs6eM3G3nRJ5toshs) with the caller's 5 USDC stake, builder registered in Flight at 2 bps, first trade through Flight and a stop at $57. Phoenix's onboarding API accepted the vault's program address on mainnet.
 - [ ] Agreement on account layout stability, or a release channel to hear about Phoenix upgrades before they ship. Coattail checks discriminators and asset ids before reading fixed offsets, so a layout change makes trades fail rather than misread, but vaults would be stuck until Coattail is updated.
 - [ ] Mainnet market list: start with SOL-PERP only; add markets one at a time after checking their tick sizes and liquidity inside the price bands.
 

@@ -30,7 +30,9 @@ check "Solana keypair array"     '\[([0-9]{1,3}, ?){63}[0-9]{1,3}\]'
 # The demo's recorded chain data is full of transaction and wallet signatures, which are the same
 # length as secret keys; only this check skips those two generated files. The others still apply.
 added_no_snapshot=$(git diff --cached -U0 --diff-filter=ACM -- . ':(exclude).githooks/pre-commit' ':(exclude)**/package-lock.json' ':(exclude)Cargo.lock' ':(exclude)app/src/snapshot/rpc.json' ':(exclude)app/src/snapshot/social.json' | grep -E '^\+' | grep -vE '^\+\+\+' || true)
-if echo "$added_no_snapshot" | grep -Eq -- '[1-9A-HJ-NP-Za-km-z]{80,90}'; then
+# A transaction signature inside an explorer link (".../tx/<signature>") is public, so it is
+# removed before the check; any other base58 string of that length still blocks the commit.
+if echo "$added_no_snapshot" | sed -E 's#/tx/[1-9A-HJ-NP-Za-km-z]{80,90}#/tx/SIG#g' | grep -Eq -- '[1-9A-HJ-NP-Za-km-z]{80,90}'; then
   echo "blocked: possible base58 secret key in staged changes"; fail=1
 fi
 check "API key"                  '(sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})'
