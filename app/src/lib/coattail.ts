@@ -432,6 +432,8 @@ export function tradeIx(v: VaultKeys, t: TradeArgs, arenas = DEFAULT_ARENAS, pro
       // Read by the program: nothing before the trade in this transaction may move the mark.
       ro(INSTRUCTIONS_SYSVAR_ID),
       w(findMonthlyBudget(v.address, programId)),
+      // A trade that leaves the stop nothing to protect clears it.
+      w(findStop(v.address, programId)),
       ...arenaMetas(arenas),
       ...(t.viaFlight ? flightMetas() : []),
     ],
@@ -448,8 +450,17 @@ export function setStopIx(v: VaultKeys, triggerPriceTicks: bigint, below: boolea
   });
 }
 
-/** Anyone fires a reached stop: one reduce-only order closes the vault's position. */
-export function triggerStopIx(v: VaultKeys, keeper: PublicKey, opts: { viaFlight?: boolean } = {}, arenas = DEFAULT_ARENAS, programId = PROGRAM_ID) {
+/**
+ * Anyone fires a reached stop: one reduce-only order closes the vault's position, or at most
+ * `maxBaseLots` of it (0 = all), so a large position can close in pieces.
+ */
+export function triggerStopIx(
+  v: VaultKeys,
+  keeper: PublicKey,
+  opts: { viaFlight?: boolean; maxBaseLots?: bigint } = {},
+  arenas = DEFAULT_ARENAS,
+  programId = PROGRAM_ID,
+) {
   return new TransactionInstruction({
     programId,
     keys: [
@@ -471,7 +482,7 @@ export function triggerStopIx(v: VaultKeys, keeper: PublicKey, opts: { viaFlight
       ...arenaMetas(arenas),
       ...(opts.viaFlight ? flightMetas() : []),
     ],
-    data: counts(disc("trigger_stop"), arenas).toBuffer(),
+    data: counts(disc("trigger_stop").u64(opts.maxBaseLots ?? 0n), arenas).toBuffer(),
   });
 }
 

@@ -3,6 +3,7 @@
  * Anyone can run one (trigger_stop is permissionless; the keeper only pays the transaction fee), so
  * followers don't depend on the caller, or on Coattail, being online. Orders go through Phoenix
  * Flight first, like the app's, and fall back to the direct route only when Phoenix refuses that one.
+ * A position too big for one order closes in pieces.
  *
  * Usage (from app/), with RPC_URL set:
  *   KEEPER_KEY=path/to/keypair.json npx jiti scripts/keeper.ts [--send] [--once] [--every 5]
@@ -19,6 +20,7 @@ import { fetchLiveState, ticksToUsd } from "../src/lib/phoenix";
 import { fetchVault } from "../src/lib/vault";
 
 const STOP_ACCOUNT_SIZE = 50;
+const STOP_NOT_TRIGGERED = 6027;
 const args = process.argv.slice(2);
 const SEND = args.includes("--send");
 const ONCE = args.includes("--once");
@@ -59,11 +61,21 @@ async function sweep() {
     if (!live.asset || !stopReached(stop, live.asset.baseLots, live.asset.markPriceTicks)) continue;
     const m = marketParamsFor(vault.phoenix.market);
     const label = `vault ${vault.address.toBase58()}: stop $${ticksToUsd(stop.triggerPriceTicks, m)} reached at $${ticksToUsd(live.asset.markPriceTicks, m)}`;
-    let r = await fire(triggerStopIx(vault, keeper.publicKey, { viaFlight: true }));
-    // Coattail's own errors (6000-6099) fail the same way on the direct route; a Phoenix refusal of
-    // the Flight route (e.g. collateral held after a deposit) doesn't.
-    if (!r.ok && r.code !== null && (r.code < 6000 || r.code >= 6100)) r = await fire(triggerStopIx(vault, keeper.publicKey));
-    if (r.ok) console.log(`${label}: fired ${r.sig === "simulated" ? "(simulated; pass --send)" : `https://solscan.io/tx/${r.sig}`}`);
+    // The whole position first; if the caps or the book can't take it in one order, close it in
+    // pieces (a half, a quarter, an eighth), and the next sweep fires again for the rest.
+    const held = live.asset.baseLots < 0n ? -live.asset.baseLots : live.asset.baseLots;
+    let r: Awaited<ReturnType<typeof fire>> = { ok: false, code: null, logs: [] };
+    let piece = 0n;
+    for (const maxBaseLots of [0n, held / 2n, held / 4n, held / 8n]) {
+      if (maxBaseLots === 0n && piece !== 0n) break;
+      piece = maxBaseLots || held;
+      r = await fire(triggerStopIx(vault, keeper.publicKey, { viaFlight: true, maxBaseLots }));
+      // Coattail's own errors (6000-6099) fail the same way on the direct route; a Phoenix refusal
+      // of the Flight route (e.g. collateral held after a deposit) doesn't.
+      if (!r.ok && r.code !== null && (r.code < 6000 || r.code >= 6100)) r = await fire(triggerStopIx(vault, keeper.publicKey, { maxBaseLots }));
+      if (r.ok || r.code === STOP_NOT_TRIGGERED) break;
+    }
+    if (r.ok) console.log(`${label}: fired for ${piece === held ? "the whole position" : `${piece} of ${held} lots`} ${r.sig === "simulated" ? "(simulated; pass --send)" : `https://solscan.io/tx/${r.sig}`}`);
     else console.log(`${label}: not fired (${r.code ?? "?"})\n  ${r.logs.filter((l) => /log:|failed/.test(l)).slice(-3).join("\n  ")}`);
   }
 }

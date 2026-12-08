@@ -101,7 +101,14 @@ export function CallerStopPanel({ vault, live, market, onDone }: { vault: Vault;
         {stop === undefined ? "Reading the stop…" : stop ? <>Stop at {describeStop(stop, market)}.</> : "No stop set."}
       </p>
       {pos === 0n ? (
-        <p className="mt-3 text-sm leading-relaxed text-ink-2">Open a position first; a stop closes it.</p>
+        <div className="mt-3 space-y-3">
+          <p className="text-sm leading-relaxed text-ink-2">Open a position first; a stop closes it. Closing a position clears its stop.</p>
+          {stop ? (
+            <Button type="button" variant="quiet" onClick={() => void send(0n)} disabled={tx.kind === "pending"}>
+              Remove the stop
+            </Button>
+          ) : null}
+        </div>
       ) : (
         <form
           className="mt-4 space-y-4"
@@ -172,7 +179,16 @@ export function StopNotice({ vault, live, onDone }: { vault: Vault; live: LiveSt
     setTx({ kind: "pending", message: "Approve the transaction in your wallet." });
     try {
       const { signature } = await sendVaultOrder(connection, wallet, (viaFlight) => triggerStopIx(vault, keeper, { viaFlight }));
-      setTx({ kind: "done", message: "Stop fired: the vault's position is closed, at one price for everyone.", signature });
+      // A stop that couldn't close everything stays set; say so rather than claim the vault is flat.
+      const after = await connection.getAccountInfo(findStop(vault.address)).catch(() => null);
+      const partial = !!parseStop(after ? new Uint8Array(after.data) : null);
+      setTx({
+        kind: "done",
+        message: partial
+          ? "Stop fired: part of the position closed, at one price for everyone. The book couldn't take the rest yet; the stop stays and can be fired again."
+          : "Stop fired: the vault's position is closed, at one price for everyone.",
+        signature,
+      });
       setKey((k) => k + 1);
       onDone();
     } catch (err) {

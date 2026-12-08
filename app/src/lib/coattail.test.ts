@@ -166,8 +166,8 @@ describe("instruction encoding", () => {
     expect(ix.data.readBigUInt64LE(9)).toBe(1000n);
     expect(ix.data.readBigUInt64LE(17)).toBe(15100n);
     expect(ix.data[25]).toBe(1);
-    // 10 named accounts + the trade budget, system program, instructions sysvar, 30-day budget + 2 arena accounts.
-    expect(ix.keys).toHaveLength(14 + 2);
+    // 10 named accounts + the trade budget, system program, instructions sysvar, 30-day budget, stop + 2 arena accounts.
+    expect(ix.keys).toHaveLength(15 + 2);
     // The instructions sysvar, which the program reads to make sure the trade runs alone.
     expect(ix.keys[12].pubkey.toBase58()).toBe("Sysvar1nstructions1111111111111111111111111");
     expect(ix.keys[0]).toMatchObject({ isSigner: true, isWritable: true });
@@ -175,21 +175,23 @@ describe("instruction encoding", () => {
     expect(ix.keys[8].pubkey.equals(v.phoenix.market)).toBe(true);
     expect(ix.keys[10].pubkey.equals(findTradeBudget(v.address))).toBe(true);
     expect(ix.keys[13]).toMatchObject({ pubkey: findMonthlyBudget(v.address), isWritable: true });
+    // The stop, which a trade that leaves it nothing to protect clears.
+    expect(ix.keys[14]).toMatchObject({ pubkey: findStop(v.address), isWritable: true });
   });
 
   it("trade through Flight: the five Flight accounts follow the arenas, Coattail's builder fixed", () => {
     const v = decodeVault(findVaultAddress(key(), 1n), vaultBytes(key(), config(), 0));
     const ix = tradeIx(v, { signer: v.caller, side: 0, baseLots: 10n, limitPriceTicks: 15100n, reduceOnly: false, viaFlight: true });
-    expect(ix.keys).toHaveLength(14 + 2 + 5);
-    expect(ix.keys[16].pubkey.toBase58()).toBe("F1ightu9cujFYo34k9CabifLrJT8qzfDVM2Q7BqhJn2W");
-    expect(ix.keys[18].pubkey.equals(COATTAIL_BUILDER)).toBe(true);
+    expect(ix.keys).toHaveLength(15 + 2 + 5);
+    expect(ix.keys[17].pubkey.toBase58()).toBe("F1ightu9cujFYo34k9CabifLrJT8qzfDVM2Q7BqhJn2W");
+    expect(ix.keys[19].pubkey.equals(COATTAIL_BUILDER)).toBe(true);
     // Flight pays the fee into the builder's Phoenix trader account: PDA ["trader", builder, [0, 0]].
-    expect(ix.keys[19]).toMatchObject({ pubkey: findTraderAccount(COATTAIL_BUILDER), isWritable: true });
+    expect(ix.keys[20]).toMatchObject({ pubkey: findTraderAccount(COATTAIL_BUILDER), isWritable: true });
     const p = PublicKey.findProgramAddressSync(
       [new PublicKey("EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih").toBuffer(), COATTAIL_BUILDER.toBuffer(), Buffer.from("builder_state")],
       new PublicKey("F1ightu9cujFYo34k9CabifLrJT8qzfDVM2Q7BqhJn2W"),
     )[0];
-    expect(ix.keys[20].pubkey.equals(p)).toBe(true);
+    expect(ix.keys[21].pubkey.equals(p)).toBe(true);
   });
 
   it("set_stop and trigger_stop: stop PDA, price and side; anyone signs the trigger", () => {
@@ -205,6 +207,9 @@ describe("instruction encoding", () => {
     expect(fire.keys[0]).toMatchObject({ pubkey: keeper, isSigner: true });
     expect(fire.keys[2].pubkey.equals(findStop(v.address))).toBe(true);
     expect(fire.keys).toHaveLength(15 + 2);
+    // Size limit (0 = the whole position), then the arena counts.
+    expect(fire.data.readBigUInt64LE(8)).toBe(0n);
+    expect(triggerStopIx(v, keeper, { maxBaseLots: 400n }).data.readBigUInt64LE(8)).toBe(400n);
   });
 
   it("stop decoding and when it is reached", () => {
