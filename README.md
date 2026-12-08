@@ -34,9 +34,9 @@ The first two are the big ones, and they're what Coattail's program is for. **We
 | 💸 **Your money stays yours** | The program can trade the vault's Phoenix account. It can only send money back to depositors. Withdraw your share whenever the market can take your slice. |
 | 🔒 **Rules in code** | Leverage cap, price band, a cap on what bad fills can cost, the caller's own stake. Fixed when the vault is created; the program has no admin instruction. |
 | 🧾 **One account, one fill** | The vault has one Phoenix trader account. Each trade is one order for everyone, so the caller and every follower get the same price in the same slot. |
-| 🛑 **A stop that doesn't need the caller** | The caller sets a stop price; once Phoenix's mark reaches it, anyone can close the whole position (a follower, the app, or the open-source keeper that watches every vault's stop), under the same band and limits. A caller who goes quiet mid-crash can't leave followers holding it. Once set, the caller can only move it closer to the mark, never loosen or remove it, and can't set one the mark has already passed; it has its own reserve on the cost cap, and a large position closes in pieces. It clears when its position closes. |
-| 💰 **How Coattail earns** | 2 bps on each vault order, through Phoenix's builder codes (Flight). The receiver is fixed in the program, so a caller can't pay themselves on the vault's volume; withdrawals never pay it. The fee is collected on orders routed through Flight, which the app and the keeper do; the program doesn't force it, so trading never depends on Flight (right after a deposit Phoenix holds collateral moves, and orders go straight to Phoenix without the fee). The rate is what Coattail's builder registered with Phoenix. |
-| 💬 **Where callers already are** | A follow link for X (a Solana Blink, which unfurls on X once registered with Dialect) and a [Telegram bot](https://t.me/CoattailVaultsBot) that shows a vault's rules and numbers, and posts each trade, exit notice and closing to a follower's chat or the caller's group (in the hosted demo, the trades you make in your browser). |
+| 🛑 **A stop that doesn't need the caller** | The caller sets a stop; once Phoenix's mark reaches it, anyone can close the whole position, and an open-source keeper does it automatically. A caller who goes quiet mid-crash can't leave followers holding it, and while the position is open they can only tighten it. |
+| 💰 **How Coattail earns** | 2 bps on each vault order, through Phoenix's builder codes (Flight). The fee can only go to Coattail's builder, fixed in the program, so a caller can't pay themselves on the vault's volume; withdrawals never pay it. |
+| 💬 **Where callers already are** | A follow link for X (a Solana Blink) and a [Telegram bot](https://t.me/CoattailVaultsBot) that shows a vault's rules and numbers, and posts each trade, stop, exit notice and closing to a follower's chat or the caller's group. |
 
 ## Try it in 5 minutes
 
@@ -46,9 +46,10 @@ The hosted demo is a **sandbox**: every deposit, trade and withdrawal runs the r
 2. **[Trade as the caller](https://coattail-seven.vercel.app/vault/EK3WdEeSpW13L1UdS6nSgZ8TB3N69dV7RbtjA5C7Hkgx/caller?as=caller)**: buy 1 SOL, then try 400 SOL and watch it get refused.
 3. Press **+5%** in the banner to move SOL, then **withdraw** and see your profit paid out (1,000 in, about 1,053 back).
 4. Press **Try to drain the vault** in the caller console and watch the program stop a dishonest caller.
-5. In the caller console, **set a stop** at $62. Back on the vault page as the follower, press **−5%**: SOL falls through the stop and the sandbox's keeper fires it, closing the caller's position with nobody's help. (If no keeper is watching, any follower can press **Fire the stop**.)
+5. In the caller console, **set a stop** with **Use … (5% below the mark)**. Back on the vault page as the follower, press **−5%** (twice if you moved SOL up in step 3): SOL falls through the stop and the sandbox's keeper fires it, closing the caller's position with nobody's help.
 6. Announce an exit, press **+24h**, and close the vault for good.
-7. Press **Get alerts in Telegram** on the vault page first, and each of those steps arrives as a message.
+
+Press **Get alerts in Telegram** on the vault page before you start, and each step arrives as a message.
 
 Or follow the guided [**five-minute tour**](https://coattail-seven.vercel.app/tour).
 
@@ -89,7 +90,7 @@ Each rule has its own on-chain error, so a broken rule reverts the whole transac
 |---|---|---|---|---|
 | Who holds the money | A program; the caller can only trade | Your wallet, with a key the bot holds | The vault | The vault program |
 | Your fill | The caller's own order | A later, separate order | Same account | Same account |
-| Limits checked on every trade | Band, leverage, 24h cost cap | None | Exchange margin | Exchange margin |
+| Limits checked on every trade | Band, leverage, 24h and 30-day cost caps | None | Exchange margin | Exchange margin |
 | Trader's own money in it | 5–50%, enforced | None | ≥5% | Not required |
 | Getting out | Whenever the book can take your slice | Close each copy yourself | 1-day lockup | Redeem period (7 days default) |
 
@@ -125,6 +126,7 @@ More: [**docs/HOW-IT-WORKS.md**](docs/HOW-IT-WORKS.md), covering trade checks, w
 - 🪞 **A stake can be hedged.** The caller's stake is locked, but they could take the opposite position in another account. Their results are still public; their incentives just aren't guaranteed.
 - 🏛️ **Not on mainnet yet.** Each vault's Phoenix account is onboarded through Phoenix's onboarding API, which accepts the vault's program address; the whole launch was rehearsed on a mainnet fork, not run on mainnet ([plan](docs/MAINNET.md#3-phoenix)).
 - 👥 **No users yet.** It hasn't been put in front of real callers.
+- 💰 **The builder fee is opt-in at the program level.** The app and keeper route vault orders through Flight, but the program doesn't require it, so trading never depends on Flight; right after a deposit Phoenix briefly holds collateral moves and orders go straight to Phoenix without the fee. The 2 bps rate is what Coattail's builder registered with Phoenix.
 - 📉 **Stop-loss, but no take-profit, and only the caller sets it.** Followers can fire a reached stop but can't set their own; their protection beyond that is withdrawing. A stop closes at the band edge, not at its price, and its reserve is finite: a very large, leveraged position in a thin book may take several pieces over time. It protects against an absent caller; a dishonest one who has already spent the cost caps trading against their own quotes can leave it too little to close.
 - 📏 **Vault size follows the caller's stake.** At a 10% minimum stake, a caller with $1,000 in can take about $10,000 from followers. That is the point of skin in the game, and also a ceiling on growth.
 
@@ -133,7 +135,8 @@ More: [**docs/HOW-IT-WORKS.md**](docs/HOW-IT-WORKS.md), covering trade checks, w
 - **Program:** Anchor 1.2 (Rust), calling Phoenix directly. Program ID `7JZsEEpHFbjE6RpmwcWzoucuL6vuhP9h72VfM5WAJ4Cc` (on a mainnet fork; not on mainnet yet).
 - **Tests:** 21 unit and 30 integration tests that load Phoenix's real mainnet programs, run in CI ([what's tested](docs/TESTING.md)).
 - **App:** Next.js 16, React 19, Tailwind 4, Solana wallet adapter.
-- **Demo:** LiteSVM running inside Vercel, replaying each visitor's transactions.
+- **Demo:** LiteSVM running inside Vercel, replaying each visitor's transactions; the server also plays the stop keeper.
+- **Keeper:** `app/scripts/keeper.ts` fires reached stops on a real network; anyone can run one.
 - **AI:** Claude Sonnet 5.5 answers questions about a vault; Haiku 5.5 turns plain-English orders into the order form.
 
 ## Run it yourself
@@ -149,9 +152,11 @@ Details in [**docs/DEVELOPMENT.md**](docs/DEVELOPMENT.md): fork setup, demo comm
 ## Repository
 
 ```
-programs/coattail/   The Anchor program: vault, trade checks, withdrawals, wind-down
+programs/coattail/   The Anchor program: vault, trade checks, stop-loss, withdrawals, wind-down
 tests/               Integration tests against Phoenix's mainnet programs (LiteSVM)
 app/                 Next.js app, sandbox server, Telegram bot, AI helpers
+app/scripts/         Stop keeper, mainnet launch script, sandbox builders
+research/late-copy/  What copying a trade late costs, from Phoenix's public fills
 docs/                How it works, security model, testing, development, mainnet plan
 ```
 

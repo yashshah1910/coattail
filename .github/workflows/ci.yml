@@ -41,7 +41,7 @@ jobs:
             sh -c "$(curl -sSfL https://release.anza.xyz/v4.4.2/install)"
           fi
           echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
-      # Builds the program, downloads Phoenix's Eternal, Ember and Hawkeye binaries from mainnet
+      # Builds the program, downloads Phoenix's Eternal, Ember, Hawkeye and Flight binaries from mainnet
       # (cached above) and runs every vault flow against them. Fails if the binaries are missing.
       # The Phoenix test harness skips its mainnet download when CI=true, so unset it for this step.
       - name: Build and run integration tests
