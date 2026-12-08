@@ -405,6 +405,7 @@ impl VaultKeys {
             AccountMeta::new_readonly(pk(SYSTEM), false),
             AccountMeta::new_readonly(pk("Sysvar1nstructions1111111111111111111111111"), false),
             AccountMeta::new(self.monthly_budget(), false),
+            AccountMeta::new(self.stop(), false),
         ];
         accounts.extend(self.arenas());
         Instruction { program_id: self.program, accounts, data }
@@ -433,7 +434,13 @@ impl VaultKeys {
 
     /// Anyone may send this; it closes the position if the stop has been reached.
     pub fn trigger_stop(&self, keeper: Pubkey) -> Instruction {
+        self.trigger_stop_part(keeper, 0)
+    }
+
+    /// Fires the stop for at most `max_base_lots` (0 = the whole position).
+    pub fn trigger_stop_part(&self, keeper: Pubkey, max_base_lots: u64) -> Instruction {
         let mut data = disc("trigger_stop").to_vec();
+        data.extend_from_slice(&max_base_lots.to_le_bytes());
         data.extend_from_slice(&self.counts());
         let mut accounts = vec![
             AccountMeta::new(keeper, true),

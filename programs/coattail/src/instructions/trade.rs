@@ -61,6 +61,11 @@ pub struct Trade<'info> {
         bump,
     )]
     pub monthly: Box<Account<'info, MonthlyBudget>>,
+    /// CHECK: the vault's stop (PDA ["stop", vault]), which may not exist yet. A trade that leaves
+    /// the stop nothing to protect (flat, or on the other side) clears it, so it can't fire on the
+    /// caller's next position.
+    #[account(mut, seeds = [b"stop", vault.key().as_ref()], bump)]
+    pub stop: UncheckedAccount<'info>,
 }
 
 /// Everything one vault order needs, for both the caller's trades and a triggered stop.
@@ -268,7 +273,23 @@ pub fn trade_handler<'info>(
         monthly_bump: ctx.bumps.monthly,
         flight,
     };
-    place(order, side, base_lots, limit_price_ticks, reduce_only, false)?;
+    let placed = place(order, side, base_lots, limit_price_ticks, reduce_only, false)?;
+    clear_stale_stop(a.stop.as_ref(), a.vault.key(), placed.post.base_lots)
+}
+
+/// A stop protects the position it was set on: once a trade leaves the vault flat, or on the other
+/// side, the stop is cleared rather than left waiting for the caller's next position.
+fn clear_stale_stop<'info>(stop: &'info AccountInfo<'info>, vault: Pubkey, position_base_lots: i64) -> Result<()> {
+    if stop.owner != &crate::ID || stop.data_is_empty() {
+        return Ok(());
+    }
+    let mut s: Account<StopLoss> = Account::try_from(stop)?;
+    let stale = s.trigger_price_ticks > 0 && if s.below { position_base_lots <= 0 } else { position_base_lots >= 0 };
+    if stale {
+        s.trigger_price_ticks = 0;
+        s.exit(&crate::ID)?;
+        emit!(StopSet { vault, trigger_price_ticks: 0, below: s.below });
+    }
     Ok(())
 }
 
@@ -364,8 +385,9 @@ pub struct TriggerStop<'info> {
 /// at the band edge, under the same band and cost caps as the caller's own trades, except that it may
 /// also use the stop reserve on the 30-day cap, so a caller who used the cap up can't block it. It
 /// works without the caller, so a stop the caller set protects followers even if the caller
-/// disappears. If the book is too thin to close it all, the stop stays and can be fired again.
-pub fn trigger_stop_handler<'info>(ctx: Context<'info, TriggerStop<'info>>, gti_count: u8, atb_count: u8) -> Result<()> {
+/// disappears. `max_base_lots` (0 = all) closes it in pieces; until the vault is flat the stop stays
+/// and can be fired again.
+pub fn trigger_stop_handler<'info>(ctx: Context<'info, TriggerStop<'info>>, max_base_lots: u64, gti_count: u8, atb_count: u8) -> Result<()> {
     let a = ctx.accounts;
     phoenix::require_trade_runs_alone(a.instructions.as_ref())?;
     let (gti, atb, rest) = split_arenas(ctx.remaining_accounts, gti_count, atb_count)?;
@@ -397,7 +419,10 @@ pub fn trigger_stop_handler<'info>(ctx: Context<'info, TriggerStop<'info>>, gti_
     };
     require!(reached, CoattailError::StopNotTriggered);
     let side = if below { SIDE_ASK } else { SIDE_BID };
-    let size = now.base_lots.unsigned_abs();
+    // 0 closes everything. A smaller size lets a keeper close a large position in pieces when one
+    // order would cost more than the caps have left, or when the book is thin.
+    let held = now.base_lots.unsigned_abs();
+    let size = if max_base_lots == 0 { held } else { held.min(max_base_lots) };
 
     let vault_key = a.vault.key();
     let order = Order {

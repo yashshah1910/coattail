@@ -111,8 +111,8 @@ pub mod coattail {
     }
 
     /// Anyone fires a reached stop: one reduce-only order at the band edge closes the position.
-    pub fn trigger_stop<'info>(ctx: Context<'info, TriggerStop<'info>>, gti_count: u8, atb_count: u8) -> Result<()> {
-        instructions::trade::trigger_stop_handler(ctx, gti_count, atb_count)
+    pub fn trigger_stop<'info>(ctx: Context<'info, TriggerStop<'info>>, max_base_lots: u64, gti_count: u8, atb_count: u8) -> Result<()> {
+        instructions::trade::trigger_stop_handler(ctx, max_base_lots, gti_count, atb_count)
     }
 
     /// Caller announces an exit. From now on only position-reducing trades are allowed, and the

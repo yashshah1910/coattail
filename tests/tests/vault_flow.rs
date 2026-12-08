@@ -783,6 +783,62 @@ fn anyone_can_fire_a_reached_stop() {
 }
 
 #[test]
+fn a_stop_is_cleared_when_its_position_closes() {
+    let Some(mut w) = setup() else { return };
+    follower_share_account(&mut w);
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
+    let ten = units_to_lots(&w.ctx, SYMBOL, 10.0);
+    let one = units_to_lots(&w.ctx, SYMBOL, 1.0);
+    let buy = usd_to_ticks(&w.ctx, SYMBOL, 151.0);
+    let sell = usd_to_ticks(&w.ctx, SYMBOL, 149.0);
+    ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, ten, buy, false)], "caller"), "buy");
+    let stop_at = usd_to_ticks(&w.ctx, SYMBOL, 140.0);
+    ok(send(&mut w.ctx, vec![w.keys.set_stop(w.caller, stop_at, true)], "caller"), "set stop");
+
+    // Trimming the long keeps the stop; closing it clears it.
+    ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 1, one, sell, true)], "caller"), "trim");
+    assert_eq!(w.keys.stop_price(&w.ctx), stop_at, "a stop survives a partial close");
+    let rest = ten - one;
+    ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 1, rest, sell, true)], "caller"), "close");
+    assert_eq!(w.keys.stop_price(&w.ctx), 0, "closing the position clears its stop");
+
+    // So once SOL is below the old stop, a new long can't be closed by it.
+    w.ctx.set_mark_price(SYMBOL, 139.0).expect("mark down");
+    w.ctx.maker().place_levels(SYMBOL).expect("liquidity");
+    let buy_low = usd_to_ticks(&w.ctx, SYMBOL, 140.0);
+    ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, one, buy_low, false)], "caller"), "new long");
+    expect_err(send(&mut w.ctx, vec![w.keys.trigger_stop(w.follower)], "follower"), "StopNotTriggered");
+}
+
+#[test]
+fn a_stop_can_close_in_pieces() {
+    let Some(mut w) = setup() else { return };
+    follower_share_account(&mut w);
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
+    let ten = units_to_lots(&w.ctx, SYMBOL, 10.0);
+    let four = units_to_lots(&w.ctx, SYMBOL, 4.0);
+    let buy = usd_to_ticks(&w.ctx, SYMBOL, 151.0);
+    ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, ten, buy, false)], "caller"), "buy");
+    let stop_at = usd_to_ticks(&w.ctx, SYMBOL, 140.0);
+    ok(send(&mut w.ctx, vec![w.keys.set_stop(w.caller, stop_at, true)], "caller"), "set stop");
+    w.ctx.set_mark_price(SYMBOL, 139.0).expect("mark down");
+    let held = |w: &mut World| {
+        let actor = phoenix_actor(w);
+        w.ctx.position(&actor, SYMBOL).map(|p| p.base_lots).unwrap_or(0)
+    };
+
+    ok(send(&mut w.ctx, vec![w.keys.trigger_stop_part(w.follower, four)], "follower"), "first piece");
+    assert_eq!(held(&mut w), (ten - four) as i64, "only the piece closed");
+    assert_eq!(w.keys.stop_price(&w.ctx), stop_at, "the stop stays until the vault is flat");
+    w.ctx.maker().place_levels(SYMBOL).expect("liquidity");
+    ok(send(&mut w.ctx, vec![w.keys.trigger_stop(w.follower)], "follower"), "the rest");
+    assert_eq!(held(&mut w), 0);
+    assert_eq!(w.keys.stop_price(&w.ctx), 0);
+}
+
+#[test]
 fn a_stop_still_closes_after_the_30_day_cap_is_used_up() {
     let Some(mut w) = setup() else { return };
     follower_share_account(&mut w);
