@@ -4,14 +4,20 @@
 
 Coattail is a copy-trading vault for [Phoenix](https://phoenix.trade) perpetual futures on Solana. A trader with a following (the *caller*) runs the vault, and followers deposit USDC. A Solana program holds the money and checks every trade the caller makes.
 
-**[Mainnet app](https://coattail.xyz)** · **[Sandbox demo, no wallet needed](https://sandbox.coattail.xyz)** · [5-minute tour](https://sandbox.coattail.xyz/tour) · [Telegram bot](https://t.me/CoattailVaultsBot) · [How it works](docs/HOW-IT-WORKS.md) · [Security](docs/SECURITY.md)
+[![Mainnet: live](https://img.shields.io/badge/mainnet-live-2563eb)](https://coattail.xyz)
+[![Sandbox: no wallet needed](https://img.shields.io/badge/sandbox-no_wallet_needed-16a34a)](https://sandbox.coattail.xyz)
+[![Solana program](https://img.shields.io/badge/Solana-Anchor_program-9945ff)](https://solscan.io/account/7JZsEEpHFbjE6RpmwcWzoucuL6vuhP9h72VfM5WAJ4Cc)
+[![Phoenix perps](https://img.shields.io/badge/trades_on-Phoenix_perps-f97316)](https://phoenix.trade)
+[![License: MIT](https://img.shields.io/badge/license-MIT-64748b)](LICENSE)
 
-[![CI](https://github.com/yashshah1910/coattail/actions/workflows/ci.yml/badge.svg)](https://github.com/yashshah1910/coattail/actions/workflows/ci.yml)
-![Program tests](https://img.shields.io/badge/program_tests-21_unit_%2B_30_on_Phoenix_mainnet_programs-2ea043)
+| | |
+|---|---|
+| **Mainnet live at** | **[coattail.xyz](https://coattail.xyz)**: real USDC, a capped beta ([details](#live-on-mainnet)) |
+| **Sandbox live at** | **[sandbox.coattail.xyz](https://sandbox.coattail.xyz)**: the same program on a copy of mainnet, no wallet or money needed ([5-minute tour](https://sandbox.coattail.xyz/tour)) |
 
-> **Status:** built for the Solana Perps and Prediction Markets hackathon (December 2026). [Live on mainnet](#live-on-mainnet) as a capped beta; unaudited. The demo runs the same program on a copy of mainnet, no wallet needed. MIT licensed.
+[Telegram bot](https://t.me/CoattailVaultsBot) · [How it works](docs/HOW-IT-WORKS.md) · [Security](docs/SECURITY.md) · Built for the Solana Perps and Prediction Markets hackathon (December 2026). Unaudited.
 
-![The Coattail home page: one vault order filled once and split across the caller and two followers at the same price](docs/images/home.jpg)
+![Coattail on mainnet: one vault order filled once and split across the caller and two followers at the same price](docs/images/mainnet-home.jpg)
 
 ## The problem
 
@@ -55,11 +61,16 @@ The [sandbox](https://sandbox.coattail.xyz) is a risk-free copy of the app: ever
 
 Or follow the guided [five-minute tour](https://sandbox.coattail.xyz/tour).
 
-| A rule-breaking trade is undone | Draining the vault is capped |
-|---|---|
-| ![The caller's 400 SOL buy passes four checks, fails the leverage check at about 4.4x against a 3x cap, and the whole transaction is reverted](docs/images/trade-refused.jpg) | ![Six buys from the caller's own quotes go through, then the next is refused with TradeBudgetExceeded](docs/images/drain-refused.jpg) |
-| **The stop fires without the caller** | **Followers get out any time** |
-| ![SOL falls through the caller's stop and Coattail's keeper closes the vault's 165 SOL long, shown in the banner and the activity log](docs/images/stop-fired.jpg) | ![A follower withdraws after a 5% move and receives 1,053.08 USDC for a 1,000 USDC deposit](docs/images/withdraw-after-move.jpg) |
+<table>
+  <tr>
+    <th width="50%">A rule-breaking trade is undone</th>
+    <th width="50%">The stop fires without the caller</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/images/trade-refused.jpg" alt="The caller's 400 SOL buy passes four checks, fails the leverage check at about 4.98x against a 3x cap, and the whole transaction is reverted"></td>
+    <td valign="top"><img src="docs/images/stop-fired.jpg" alt="SOL falls through the caller's stop and Coattail's keeper closes the vault's 186.6 SOL long, shown in the banner and the activity log"></td>
+  </tr>
+</table>
 
 ## Live on mainnet
 
@@ -71,6 +82,8 @@ Coattail runs on Solana mainnet as a capped beta at **[coattail.xyz](https://coa
 | Vault #1 | [open in the app](https://coattail.xyz/vault/FMvxum22zhFgUWZiD7QHLF1gSiujs6eM3G3nRJ5toshs) · [`FMvx…oshs`](https://solscan.io/account/FMvxum22zhFgUWZiD7QHLF1gSiujs6eM3G3nRJ5toshs): 3x leverage cap, 1% price band, 10% minimum caller stake, 20% profit share, 24h notice |
 | Its Phoenix account | [`36FW…ctFF`](https://solscan.io/account/36FWHcoqeQFzyCo2HVngPTn9vyjBsPthAhcr6LA1ctFF), owned by the vault's program address ([onboarded](https://solscan.io/tx/3zHyAZeXJk3JwNicmryCfq18m79vnnF5jwFxm65XyCgkQ4attr2yuqM47uC9ojmkHRv8zgWiuPB1b5HQCFapFdrU) through Phoenix's API) |
 | Coattail's builder | [`J3uS…WMqR`](https://solscan.io/account/J3uSrLcbpHi8CKqyi2vhnNcsCeU4JD6JdBy5RzTsWMqR), 2 bps ([onboarded](https://solscan.io/tx/2eumi5j3qXUgsMawn6gWNdipaSmhEQooch6iaR6Vhu8oqs3MYu98HJ1EA8JyuH4ZoEcyY65SgZHKXAiupQonZX17), [registered in Flight](https://solscan.io/tx/424Nwvxzs5X84a3c1Ft2FmUwLk7aCkCsZxGd3otXyVAHdadbhaPdTeDLWZBJHRTTZdV6d9ZVZPAPWbegZC1kuvmL)) |
+
+![Vault #1 on mainnet at coattail.xyz: long 0.05 SOL at 0.6x leverage with a $57 stop, and its activity read from the chain](docs/images/mainnet-vault.jpg)
 
 The first transactions: [create the vault](https://solscan.io/tx/5J4jeEU53Q6bLBfC6deccMpvUcwQU9e3NnvhMBPsJBmfNJ5cACbhaVknysXZxoZbV4wYCmYMPKDhU2y1mif6VPUg) · [caller deposits 5 USDC](https://solscan.io/tx/3ySHQJB4XR16d8kvYPg2gH6yGQmHeEY6t32jQFhE6L4FvBsWgjTRhHpuAmcWhJFu7TZ2eydm6h1gGauan2c9r4DW) · [first trade, 0.05 SOL through Flight](https://solscan.io/tx/62FDYNBVge9KVNJJZGViAgSxXWpt3QECiZfv2znFmTC5B3abAec9j43Pbmwr6A82R8asdPnsB81hQy1bYjMzz6sD) · [stop set at $57](https://solscan.io/tx/wySqQrMCYCfF2ytpX5y5xMthRnQryVEw1Murds6TSKUywspiVaM6HQmRxsTYmsjSqnMqRgJHH74aWPkEBghDBJ4). A keeper watches the stop.
 
