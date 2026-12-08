@@ -78,6 +78,11 @@ export function CallerStopPanel({ vault, live, market, onDone }: { vault: Vault;
       ? `For a long, set the stop below the mark (${formatUsd(markUsd)}), or it fires straight away.`
       : `For a short, set the stop above the mark (${formatUsd(markUsd)}), or it fires straight away.`;
   const suggestion = markUsd !== null ? Math.round(markUsd * (below ? 0.95 : 1.05) * 100) / 100 : null;
+  // While a stop protects the open position the program only lets it move closer to the mark.
+  const protecting = !!stop && pos !== 0n && stop.below === pos > 0n;
+  const current = protecting && stop ? ticksToUsd(stop.triggerPriceTicks, market) : null;
+  if (!problem && ticks !== null && protecting && stop && (below ? ticks < stop.triggerPriceTicks : ticks > stop.triggerPriceTicks))
+    problem = `Your stop at ${formatUsd(current!)} protects followers, so it can only move closer to the mark, not further away.`;
 
   async function send(trigger: bigint) {
     setTx({ kind: "pending", message: "Approve the transaction in your wallet." });
@@ -95,7 +100,7 @@ export function CallerStopPanel({ vault, live, market, onDone }: { vault: Vault;
   return (
     <Panel
       title="Stop-loss"
-      description="Once the mark reaches your stop, anyone can close the whole position: Coattail's keeper, a follower, or any bot. It works even if you're away, under the same band and limits as your own trades, and it keeps working after the 30-day cost cap is used up."
+      description="Once the mark reaches your stop, anyone can close the whole position: Coattail's keeper, a follower, or any bot. It works even if you're away, under the same band and limits as your own trades, with its own reserve on the 30-day cost cap. Once set, it can only move closer to the mark; it's removed when the position closes."
     >
       <p className="text-sm leading-relaxed">
         {stop === undefined ? "Reading the stop…" : stop ? <>Stop at {describeStop(stop, market)}.</> : "No stop set."}
@@ -149,7 +154,7 @@ export function CallerStopPanel({ vault, live, market, onDone }: { vault: Vault;
             <Button type="submit" className="flex-1" busy={tx.kind === "pending"} disabled={ticks === null || !!problem}>
               {stop ? "Move the stop" : "Set the stop"}
             </Button>
-            {stop ? (
+            {stop && !protecting ? (
               <Button type="button" variant="quiet" onClick={() => void send(0n)} disabled={tx.kind === "pending"}>
                 Remove
               </Button>

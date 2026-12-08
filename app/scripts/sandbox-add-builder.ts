@@ -81,7 +81,7 @@ async function main() {
   }
   report("set a stop at $50 under the long", send([setStopIx(v, 5_000n, true)], v.caller));
   report("fire it while SOL is above $50 (expect StopNotTriggered)", send([triggerStopIx(v, follower)], follower));
-  report("remove the stop", send([setStopIx(v, 0n, true)], v.caller));
+  report("remove it while it protects the long (expect StopCanOnlyTighten)", send([setStopIx(v, 0n, true)], v.caller));
 
   if (!CHECK_ONLY) {
     writeFileSync(FILE, gzipSync(svm.toBytes(), { level: 9 }));

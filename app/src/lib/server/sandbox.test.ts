@@ -33,7 +33,7 @@ function stopThenDrop(triggerTicks: bigint) {
 
 describe("sandbox keeper", () => {
   it("fires a stop once a price move reaches it, and the position closes", () => {
-    const { moved, stop } = stopThenDrop(100_000n); // $1,000: any price is under it
+    const { moved, stop } = stopThenDrop(6_200n); // $62, under the recorded mark (about $64.61); 5% down passes it
     expect(moved.entries).toEqual(["move:-500", "keeper"]);
     expect(moved.stopFired).toBeTypeOf("string");
     expect(stop).toBeNull(); // cleared once the vault is flat

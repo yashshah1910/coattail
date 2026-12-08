@@ -442,11 +442,25 @@ export function tradeIx(v: VaultKeys, t: TradeArgs, arenas = DEFAULT_ARENAS, pro
 }
 
 /** Caller sets the vault's stop (`below` = protects a long), or removes it with a price of 0. */
-export function setStopIx(v: VaultKeys, triggerPriceTicks: bigint, below: boolean, programId = PROGRAM_ID) {
+export function setStopIx(v: VaultKeys, triggerPriceTicks: bigint, below: boolean, arenas = DEFAULT_ARENAS, programId = PROGRAM_ID) {
   return new TransactionInstruction({
     programId,
-    keys: [signer(v.caller, true), ro(v.address), w(findStop(v.address, programId)), ro(SYSTEM_PROGRAM_ID)],
-    data: disc("set_stop").u64(triggerPriceTicks).bool(below).toBuffer(),
+    keys: [
+      signer(v.caller, true),
+      ro(v.address),
+      w(findStop(v.address, programId)),
+      ro(SYSTEM_PROGRAM_ID),
+      // Read through Hawkeye: the stop must protect the open position and not be reached yet.
+      ro(PHOENIX_PROGRAM_ID),
+      ro(PHOENIX_LOG_AUTHORITY),
+      w(PHOENIX_GLOBAL_CONFIG),
+      ro(HAWKEYE_PROGRAM_ID),
+      w(v.traderAccount),
+      w(v.phoenix.perpAssetMap),
+      ro(INSTRUCTIONS_SYSVAR_ID),
+      ...arenaMetas(arenas),
+    ],
+    data: counts(disc("set_stop").u64(triggerPriceTicks).bool(below), arenas).toBuffer(),
   });
 }
 
@@ -530,8 +544,10 @@ export const PROGRAM_ERRORS: { name: string; message: string }[] = [
   { name: "MonthlyBudgetExceeded", message: "This trade would push what fills away from the mark handed to counterparties in the last 30 days past 1% of the vault" },
   { name: "NotAlone", message: "Deposits and withdrawals may only follow compute-budget and token-account setup instructions in their transaction" },
   { name: "InvalidFlightRoute", message: "A Flight route must use Coattail's builder and Flight's own accounts" },
-  { name: "InvalidStop", message: "Set a stop price above zero" },
+  { name: "InvalidStop", message: "A stop must protect the open position: set it below the mark for a long, above it for a short" },
   { name: "StopNotTriggered", message: "The stop hasn't been reached, or there is no position on the side it protects" },
+  { name: "StopAlreadyReached", message: "The mark has already passed that stop price" },
+  { name: "StopCanOnlyTighten", message: "A stop on an open position can only move closer to the mark; it is removed when the position closes" },
 ];
 
 /** Turn a custom program error code (e.g. 0x1773) into a readable message, if it is one of ours. */

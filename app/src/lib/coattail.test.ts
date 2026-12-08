@@ -201,6 +201,10 @@ describe("instruction encoding", () => {
     expect(set.data.readBigUInt64LE(8)).toBe(6_000n);
     expect(set.data[16]).toBe(1);
     expect(set.keys[2]).toMatchObject({ pubkey: findStop(v.address), isWritable: true });
+    // The program reads the position and mark through Hawkeye, so it gets the vault's Phoenix accounts.
+    expect(set.keys[8].pubkey.equals(v.traderAccount)).toBe(true);
+    expect(set.keys[10].pubkey.toBase58()).toBe("Sysvar1nstructions1111111111111111111111111");
+    expect(set.keys).toHaveLength(11 + 2);
     const keeper = key();
     const fire = triggerStopIx(v, keeper);
     expect([...fire.data.subarray(0, 8)]).toEqual(sha("global:trigger_stop"));
