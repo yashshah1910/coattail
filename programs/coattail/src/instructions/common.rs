@@ -228,6 +228,26 @@ pub struct Withdrawn {
 }
 
 #[event]
+pub struct StopSet {
+    pub vault: Pubkey,
+    /// 0 = stop removed.
+    pub trigger_price_ticks: u64,
+    pub below: bool,
+}
+
+#[event]
+pub struct StopTriggered {
+    pub vault: Pubkey,
+    pub trigger_price_ticks: u64,
+    pub mark_price_ticks: u64,
+    pub filled_base_lots: u64,
+    pub position_base_lots: i64,
+    pub equity: i64,
+    /// Whoever sent the transaction.
+    pub keeper: Pubkey,
+}
+
+#[event]
 pub struct Traded {
     pub vault: Pubkey,
     pub side: u8,

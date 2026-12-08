@@ -123,3 +123,18 @@ pub struct MonthlyBudget {
     pub buckets: [u64; crate::math::BUDGET_DAYS],
     pub bump: u8,
 }
+
+/// The vault's stop-loss, set by the caller. Anyone may fire it once the mark reaches the price,
+/// so it protects followers even if the caller is away. Kept apart from the vault so its layout
+/// never changes.
+#[account]
+#[derive(InitSpace)]
+pub struct StopLoss {
+    pub vault: Pubkey,
+    /// Mark price, in Phoenix ticks, at which the stop fires. 0 = no stop.
+    pub trigger_price_ticks: u64,
+    /// True: protects a long, fires when the mark falls to the price. False: protects a short,
+    /// fires when the mark rises to it.
+    pub below: bool,
+    pub bump: u8,
+}

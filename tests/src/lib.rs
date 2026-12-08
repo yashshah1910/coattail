@@ -17,6 +17,52 @@ pub const TOKEN: &str = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 pub const ATA: &str = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 pub const SYSTEM: &str = "11111111111111111111111111111111";
 pub const COMPUTE_BUDGET: &str = "ComputeBudget111111111111111111111111111111";
+pub const FLIGHT: &str = "F1ightu9cujFYo34k9CabifLrJT8qzfDVM2Q7BqhJn2W";
+
+/// The builder key the program is built with for tests (`--features test-builder`): a fixed,
+/// public seed, so tests can register it as a Flight builder. Never used outside tests.
+pub fn test_builder() -> solana_keypair::Keypair {
+    solana_keypair::Keypair::new_from_array([7u8; 32])
+}
+
+pub fn flight_global_state() -> Pubkey {
+    Pubkey::find_program_address(&[pk(PHOENIX).as_ref(), b"global_state"], &pk(FLIGHT)).0
+}
+
+pub fn flight_builder_state(builder: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[pk(PHOENIX).as_ref(), builder.as_ref(), b"builder_state"], &pk(FLIGHT)).0
+}
+
+/// Flight `register_builder`: the builder signs; fees accrue on its Phoenix trader account.
+pub fn register_builder_ix(builder: Pubkey, builder_trader: Pubkey, fee_bps: u64) -> Instruction {
+    let mut data = disc("register_builder").to_vec();
+    data.push(0); // trader pda index
+    data.push(0); // subaccount index (cross margin)
+    data.extend_from_slice(&fee_bps.to_le_bytes());
+    Instruction {
+        program_id: pk(FLIGHT),
+        accounts: vec![
+            AccountMeta::new_readonly(flight_global_state(), false),
+            AccountMeta::new_readonly(pk(PHOENIX), false),
+            AccountMeta::new(builder, true),
+            AccountMeta::new(builder_trader, false),
+            AccountMeta::new(flight_builder_state(&builder), false),
+            AccountMeta::new_readonly(pk(SYSTEM), false),
+        ],
+        data,
+    }
+}
+
+/// The five accounts that route a vault order through Flight with `builder`.
+pub fn flight_metas(builder: Pubkey, builder_trader: Pubkey) -> Vec<AccountMeta> {
+    vec![
+        AccountMeta::new_readonly(pk(FLIGHT), false),
+        AccountMeta::new_readonly(flight_global_state(), false),
+        AccountMeta::new_readonly(builder, false),
+        AccountMeta::new(builder_trader, false),
+        AccountMeta::new_readonly(flight_builder_state(&builder), false),
+    ]
+}
 
 pub fn pk(s: &str) -> Pubkey {
     Pubkey::from_str(s).unwrap()
@@ -362,6 +408,57 @@ impl VaultKeys {
         ];
         accounts.extend(self.arenas());
         Instruction { program_id: self.program, accounts, data }
+    }
+
+    /// The vault's stop-loss account.
+    pub fn stop(&self) -> Pubkey {
+        Pubkey::find_program_address(&[b"stop", self.vault.as_ref()], &self.program).0
+    }
+
+    pub fn set_stop(&self, signer: Pubkey, trigger_ticks: u64, below: bool) -> Instruction {
+        let mut data = disc("set_stop").to_vec();
+        data.extend_from_slice(&trigger_ticks.to_le_bytes());
+        data.push(below as u8);
+        Instruction {
+            program_id: self.program,
+            accounts: vec![
+                AccountMeta::new(signer, true),
+                AccountMeta::new_readonly(self.vault, false),
+                AccountMeta::new(self.stop(), false),
+                AccountMeta::new_readonly(pk(SYSTEM), false),
+            ],
+            data,
+        }
+    }
+
+    /// Anyone may send this; it closes the position if the stop has been reached.
+    pub fn trigger_stop(&self, keeper: Pubkey) -> Instruction {
+        let mut data = disc("trigger_stop").to_vec();
+        data.extend_from_slice(&self.counts());
+        let mut accounts = vec![
+            AccountMeta::new(keeper, true),
+            AccountMeta::new_readonly(self.vault, false),
+            AccountMeta::new(self.stop(), false),
+            AccountMeta::new_readonly(pk(PHOENIX), false),
+            AccountMeta::new_readonly(self.log_authority, false),
+            AccountMeta::new(self.global_config, false),
+            AccountMeta::new_readonly(pk(HAWKEYE), false),
+            AccountMeta::new(self.trader, false),
+            AccountMeta::new(self.perp_asset_map, false),
+            AccountMeta::new(self.market, false),
+            AccountMeta::new(self.spline, false),
+            AccountMeta::new(self.trade_budget(), false),
+            AccountMeta::new_readonly(pk(SYSTEM), false),
+            AccountMeta::new_readonly(pk("Sysvar1nstructions1111111111111111111111111"), false),
+            AccountMeta::new(self.monthly_budget(), false),
+        ];
+        accounts.extend(self.arenas());
+        Instruction { program_id: self.program, accounts, data }
+    }
+
+    /// Stop price in ticks (0 = none), read from the stop account (8 disc + vault 32).
+    pub fn stop_price(&self, ctx: &SdkLocalnetContext) -> u64 {
+        ctx.svm.get_account(&self.stop()).map(|a| u64::from_le_bytes(a.data[40..48].try_into().unwrap())).unwrap_or(0)
     }
 
     /// The vault's 30-day account (cap on what fills away from the mark hand to counterparties).

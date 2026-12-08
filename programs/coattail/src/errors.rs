@@ -52,4 +52,10 @@ pub enum CoattailError {
     MonthlyBudgetExceeded,
     #[msg("Deposits and withdrawals may only follow compute-budget and token-account setup instructions in their transaction")]
     NotAlone,
+    #[msg("A Flight route must use Coattail's builder and Flight's own accounts")]
+    InvalidFlightRoute,
+    #[msg("Set a stop price above zero")]
+    InvalidStop,
+    #[msg("The stop hasn't been reached, or there is no position on the side it protects")]
+    StopNotTriggered,
 }

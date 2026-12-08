@@ -58,8 +58,8 @@ fn setup() -> Option<World> {
         eprintln!("skipping: Phoenix programs unavailable (set PHOENIX_MAINNET_BPF_PROGRAMS=1)");
         return None;
     };
-    let so = concat!(env!("CARGO_MANIFEST_DIR"), "/../target/deploy/coattail.so");
-    assert!(std::path::Path::new(so).exists(), "run `anchor build` first");
+    let so = concat!(env!("CARGO_MANIFEST_DIR"), "/../target/test-deploy/coattail.so");
+    assert!(std::path::Path::new(so).exists(), "run scripts/test.sh, which builds the test program");
 
     let mut ctx = SdkLocalnetContext::builder(paths)
         .extra_program(SdkLocalnetProgram::new(program_id(), so))
@@ -675,4 +675,125 @@ fn arena_accounts_must_belong_to_phoenix() {
     let size = units_to_lots(&w.ctx, SYMBOL, 1.0);
     let limit = usd_to_ticks(&w.ctx, SYMBOL, 151.0);
     expect_err(send(&mut w.ctx, vec![fake.trade(w.caller, 0, size, limit, false)], "caller"), "PhoenixDataError");
+}
+
+/// Registers the program's builder key with Flight (fee in bps) and returns its Phoenix trader actor.
+fn register_test_builder(w: &mut World, fee_bps: u64) -> phoenix_rise_litesvm_test::FixtureActor {
+    use solana_signer::Signer;
+    let builder = test_builder();
+    w.ctx.init_flight(100);
+    w.ctx.svm.airdrop(&builder.pubkey(), 1_000_000_000).expect("airdrop builder");
+    let actor = w.ctx.add_pda_trader(builder.pubkey(), 0).expect("builder trader account");
+    let trader = pk(&actor.trader_account);
+    let tx = solana_transaction::Transaction::new_signed_with_payer(
+        &[register_builder_ix(builder.pubkey(), trader, fee_bps)],
+        Some(&builder.pubkey()),
+        &[&builder],
+        w.ctx.svm.latest_blockhash(),
+    );
+    w.ctx.svm.send_transaction(tx).unwrap_or_else(|e| panic!("register builder: {:#?}", e.meta.logs));
+    actor
+}
+
+/// Phoenix holds back collateral moves for a while after a deposit, and Flight's fee is one.
+fn let_deposits_settle(w: &mut World) {
+    let clock: solana_clock::Clock = w.ctx.svm.get_sysvar();
+    w.ctx.svm.warp_to_slot(clock.slot + 300);
+    w.ctx.refresh_all_prices().expect("refresh prices");
+}
+
+#[test]
+fn builder_fee_goes_to_coattail_through_flight() {
+    use solana_signer::Signer;
+    let Some(mut w) = setup() else { return };
+    follower_share_account(&mut w);
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
+    let builder = register_test_builder(&mut w, 2);
+    let builder_trader = pk(&builder.trader_account);
+    let_deposits_settle(&mut w);
+
+    let ten_sol = units_to_lots(&w.ctx, SYMBOL, 10.0);
+    let limit = usd_to_ticks(&w.ctx, SYMBOL, 151.0);
+    let before = w.ctx.margin(&builder).map(|m| m.collateral_quote_lots).unwrap_or(0);
+
+    // Routing the builder fee anywhere but Coattail's builder is refused: a caller can't pay
+    // themselves on the vault's volume.
+    let other = w.ctx.add_pda_trader(w.caller, 0).expect("caller trader");
+    let mut wrong = w.keys.trade(w.caller, 0, ten_sol, limit, false);
+    wrong.accounts.extend(flight_metas(w.caller, pk(&other.trader_account)));
+    expect_err(send(&mut w.ctx, vec![wrong], "caller"), "InvalidFlightRoute");
+
+    let mut routed = w.keys.trade(w.caller, 0, ten_sol, limit, false);
+    routed.accounts.extend(flight_metas(test_builder().pubkey(), builder_trader));
+    let logs = ok(send(&mut w.ctx, vec![routed], "caller"), "trade through Flight");
+
+    let pos = w.ctx.position(&phoenix_actor(&w), SYMBOL).expect("position");
+    assert_eq!(pos.base_lots, ten_sol as i64, "the order filled for the vault");
+    // Flight's fee transfer replaces Phoenix's fill report, so the program works the fill out itself.
+    // Opening from flat, Phoenix's virtual quote moves by exactly what the fill paid.
+    let ev = logs.iter().filter(|l| l.starts_with("Program data: ")).last().expect("Traded event");
+    let raw = b64(&ev["Program data: ".len()..]);
+    let reported = u64::from_le_bytes(raw[57..65].try_into().unwrap()) as i64;
+    let paid = -pos.virtual_quote_lots;
+    eprintln!("fill through Flight: paid {paid}, program worked out {reported}");
+    assert!((reported - paid).abs() <= 1_000, "reconstructed fill {reported} vs paid {paid}");
+    let after = w.ctx.margin(&builder).map(|m| m.collateral_quote_lots).unwrap_or(0);
+    let fee = after - before;
+    eprintln!("builder fee on a $1,500 fill at 2 bps: {} micro-USD", fee);
+    // 10 SOL at about $150 = $1,500; 2 bps of that is about $0.30.
+    assert!((250_000..=350_000).contains(&fee), "builder fee {fee}");
+
+    // Without the Flight accounts the order goes straight to Phoenix, so closing never depends on Flight.
+    let sell = usd_to_ticks(&w.ctx, SYMBOL, 149.0);
+    ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 1, ten_sol, sell, true)], "caller"), "close without Flight");
+}
+
+#[test]
+fn anyone_can_fire_a_reached_stop() {
+    let Some(mut w) = setup() else { return };
+    follower_share_account(&mut w);
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
+    let ten_sol = units_to_lots(&w.ctx, SYMBOL, 10.0);
+    let buy = usd_to_ticks(&w.ctx, SYMBOL, 151.0);
+    ok(send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, ten_sol, buy, false)], "caller"), "buy");
+
+    // Only the caller sets the stop.
+    let stop_at = usd_to_ticks(&w.ctx, SYMBOL, 140.0);
+    expect_err(send(&mut w.ctx, vec![w.keys.set_stop(w.follower, stop_at, true)], "follower"), "NotCaller");
+    // A stop that protects a short does nothing to a long.
+    let short_stop = usd_to_ticks(&w.ctx, SYMBOL, 145.0);
+    ok(send(&mut w.ctx, vec![w.keys.set_stop(w.caller, short_stop, false)], "caller"), "wrong-side stop");
+    expect_err(send(&mut w.ctx, vec![w.keys.trigger_stop(w.follower)], "follower"), "StopNotTriggered");
+
+    ok(send(&mut w.ctx, vec![w.keys.set_stop(w.caller, stop_at, true)], "caller"), "set stop");
+    assert_eq!(w.keys.stop_price(&w.ctx), stop_at);
+    // Not reached at $150.
+    expect_err(send(&mut w.ctx, vec![w.keys.trigger_stop(w.follower)], "follower"), "StopNotTriggered");
+
+    // SOL falls through the stop; a follower fires it, with no help from the caller.
+    w.ctx.set_mark_price(SYMBOL, 139.0).expect("mark down");
+    let logs = ok(send(&mut w.ctx, vec![w.keys.trigger_stop(w.follower)], "follower"), "fire stop");
+    assert!(logs.iter().any(|l| l.contains("Program data:")), "events emitted");
+    let held = w.ctx.position(&phoenix_actor(&w), SYMBOL).map(|p| p.base_lots).unwrap_or(0);
+    assert_eq!(held, 0, "the stop closed the whole position");
+    assert_eq!(w.keys.stop_price(&w.ctx), 0, "a stop that closed everything is cleared");
+    expect_err(send(&mut w.ctx, vec![w.keys.trigger_stop(w.follower)], "follower"), "StopNotTriggered");
+}
+
+/// Decodes standard base64 (Anchor event logs).
+fn b64(s: &str) -> Vec<u8> {
+    let t = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = vec![];
+    let mut buf = 0u32;
+    let mut n = 0;
+    for c in s.bytes() {
+        if c == b'=' { break; }
+        let v = t.iter().position(|&x| x == c).unwrap() as u32;
+        buf = (buf << 6) | v;
+        n += 6;
+        if n >= 8 { n -= 8; out.push((buf >> n) as u8); buf &= (1 << n) - 1; }
+    }
+    out
 }

@@ -47,7 +47,7 @@ pub fn close_handler<'info>(ctx: Context<'info, CloseVault<'info>>, gti_count: u
     let now = Clock::get()?.unix_timestamp;
     require!(now >= a.vault.caller_unlock_ts, CoattailError::NoticePeriodActive);
 
-    let (gti, atb) = split_arenas(ctx.remaining_accounts, gti_count, atb_count)?;
+    let (gti, atb, _) = split_arenas(ctx.remaining_accounts, gti_count, atb_count)?;
     phoenix::check_arena_headers(a.global_config.as_ref(), gti, atb)?;
     let authority = a.vault.to_account_info();
     let p = PhoenixAccounts {

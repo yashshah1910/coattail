@@ -107,6 +107,8 @@ fn prepare_exit<'info>(
             slice,
             true,
             Clock::get()?.slot as u128,
+            // Withdrawals never pay the builder fee.
+            None,
             &[seeds],
         )?;
         // The whole slice must close, or the holders who stay would carry the rest at higher leverage.
@@ -210,7 +212,7 @@ pub fn withdraw_handler<'info>(
     let a = ctx.accounts;
     a.rails.check(&a.vault)?;
     a.market.check(&a.vault)?;
-    let (gti, atb) = split_arenas(ctx.remaining_accounts, gti_count, atb_count)?;
+    let (gti, atb, _) = split_arenas(ctx.remaining_accounts, gti_count, atb_count)?;
     phoenix::check_arena_headers(a.rails.global_config.as_ref(), gti, atb)?;
 
     let supply = a.share_mint.supply;
@@ -262,7 +264,7 @@ pub fn caller_withdraw_handler<'info>(
     let now = Clock::get()?.unix_timestamp;
     require!(now >= a.vault.caller_unlock_ts, CoattailError::NoticePeriodActive);
 
-    let (gti, atb) = split_arenas(ctx.remaining_accounts, gti_count, atb_count)?;
+    let (gti, atb, _) = split_arenas(ctx.remaining_accounts, gti_count, atb_count)?;
     phoenix::check_arena_headers(a.rails.global_config.as_ref(), gti, atb)?;
     let followers = a.share_mint.supply;
     require!(shares <= a.vault.caller_shares, CoattailError::MathError);

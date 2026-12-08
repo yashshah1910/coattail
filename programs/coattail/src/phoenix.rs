@@ -15,6 +15,23 @@ pub const PHOENIX_LOG_AUTHORITY: Pubkey = pubkey!("GdxfTLSsdSY37G6fZoYtdGDSfgFnb
 pub const PHOENIX_GLOBAL_CONFIG: Pubkey = pubkey!("2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ");
 pub const HAWKEYE_PROGRAM_ID: Pubkey = pubkey!("RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj");
 pub const EMBER_PROGRAM_ID: Pubkey = pubkey!("EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy");
+/// Phoenix Flight, the builder-code layer: wraps a Phoenix order and charges the builder's fee on top.
+pub const FLIGHT_PROGRAM_ID: Pubkey = pubkey!("F1ightu9cujFYo34k9CabifLrJT8qzfDVM2Q7BqhJn2W");
+/// Flight's global state: PDA [PHOENIX_PROGRAM_ID, "global_state"] of the Flight program.
+pub const FLIGHT_GLOBAL_STATE: Pubkey = pubkey!("8nccjm9jfLCCLvwEsuWy9N6Afanv32FkCBSvryuZeQc5");
+
+/// Coattail's Flight builder. Fixed in the program so a caller can't route the builder fee to
+/// themselves and earn by churning the vault. Builder state: PDA [PHOENIX_PROGRAM_ID, builder,
+/// "builder_state"] of the Flight program.
+#[cfg(not(feature = "test-builder"))]
+pub const COATTAIL_BUILDER: Pubkey = pubkey!("J3uSrLcbpHi8CKqyi2vhnNcsCeU4JD6JdBy5RzTsWMqR");
+#[cfg(not(feature = "test-builder"))]
+pub const COATTAIL_BUILDER_STATE: Pubkey = pubkey!("AjFyPKRSDtFzgHSwKraq8sovjjXwbFjnyRrWzcW2omSv");
+/// Integration tests register a builder whose key comes from a fixed, public seed ([7; 32]).
+#[cfg(feature = "test-builder")]
+pub const COATTAIL_BUILDER: Pubkey = pubkey!("GmaDrppBC7P5ARKV8g3djiwP89vz1jLK23V2GBjuAEGB");
+#[cfg(feature = "test-builder")]
+pub const COATTAIL_BUILDER_STATE: Pubkey = pubkey!("3PR21VkRmqNx8kGH482d7SmBsbdyS5V1AeyQnUUvWEKi");
 
 // Instruction discriminators: sha256("global:<name>")[..8]
 const DEPOSIT_FUNDS: [u8; 8] = [202, 39, 52, 211, 53, 20, 250, 88];
@@ -24,6 +41,7 @@ const EMBER_DEPOSIT: [u8; 8] = [242, 35, 198, 137, 82, 225, 242, 182];
 const EMBER_WITHDRAW: [u8; 8] = [183, 18, 70, 156, 148, 109, 161, 34];
 const VIEW_MARGIN: [u8; 8] = [178, 10, 124, 173, 236, 210, 117, 6];
 const VIEW_MARGIN_FOR_ASSET: [u8; 8] = [32, 18, 175, 254, 161, 237, 77, 155];
+const FLIGHT_PROXY_INSTRUCTION: [u8; 8] = [24, 154, 56, 104, 106, 8, 35, 7];
 
 pub const SIDE_BID: u8 = 0;
 pub const SIDE_ASK: u8 = 1;
@@ -57,10 +75,21 @@ pub fn validate_market(market: &AccountInfo, spline: &AccountInfo, asset_id: u32
 
 /// Offset of `tick_size: u64` (quote lots per base lot per tick) in the orderbook header.
 const ORDERBOOK_TICK_SIZE_OFFSET: usize = 56;
+/// Running total of taker fees the market has collected (after the tick size, two 16-byte
+/// sequence numbers and the default fee rates).
+const ORDERBOOK_TOTAL_TAKER_FEES_OFFSET: usize = 112;
 
 /// Tick size of the vault's market, read from the orderbook header after re-checking that the
 /// header is still the layout this program was written for (discriminator and asset id), so a
 /// Phoenix layout change makes trades fail instead of mis-measuring costs.
+/// Taker fees the market has collected so far; the change across one order is that order's fee.
+pub fn orderbook_taker_fees(market: &AccountInfo) -> Result<u64> {
+    let data = market.try_borrow_data()?;
+    require!(data.len() >= ORDERBOOK_TOTAL_TAKER_FEES_OFFSET + 8, CoattailError::PhoenixDataError);
+    require!(data[..8] == ORDERBOOK_DISCRIMINATOR, CoattailError::PhoenixDataError);
+    Ok(read_u64(&data, ORDERBOOK_TOTAL_TAKER_FEES_OFFSET))
+}
+
 pub fn orderbook_tick_size(market: &AccountInfo, asset_id: u32) -> Result<u64> {
     let data = market.try_borrow_data()?;
     require!(data.len() >= ORDERBOOK_TICK_SIZE_OFFSET + 8, CoattailError::PhoenixDataError);
@@ -175,19 +204,53 @@ pub struct PhoenixAccounts<'a, 'info> {
     pub atb: &'a [AccountInfo<'info>],
 }
 
+/// Optional Flight route for an order: Coattail's builder collects its fee on the vault's fills.
+/// Remaining accounts after the arenas: [flight program, global state, builder, builder trader
+/// account, builder state]. Without them the order goes straight to Phoenix, so trading (and above
+/// all closing) never depends on Flight.
+pub struct FlightAccounts<'a, 'info> {
+    pub program: &'a AccountInfo<'info>,
+    pub global_state: &'a AccountInfo<'info>,
+    pub builder: &'a AccountInfo<'info>,
+    pub builder_trader_account: &'a AccountInfo<'info>,
+    pub builder_state: &'a AccountInfo<'info>,
+}
+
+pub const FLIGHT_ACCOUNT_COUNT: usize = 5;
+/// The fee Coattail's builder is registered with on Flight, in bps.
+pub const COATTAIL_BUILDER_FEE_BPS: u64 = 2;
+
+/// Reads the Flight route from the accounts left after the arenas, if there is one.
+pub fn flight_accounts<'a, 'info>(rest: &'a [AccountInfo<'info>]) -> Result<Option<FlightAccounts<'a, 'info>>> {
+    if rest.is_empty() {
+        return Ok(None);
+    }
+    let [program, global_state, builder, builder_trader_account, builder_state] = rest else {
+        return err!(CoattailError::InvalidFlightRoute);
+    };
+    // The vault PDA signs this CPI, so it must go to Flight and only with Coattail's builder; Flight
+    // checks that the builder trader account belongs to that builder.
+    require_keys_eq!(*program.key, FLIGHT_PROGRAM_ID, CoattailError::InvalidFlightRoute);
+    require_keys_eq!(*global_state.key, FLIGHT_GLOBAL_STATE, CoattailError::InvalidFlightRoute);
+    require_keys_eq!(*builder.key, COATTAIL_BUILDER, CoattailError::InvalidFlightRoute);
+    require_keys_eq!(*builder_state.key, COATTAIL_BUILDER_STATE, CoattailError::InvalidFlightRoute);
+    require_keys_eq!(*builder_trader_account.owner, PHOENIX_PROGRAM_ID, CoattailError::InvalidFlightRoute);
+    Ok(Some(FlightAccounts { program, global_state, builder, builder_trader_account, builder_state }))
+}
+
 /// Split remaining accounts into the GlobalTraderIndex and ActiveTraderBuffer lists.
 pub fn split_arenas<'a, 'info>(
     rem: &'a [AccountInfo<'info>],
     gti_count: u8,
     atb_count: u8,
-) -> Result<(&'a [AccountInfo<'info>], &'a [AccountInfo<'info>])> {
+) -> Result<(&'a [AccountInfo<'info>], &'a [AccountInfo<'info>], &'a [AccountInfo<'info>])> {
     let (g, a) = (gti_count as usize, atb_count as usize);
     require!(g > 0 && a > 0 && rem.len() >= g + a, CoattailError::PhoenixDataError);
     // Arena accounts feed Phoenix's margin and price views, so only Phoenix's own accounts are taken.
     for acc in &rem[..g + a] {
         require_keys_eq!(*acc.owner, PHOENIX_PROGRAM_ID, CoattailError::PhoenixDataError);
     }
-    Ok((&rem[..g], &rem[g..g + a]))
+    Ok((&rem[..g], &rem[g..g + a], &rem[g + a..]))
 }
 
 struct Cpi<'info> {
@@ -363,9 +426,13 @@ pub fn place_ioc<'info>(
     num_base_lots: u64,
     reduce_only: bool,
     client_order_id: u128,
+    flight: Option<&FlightAccounts<'_, 'info>>,
     seeds: &[&[&[u8]]],
-) -> Result<Fill> {
-    let mut d = PLACE_MARKET_ORDER.to_vec();
+) -> Result<Option<Fill>> {
+    let mut d = match flight {
+        Some(_) => [FLIGHT_PROXY_INSTRUCTION.as_slice(), PLACE_MARKET_ORDER.as_slice()].concat(),
+        None => PLACE_MARKET_ORDER.to_vec(),
+    };
     d.push(ORDER_PACKET_IOC);
     d.push(side);
     put_opt_u64(&mut d, Some(limit_ticks));
@@ -381,6 +448,15 @@ pub fn place_ioc<'info>(
     d.push(0); // cancel_existing
 
     let mut c = Cpi::new();
+    // Through Flight: its six accounts, then the Phoenix order's accounts unchanged.
+    if let Some(f) = flight {
+        c.ro(f.global_state)
+            .ro(p.phoenix_program)
+            .ro(f.builder)
+            .w(f.builder_trader_account)
+            .ro(f.builder_state)
+            .ro(p.authority);
+    }
     c.ro(p.phoenix_program)
         .ro(p.log_authority)
         .w(p.global_config)
@@ -391,7 +467,16 @@ pub fn place_ioc<'info>(
         c.w(a);
     }
     c.w(orderbook).w(spline);
-    c.invoke(p.phoenix_program, d, seeds)?;
+    match flight {
+        Some(f) => {
+            c.infos.push(p.phoenix_program.clone());
+            c.invoke(f.program, d, seeds)?;
+            // Flight moves its fee after the order, which replaces Phoenix's fill report; the caller
+            // works the fill out from the position instead.
+            return Ok(None);
+        }
+        None => c.invoke(p.phoenix_program, d, seeds)?,
+    }
 
     // MatchingEngineCPIResponse: order_id (16) then six u64 counters.
     let (pid, rd) = get_return_data().ok_or(error!(CoattailError::PhoenixDataError))?;
@@ -401,7 +486,7 @@ pub fn place_ioc<'info>(
     let b_in = read_u64(&rd, 24);
     let q_out = read_u64(&rd, 32);
     let b_out = read_u64(&rd, 40);
-    Ok(Fill { base_lots: b_in.max(b_out), quote_lots: q_in.max(q_out) })
+    Ok(Some(Fill { base_lots: b_in.max(b_out), quote_lots: q_in.max(q_out) }))
 }
 
 /// Account-level margin view from Hawkeye.
