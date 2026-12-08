@@ -85,8 +85,9 @@ struct Placed {
 
 /// One order for the whole vault, inside the mandate: price band against the mark read before the
 /// order, leverage cap after it, then the daily and 30-day cost caps. A limit of 0 means "the band
-/// edge on the order's side", which a stop uses because it can't know the mark in advance.
-fn place(o: Order<'_, '_>, side: u8, base_lots: u64, limit_price_ticks: u64, reduce_only: bool) -> Result<Placed> {
+/// edge on the order's side", which a stop uses because it can't know the mark in advance. A
+/// triggered stop (`stop`) may also use the stop reserve on top of the 30-day cap.
+fn place(o: Order<'_, '_>, side: u8, base_lots: u64, limit_price_ticks: u64, reduce_only: bool, stop: bool) -> Result<Placed> {
     let v = o.vault;
     let p = &o.p;
 
@@ -206,7 +207,8 @@ fn place(o: Order<'_, '_>, side: u8, base_lots: u64, limit_price_ticks: u64, red
     m.buckets[dslot] = m.buckets[dslot].checked_add(price_cost).ok_or(error!(CoattailError::MathError))?;
     let handed = handed.checked_add(price_cost).ok_or(error!(CoattailError::MathError))?;
     if price_cost > 0 {
-        require!(handed <= math::monthly_budget_cap(equity_u64), CoattailError::MonthlyBudgetExceeded);
+        let cap = if stop { math::stop_budget_cap(equity_u64) } else { math::monthly_budget_cap(equity_u64) };
+        require!(handed <= cap, CoattailError::MonthlyBudgetExceeded);
     }
 
     emit!(Traded {
@@ -266,7 +268,7 @@ pub fn trade_handler<'info>(
         monthly_bump: ctx.bumps.monthly,
         flight,
     };
-    place(order, side, base_lots, limit_price_ticks, reduce_only)?;
+    place(order, side, base_lots, limit_price_ticks, reduce_only, false)?;
     Ok(())
 }
 
@@ -359,9 +361,10 @@ pub struct TriggerStop<'info> {
 }
 
 /// Anyone may fire a reached stop: it closes the vault's whole position with one reduce-only order
-/// at the band edge, under the same band and cost caps as the caller's own trades. It works without
-/// the caller, so a stop the caller set protects followers even if the caller disappears. If the book
-/// is too thin to close it all, the stop stays and can be fired again.
+/// at the band edge, under the same band and cost caps as the caller's own trades, except that it may
+/// also use the stop reserve on the 30-day cap, so a caller who used the cap up can't block it. It
+/// works without the caller, so a stop the caller set protects followers even if the caller
+/// disappears. If the book is too thin to close it all, the stop stays and can be fired again.
 pub fn trigger_stop_handler<'info>(ctx: Context<'info, TriggerStop<'info>>, gti_count: u8, atb_count: u8) -> Result<()> {
     let a = ctx.accounts;
     phoenix::require_trade_runs_alone(a.instructions.as_ref())?;
@@ -408,7 +411,7 @@ pub fn trigger_stop_handler<'info>(ctx: Context<'info, TriggerStop<'info>>, gti_
         monthly_bump: ctx.bumps.monthly,
         flight,
     };
-    let placed = place(order, side, size, 0, true)?;
+    let placed = place(order, side, size, 0, true, true)?;
     let flat = placed.post.base_lots == 0;
     if flat {
         a.stop.trigger_price_ticks = 0;

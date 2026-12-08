@@ -782,6 +782,66 @@ fn anyone_can_fire_a_reached_stop() {
     expect_err(send(&mut w.ctx, vec![w.keys.trigger_stop(w.follower)], "follower"), "StopNotTriggered");
 }
 
+#[test]
+fn a_stop_still_closes_after_the_30_day_cap_is_used_up() {
+    let Some(mut w) = setup() else { return };
+    follower_share_account(&mut w);
+    ok(send(&mut w.ctx, vec![w.keys.caller_deposit(1_000 * USDC)], "caller"), "caller deposit");
+    ok(send(&mut w.ctx, vec![w.keys.deposit(w.follower, 4_000 * USDC)], "follower"), "follower deposit");
+    fn held(w: &mut World) -> i64 {
+        let actor = phoenix_actor(w);
+        w.ctx.position(&actor, SYMBOL).map(|p| p.base_lots).unwrap_or(0)
+    }
+
+    // Build a 42 SOL long (about 1.3x), skipping a day whenever the daily opening limit is reached.
+    let buy = usd_to_ticks(&w.ctx, SYMBOL, 151.5);
+    let six = units_to_lots(&w.ctx, SYMBOL, 6.0);
+    let target = units_to_lots(&w.ctx, SYMBOL, 42.0) as i64;
+    for _ in 0..40 {
+        if held(&mut w) >= target {
+            break;
+        }
+        w.ctx.maker().cancel_levels(SYMBOL).expect("reset maker");
+        w.ctx.maker().place_levels(SYMBOL).expect("liquidity");
+        if let Err(logs) = send(&mut w.ctx, vec![w.keys.trade(w.caller, 0, six, buy, false)], "caller") {
+            assert!(logs.iter().any(|l| l.contains("TradeBudgetExceeded")), "unexpected failure:\n{}", logs.join("\n"));
+            let mut clock: solana_clock::Clock = w.ctx.svm.get_sysvar();
+            clock.unix_timestamp += 25 * 3_600;
+            w.ctx.svm.set_sysvar(&clock);
+            w.ctx.refresh_all_prices().expect("refresh prices");
+        }
+    }
+    assert!(held(&mut w) >= target, "couldn't build the position");
+
+    // The caller sells into "their own" bids 0.95% under the mark until the 30-day cap refuses,
+    // with most of the position still open.
+    w.ctx.remove_spline_liquidity(SYMBOL).expect("pull spline");
+    w.ctx.maker().cancel_levels(SYMBOL).expect("pull maker levels");
+    w.ctx
+        .maker()
+        .place_levels_with(SYMBOL, MakerLiquidity::default().spread_bps(95).levels(1).base_size(200.0))
+        .expect("edge bids");
+    let sell = usd_to_ticks(&w.ctx, SYMBOL, 148.5);
+    let one = units_to_lots(&w.ctx, SYMBOL, 1.0);
+    let mut refused = false;
+    while held(&mut w) > 0 {
+        if let Err(logs) = send(&mut w.ctx, vec![w.keys.trade(w.caller, 1, one, sell, true)], "caller") {
+            assert!(logs.iter().any(|l| l.contains("MonthlyBudgetExceeded")), "unexpected failure:\n{}", logs.join("\n"));
+            refused = true;
+            break;
+        }
+    }
+    assert!(refused, "the 30-day cap never refused");
+    let left = held(&mut w);
+    assert!(left > 0, "the position closed before the cap was used up");
+
+    // The stop is reached; a follower fires it and it closes everything left, on the stop reserve.
+    let stop_at = usd_to_ticks(&w.ctx, SYMBOL, 155.0);
+    ok(send(&mut w.ctx, vec![w.keys.set_stop(w.caller, stop_at, true)], "caller"), "set stop");
+    ok(send(&mut w.ctx, vec![w.keys.trigger_stop(w.follower)], "follower"), "fire stop past the 30-day cap");
+    assert_eq!(held(&mut w), 0, "the stop closed what the cap had left open");
+}
+
 /// Decodes standard base64 (Anchor event logs).
 fn b64(s: &str) -> Vec<u8> {
     let t = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

@@ -230,6 +230,17 @@ pub fn monthly_budget_cap(equity: u64) -> u64 {
     ((equity as u128 * MAX_30_DAY_COST_BPS as u128) / BPS as u128) as u64
 }
 
+/// A further allowance on the 30-day cap that only a triggered stop may use, so a stop still closes
+/// the position after the caller has used up the cap, by accident or on purpose. 0.5% covers closing
+/// a 3x position about 17 bps from the mark. A caller who fires their own stops could hand away at
+/// most this much more, so the worst case over 30 days is 1.5% of the vault.
+pub const STOP_RESERVE_30_DAY_COST_BPS: u64 = 50;
+
+/// The 30-day ceiling a triggered stop is held to: the ordinary cap plus the stop reserve.
+pub fn stop_budget_cap(equity: u64) -> u64 {
+    ((equity as u128 * (MAX_30_DAY_COST_BPS + STOP_RESERVE_30_DAY_COST_BPS) as u128) / BPS as u128) as u64
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -366,6 +377,7 @@ mod tests {
     #[test]
     fn closing_trades_have_headroom_above_the_opening_limit() {
         assert_eq!(monthly_budget_cap(10_000 * USDC), 100 * USDC);
+        assert_eq!(stop_budget_cap(10_000 * USDC), 150 * USDC);
     }
 
     #[test]
