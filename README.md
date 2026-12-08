@@ -55,7 +55,11 @@ Or follow the guided [**five-minute tour**](https://coattail-seven.vercel.app/to
 <table>
 <tr>
 <td width="50%"><img src="docs/images/trade-refused.jpg" alt="A 400 SOL buy is refused at the leverage check"><br><sub><b>Every rule, live.</b> The checklist shows which rule a trade passes or breaks. This one fills on Phoenix, then the leverage check reverts the whole transaction.</sub></td>
-<td width="50%"><img src="docs/images/drain-refused.jpg" alt="The drain demo is stopped with TradeBudgetExceeded"><br><sub><b>Draining is capped.</b> A caller buying from their own quotes at the band edge is stopped once bad fills cost the vault 0.5% in a day, and at most 1% can go that way in 30 days.</sub><br><br><img src="docs/images/withdraw-after-move.jpg" alt="Withdrawal after a price move, with the amount received" width="70%"><br><sub><b>Get out any time the market can take your slice.</b> Your share of the open trade is closed first, and you see exactly what arrived.</sub></td>
+<td width="50%"><img src="docs/images/drain-refused.jpg" alt="The drain demo is stopped with TradeBudgetExceeded"><br><sub><b>Draining is capped.</b> A caller buying from their own quotes at the band edge is stopped once bad fills cost the vault 0.5% in a day, and at most 1% can go that way in 30 days.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/stop-fired.jpg" alt="SOL falls 5% through the caller's stop and Coattail's keeper closes the vault's 186.6 SOL long"><br><sub><b>A stop that doesn't need the caller.</b> SOL falls through the caller's stop; Coattail's keeper fires it and the whole position closes at one price for everyone. Once set, the caller can only tighten it.</sub></td>
+<td width="50%"><img src="docs/images/withdraw-after-move.jpg" alt="Withdrawal after a price move, with the amount received"><br><sub><b>Get out any time the market can take your slice.</b> Your share of the open trade is closed first, and you see exactly what arrived.</sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/telegram-alert.jpg" alt="Telegram alert: the caller bought 1 SOL, with the fill and the new position"><br><sub><b>Alerts where followers already are.</b> Turn on alerts from the vault page; every trade, exit notice and closing arrives in Telegram, built from the program's own events.</sub></td>
