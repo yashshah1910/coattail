@@ -22,8 +22,10 @@ What has to be true before Coattail holds real money, in the order it would be d
 
 ## 3. Phoenix
 
-- [x] A self-serve path for onboarding a vault's trader account, which a program PDA can't sign for itself: **Flight onboarding**. A registered Flight builder onboards any trader wallet with one instruction signed by its own onboarding key; the trader doesn't sign ([Phoenix docs](https://docs.phoenix.trade/builder-codes)). Coattail's builder (`J3uS…MqR`, 2 bps) registered against Phoenix's real Flight program on a mainnet fork (`demo -- builder`), and vault orders through it are tested.
-- [ ] Register the builder and its onboarding key on mainnet, then onboard each new vault's PDA from the app's backend; ask Phoenix to raise the builder's default onboarding allowance as vaults grow.
+- [x] A self-serve path for onboarding a vault's trader account, which a program PDA can't sign for itself: Phoenix's **no-referral onboarding API** (`/v1/exchange/build-register-ixs`, then `/v1/exchange/send-register-ixs`) accepts a PDA as the trader authority; the fee payer signs and Phoenix co-signs. The vault PDA never signs, so onboarding can't give anyone access to vault funds.
+- [x] Coattail's Flight builder (`J3uS…MqR`, 2 bps) registered against Phoenix's real Flight program on a mainnet fork, and vault orders through it are tested (`builder_fee_goes_to_coattail_through_flight`).
+- [x] Full launch rehearsed on a mainnet fork with `app/scripts/mainnet.ts`, which simulates every step before it sends: deploy, onboard the builder and vault, register the builder, create the vault, deposit the caller's stake, buy through Flight, set a stop, sell.
+- [ ] Run that script against mainnet: about 2.3 SOL (almost all of it recoverable rent, with a size-optimised build) and a 5 USDC caller stake.
 - [ ] Agreement on account layout stability, or a release channel to hear about Phoenix upgrades before they ship. Coattail checks discriminators and asset ids before reading fixed offsets, so a layout change makes trades fail rather than misread, but vaults would be stuck until Coattail is updated.
 - [ ] Mainnet market list: start with SOL-PERP only; add markets one at a time after checking their tick sizes and liquidity inside the price bands.
 

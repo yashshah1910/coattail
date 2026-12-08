@@ -120,7 +120,7 @@ More: [**docs/HOW-IT-WORKS.md**](docs/HOW-IT-WORKS.md), covering trade checks, w
 - 🔧 **Upgradeable while in testing.** No admin instruction, but the upgrade authority could ship new code. It moves to a timelocked multisig, then is removed ([plan](docs/MAINNET.md)).
 - 🎯 **Self-dealing is bounded, not zero.** The caller's trades can pay others at most 1% of the vault in 30 days away from the mark, so a caller with a 10% stake could net about 0.9% a month that way. A withdrawal's own unwind is bounded separately, by the withdrawer's limit (0.5% of their slice by default). Every trade is public.
 - 🪞 **A stake can be hedged.** The caller's stake is locked, but they could take the opposite position in another account. Their results are still public; their incentives just aren't guaranteed.
-- 🏛️ **Mainnet onboarding goes through Phoenix Flight.** A vault's trader account is onboarded by Coattail's Flight builder, which Phoenix lets any builder do up to a default allowance; more vaults need Phoenix to raise it ([plan](docs/MAINNET.md#3-phoenix)).
+- 🏛️ **Not on mainnet yet.** Each vault's Phoenix account is onboarded through Phoenix's onboarding API, which accepts the vault's program address; the whole launch was rehearsed on a mainnet fork, not run on mainnet ([plan](docs/MAINNET.md#3-phoenix)).
 - 👥 **No users yet.** It hasn't been put in front of real callers.
 - 📉 **Stop-loss, but no take-profit, and only the caller sets it.** Followers can fire a reached stop but can't set their own; their protection beyond that is withdrawing.
 - 📏 **Vault size follows the caller's stake.** At a 10% minimum stake, a caller with $1,000 in can take about $10,000 from followers. That is the point of skin in the game, and also a ceiling on growth.
