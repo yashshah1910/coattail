@@ -4,7 +4,7 @@
 
 Coattail is a copy-trading vault for [Phoenix](https://phoenix.trade) perpetual futures on Solana. A trader with a following (the *caller*) runs the vault, and followers deposit USDC. A Solana program holds the money and checks every trade the caller makes.
 
-**[Try the live demo](https://coattail.xyz)** · [5-minute tour](https://coattail.xyz/tour) · [Telegram bot](https://t.me/CoattailVaultsBot) · [How it works](docs/HOW-IT-WORKS.md) · [Security](docs/SECURITY.md)
+**[Mainnet app](https://coattail.xyz)** · **[Sandbox demo, no wallet needed](https://sandbox.coattail.xyz)** · [5-minute tour](https://sandbox.coattail.xyz/tour) · [Telegram bot](https://t.me/CoattailVaultsBot) · [How it works](docs/HOW-IT-WORKS.md) · [Security](docs/SECURITY.md)
 
 [![CI](https://github.com/yashshah1910/coattail/actions/workflows/ci.yml/badge.svg)](https://github.com/yashshah1910/coattail/actions/workflows/ci.yml)
 ![Program tests](https://img.shields.io/badge/program_tests-21_unit_%2B_30_on_Phoenix_mainnet_programs-2ea043)
@@ -44,16 +44,16 @@ Holding followers' money in a program is the baseline for a trading vault. Coatt
 
 ## Try it (no wallet needed)
 
-The [hosted demo](https://coattail.xyz) is a sandbox: every deposit, trade and withdrawal runs the real Coattail program and Phoenix's mainnet programs on a copy of mainnet, kept in your browser. The callers and their history are demo data.
+The [sandbox](https://sandbox.coattail.xyz) is a risk-free copy of the app: every deposit, trade and withdrawal runs the real Coattail program and Phoenix's mainnet programs on a copy of mainnet, kept in your browser. The callers and their history are demo data.
 
-1. [Open a vault as a follower](https://coattail.xyz/vault/EK3WdEeSpW13L1UdS6nSgZ8TB3N69dV7RbtjA5C7Hkgx?as=follower) and deposit 1,000 USDC.
-2. [Open the caller console](https://coattail.xyz/vault/EK3WdEeSpW13L1UdS6nSgZ8TB3N69dV7RbtjA5C7Hkgx/caller?as=caller). Buy 1 SOL, then try 400 SOL: it is refused because it breaks the leverage cap.
+1. [Open a vault as a follower](https://sandbox.coattail.xyz/vault/EK3WdEeSpW13L1UdS6nSgZ8TB3N69dV7RbtjA5C7Hkgx?as=follower) and deposit 1,000 USDC.
+2. [Open the caller console](https://sandbox.coattail.xyz/vault/EK3WdEeSpW13L1UdS6nSgZ8TB3N69dV7RbtjA5C7Hkgx/caller?as=caller). Buy 1 SOL, then try 400 SOL: it is refused because it breaks the leverage cap.
 3. Press **+5%** in the banner, then withdraw everything as the follower. You get about 1,053 back.
 4. In the caller console, press **Trade against my own quotes**. The program stops the dishonest caller after a few buys.
 5. Set a stop with **Use … (5% below the mark)**, then press **−5%**. Coattail's keeper fires the stop and closes the position.
 6. Announce an exit, press **+24h**, and close the vault for good.
 
-Or follow the guided [five-minute tour](https://coattail.xyz/tour).
+Or follow the guided [five-minute tour](https://sandbox.coattail.xyz/tour).
 
 | A rule-breaking trade is undone | Draining the vault is capped |
 |---|---|
@@ -63,12 +63,12 @@ Or follow the guided [five-minute tour](https://coattail.xyz/tour).
 
 ## Live on mainnet
 
-Coattail runs on Solana mainnet as a capped beta: one vault, trading Phoenix's SOL-PERP market, holding only the team's own 5 USDC stake (so it can take at most $50 from followers).
+Coattail runs on Solana mainnet as a capped beta at **[coattail.xyz](https://coattail.xyz)**: one vault, trading Phoenix's SOL-PERP market, holding only the team's own 5 USDC stake (so it can take at most $50 from followers).
 
 | | |
 |---|---|
 | Program | [`7JZs…J4Cc`](https://solscan.io/account/7JZsEEpHFbjE6RpmwcWzoucuL6vuhP9h72VfM5WAJ4Cc) ([deploy](https://solscan.io/tx/5gVtaKR4WywWnTkh3EHGbdk7JBS5GbQP6hPvPADzGEt2gnvK4gMrj1EPK7mSeTyJ19vLbUHxtM7yidodx2Z6Vkec)) |
-| Vault #1 | [`FMvx…oshs`](https://solscan.io/account/FMvxum22zhFgUWZiD7QHLF1gSiujs6eM3G3nRJ5toshs): 3x leverage cap, 1% price band, 10% minimum caller stake, 20% profit share, 24h notice |
+| Vault #1 | [open in the app](https://coattail.xyz/vault/FMvxum22zhFgUWZiD7QHLF1gSiujs6eM3G3nRJ5toshs) · [`FMvx…oshs`](https://solscan.io/account/FMvxum22zhFgUWZiD7QHLF1gSiujs6eM3G3nRJ5toshs): 3x leverage cap, 1% price band, 10% minimum caller stake, 20% profit share, 24h notice |
 | Its Phoenix account | [`36FW…ctFF`](https://solscan.io/account/36FWHcoqeQFzyCo2HVngPTn9vyjBsPthAhcr6LA1ctFF), owned by the vault's program address ([onboarded](https://solscan.io/tx/3zHyAZeXJk3JwNicmryCfq18m79vnnF5jwFxm65XyCgkQ4attr2yuqM47uC9ojmkHRv8zgWiuPB1b5HQCFapFdrU) through Phoenix's API) |
 | Coattail's builder | [`J3uS…WMqR`](https://solscan.io/account/J3uSrLcbpHi8CKqyi2vhnNcsCeU4JD6JdBy5RzTsWMqR), 2 bps ([onboarded](https://solscan.io/tx/2eumi5j3qXUgsMawn6gWNdipaSmhEQooch6iaR6Vhu8oqs3MYu98HJ1EA8JyuH4ZoEcyY65SgZHKXAiupQonZX17), [registered in Flight](https://solscan.io/tx/424Nwvxzs5X84a3c1Ft2FmUwLk7aCkCsZxGd3otXyVAHdadbhaPdTeDLWZBJHRTTZdV6d9ZVZPAPWbegZC1kuvmL)) |
 
