@@ -34,7 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <footer className="border-t border-line">
             <div className="mx-auto max-w-6xl px-4 py-8 text-sm leading-relaxed text-ink-2 sm:px-6">
               <p className="max-w-[68ch]">
-                Experimental, unaudited software. Perpetual futures are leveraged and you can lose all deposited
+                Experimental software. Perpetual futures are leveraged and you can lose all deposited
                 funds. Not available where prohibited.
               </p>
               <p className="mt-3">

@@ -13,7 +13,7 @@ Coattail is a copy-trading vault for [Phoenix](https://phoenix.trade) perpetual 
 - **Mainnet live at [coattail.xyz](https://coattail.xyz)**: real USDC, a capped beta ([details](#live-on-mainnet)).
 - **Sandbox live at [sandbox.coattail.xyz](https://sandbox.coattail.xyz)**: the same program on a copy of mainnet, no wallet or money needed ([5-minute tour](https://sandbox.coattail.xyz/tour)).
 
-[Telegram bot](https://t.me/CoattailVaultsBot) · [How it works](docs/HOW-IT-WORKS.md) · [Security](docs/SECURITY.md) · Built for the Solana Perps and Prediction Markets hackathon (December 2026). Unaudited.
+[Telegram bot](https://t.me/CoattailVaultsBot) · [How it works](docs/HOW-IT-WORKS.md) · [Security](docs/SECURITY.md) · Built for the Solana Perps and Prediction Markets hackathon (December 2026).
 
 ![Coattail on mainnet: one vault order filled once and split across the caller and two followers at the same price](docs/images/mainnet-home.jpg)
 
@@ -138,7 +138,7 @@ Sources: [Hyperliquid](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore
 
 ## Status and limits
 
-- **Unaudited, early mainnet beta.** One vault, holding only the team's own 5 USDC stake ([plan](docs/MAINNET.md)). Don't use it with money you can't lose.
+- **Early mainnet beta.** One vault, holding only the team's own 5 USDC stake ([plan](docs/MAINNET.md)). Don't use it with money you can't lose.
 - **Upgradeable while in testing.** There is no admin instruction, but the upgrade authority could ship new code. It moves to a timelocked multisig for a beta, then is removed.
 - **Self-dealing is bounded, not zero.** A caller trading against their own quotes can hand away at most 1.5% of the vault in 30 days, including through stops.
 - **One market per vault, stop-loss but no take-profit.** Only the caller sets the stop; followers can fire it or withdraw.

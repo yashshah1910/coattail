@@ -1,14 +1,15 @@
 "use client";
 
 import { Buffer } from "buffer";
-import { ConnectionProvider, WalletProvider } from "@solana/wallet-adapter-react";
+import { ConnectionProvider, WalletProvider, useWallet } from "@solana/wallet-adapter-react";
 import { PhantomWalletAdapter } from "@solana/wallet-adapter-phantom";
 import { SolflareWalletAdapter } from "@solana/wallet-adapter-solflare";
 import { MotionConfig } from "motion/react";
-import { useCallback, useMemo } from "react";
+import posthog from "posthog-js";
+import { useCallback, useEffect, useMemo } from "react";
 
 import { RPC_URL, SHOW_DEMO_WALLET } from "@/config";
-import { DemoWalletAdapter } from "@/lib/demoWallet";
+import { DEMO_WALLET_NAME, DemoWalletAdapter } from "@/lib/demoWallet";
 import { WALLET_ERROR_EVENT } from "./WalletButton";
 import { sandboxFetch } from "@/lib/sandboxClient";
 import { SNAPSHOT } from "@/lib/snapshot";
@@ -27,6 +28,19 @@ if (typeof globalThis !== "undefined" && !(globalThis as { Buffer?: unknown }).B
   (globalThis as { Buffer?: unknown }).Buffer = Buffer;
 }
 
+/** Ties analytics to the connected wallet's public address, and forgets it on disconnect. */
+function AnalyticsIdentity() {
+  const { publicKey, wallet } = useWallet();
+  const address = publicKey?.toBase58();
+  useEffect(() => {
+    if (!posthog.__loaded) return;
+    // The sandbox's demo wallets are shared by every visitor, so they stay anonymous.
+    if (address && wallet?.adapter.name !== DEMO_WALLET_NAME) posthog.identify(address, { wallet: wallet?.adapter.name });
+    else if (posthog.get_property("$user_state") === "identified") posthog.reset();
+  }, [address, wallet]);
+  return null;
+}
+
 export function Providers({ children }: { children: React.ReactNode }) {
   const wallets = useMemo(() => {
     const list = [new PhantomWalletAdapter(), new SolflareWalletAdapter()];
@@ -43,6 +57,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <ConnectionProvider endpoint={RPC_URL} config={{ commitment: "confirmed", ...(SNAPSHOT ? { fetch: sandboxFetch } : {}) }}>
       <WalletProvider wallets={wallets} autoConnect localStorageKey="coattail.wallet" onError={onError}>
+        <AnalyticsIdentity />
         <MotionConfig reducedMotion="user">{children}</MotionConfig>
       </WalletProvider>
     </ConnectionProvider>

@@ -2,7 +2,7 @@
 
 [← README](../README.md) · [How it works](HOW-IT-WORKS.md) · [Testing](TESTING.md) · [Mainnet plan](MAINNET.md)
 
-> **Unaudited.** Don't use it with money you can't lose. The path to real money is in [MAINNET.md](MAINNET.md).
+> **Experimental beta.** Don't use it with money you can't lose. The path to real money is in [MAINNET.md](MAINNET.md).
 
 ## What the program guarantees
 

@@ -149,7 +149,7 @@ function MainnetBanner() {
       <p className="mx-auto max-w-6xl px-4 py-2 text-sm leading-relaxed text-ink sm:px-6">
         <span className="font-medium">Mainnet beta.</span>{" "}
         <span className="text-ink-2">
-          Real funds in an unaudited program. Each vault can take at most 10x its caller&rsquo;s own stake.
+          Real funds. Each vault can take at most 10x its caller&rsquo;s own stake.
         </span>{" "}
         <a className="font-medium text-accent-strong underline underline-offset-2" href={SANDBOX_SITE}>
           Try everything risk-free in the sandbox

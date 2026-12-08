@@ -8,6 +8,15 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["litesvm"],
   // The sandbox's recorded state is read from disk by /api/rpc.
   outputFileTracingIncludes: { "/api/rpc": ["./src/snapshot/sandbox.bin.gz"] },
+  // PostHog (US cloud) is reached through this site's own /ingest path; see instrumentation-client.ts.
+  skipTrailingSlashRedirect: true,
+  async rewrites() {
+    return [
+      { source: "/ingest/static/:path*", destination: "https://us-assets.i.posthog.com/static/:path*" },
+      { source: "/ingest/array/:path*", destination: "https://us-assets.i.posthog.com/array/:path*" },
+      { source: "/ingest/:path*", destination: "https://us.i.posthog.com/:path*" },
+    ];
+  },
 };
 
 export default nextConfig;
