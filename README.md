@@ -10,10 +10,8 @@ Coattail is a copy-trading vault for [Phoenix](https://phoenix.trade) perpetual 
 [![Phoenix perps](https://img.shields.io/badge/trades_on-Phoenix_perps-f97316)](https://phoenix.trade)
 [![License: MIT](https://img.shields.io/badge/license-MIT-64748b)](LICENSE)
 
-| | |
-|---|---|
-| **Mainnet live at** | **[coattail.xyz](https://coattail.xyz)**: real USDC, a capped beta ([details](#live-on-mainnet)) |
-| **Sandbox live at** | **[sandbox.coattail.xyz](https://sandbox.coattail.xyz)**: the same program on a copy of mainnet, no wallet or money needed ([5-minute tour](https://sandbox.coattail.xyz/tour)) |
+- **Mainnet live at [coattail.xyz](https://coattail.xyz)**: real USDC, a capped beta ([details](#live-on-mainnet)).
+- **Sandbox live at [sandbox.coattail.xyz](https://sandbox.coattail.xyz)**: the same program on a copy of mainnet, no wallet or money needed ([5-minute tour](https://sandbox.coattail.xyz/tour)).
 
 [Telegram bot](https://t.me/CoattailVaultsBot) · [How it works](docs/HOW-IT-WORKS.md) · [Security](docs/SECURITY.md) · Built for the Solana Perps and Prediction Markets hackathon (December 2026). Unaudited.
 
