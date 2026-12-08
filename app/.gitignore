@@ -1,6 +1,7 @@
 node_modules/
 .next/
 .next-record/
+.next-*/
 out/
 next-env.d.ts
 *.tsbuildinfo
