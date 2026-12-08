@@ -4,7 +4,7 @@
 
 **Trade alongside a caller without handing them your money.**
 
-Copy-trading vaults for [Phoenix](https://phoenix.trade) perpetuals on Solana. One order for the whole vault, so every follower gets the caller's exact fill, and a Solana program enforces the rules.
+Copy-trading vaults for [Phoenix](https://phoenix.trade) perpetuals on Solana. Followers never hand over a key: a Solana program holds the money, checks the caller's rules on every order, and keeps the track record on-chain. One order for the whole vault, so everyone gets the caller's fill.
 
 [**Live demo**](https://coattail-seven.vercel.app) · [**5-minute tour**](https://coattail-seven.vercel.app/tour) · [**Telegram bot**](https://t.me/CoattailVaultsBot) · [How it works](docs/HOW-IT-WORKS.md) · [Security](docs/SECURITY.md)
 
@@ -21,19 +21,19 @@ Copy-trading vaults for [Phoenix](https://phoenix.trade) perpetuals on Solana. O
 
 Crypto traders with a following ("callers") post trades in Telegram and Discord. Followers today:
 
-- **copy by hand**, after the caller, at worse prices;
-- **can't check** the caller's real results;
-- or **hand a bot a "trade-only" key**, which can still drain an account by trading it against the key holder's own orders.
+- **hand a bot a "trade-only" key**, or send money to the caller, and hope: a trade-only key can still drain an account by trading it against the key holder's own orders;
+- **can't check** the caller's real results, or what limits they trade to;
+- or **copy by hand**, after the caller, at a different price.
 
-**We measured the first one on 14 days of real Phoenix fills** ([method and data](research/late-copy/README.md)): copying a SOL trade 30 seconds late costs only 1 to 3 bps on average, but where you land is a lottery. One copier in ten paid at least $2.15 to $3.26 more per $1,000 than the caller; five minutes late, at least $5.60. A shared vault order gives everyone the caller's price.
+The first two are the big ones, and they're what Coattail's program is for. **We measured the third on 14 days of real Phoenix fills** ([method and data](research/late-copy/README.md)): copying a SOL trade 30 seconds late costs only 1 to 3 bps on average, but where you land is a lottery. One copier in ten paid at least $2.15 to $3.26 more per $1,000 than the caller; five minutes late, at least $5.60. A shared vault order gives everyone the caller's price.
 
 ## The idea
 
 | | |
 |---|---|
-| 🧾 **One account, one fill** | The vault has one Phoenix trader account. Each trade is one order for everyone, so the caller and every follower get the same price in the same slot. |
-| 🔒 **Rules in code** | Leverage cap, price band, a cap on what bad fills can cost, the caller's own stake. Fixed when the vault is created; the program has no admin instruction. |
 | 💸 **Your money stays yours** | The program can trade the vault's Phoenix account. It can only send money back to depositors. Withdraw your share whenever the market can take your slice. |
+| 🔒 **Rules in code** | Leverage cap, price band, a cap on what bad fills can cost, the caller's own stake. Fixed when the vault is created; the program has no admin instruction. |
+| 🧾 **One account, one fill** | The vault has one Phoenix trader account. Each trade is one order for everyone, so the caller and every follower get the same price in the same slot. |
 | 🛑 **A stop that doesn't need the caller** | The caller sets a stop price; once Phoenix's mark reaches it, anyone can close the whole position (a follower, the app, or the open-source keeper that watches every vault's stop), under the same band and limits. A caller who goes quiet mid-crash can't leave followers holding it, and a caller who used up the cost cap can't block it. |
 | 💰 **How Coattail earns** | 2 bps on each vault order, through Phoenix's builder codes (Flight). The receiver is fixed in the program, so a caller can't pay themselves on the vault's volume; withdrawals never pay it. (The rate is what Coattail's builder registered with Phoenix; for a short while after a deposit Phoenix holds collateral moves, and orders go straight to Phoenix without the fee.) |
 | 💬 **Where callers already are** | A follow link for X (a Solana Blink, which unfurls on X once registered with Dialect) and a [Telegram bot](https://t.me/CoattailVaultsBot) that shows a vault's rules and numbers, and posts each trade, exit notice and closing to a follower's chat or the caller's group (in the hosted demo, the trades you make in your browser). |
