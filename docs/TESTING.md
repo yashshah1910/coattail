@@ -5,7 +5,7 @@
 | Suite | Count | Runs | Command |
 |---|---|---|---|
 | Program unit tests (share, NAV, profit share, cost cap math) | 21 | CI | `cargo test -p coattail --lib` |
-| **Integration tests on Phoenix's mainnet programs** | 29 | CI | `scripts/test.sh` |
+| **Integration tests on Phoenix's mainnet programs** | 30 | CI | `scripts/test.sh` |
 | App tests (instruction encoding, payout math, parsing, alert tokens, the sandbox keeper) | 67 | CI | `cd app && npx vitest run` |
 
 The integration tests download Phoenix's real **Eternal, Ember, Hawkeye and Flight** binaries from mainnet, load them into [LiteSVM](https://github.com/LiteSVM/litesvm) with an exchange and market makers, and drive the Coattail program through them.
@@ -28,6 +28,7 @@ The integration tests download Phoenix's real **Eternal, Ember, Hawkeye and Flig
 
 **Stop-loss and builder fee**
 - Only the caller sets the stop; a stop that protects a short does nothing to a long; a stop that hasn't been reached can't be fired (`StopNotTriggered`). Once SOL falls through it, a follower fires it with no help from the caller, the whole position closes, and the stop clears.
+- A stop needs an open position on its side (`InvalidStop`) and can't be set where the mark has already passed it (`StopAlreadyReached`). While it protects the long it can be tightened but not loosened or removed (`StopCanOnlyTighten`).
 - Trimming a long keeps its stop; closing it clears the stop, so after SOL falls below the old stop price a new long can't be closed by it (`StopNotTriggered`).
 - A stop fired for 4 of 10 SOL closes only that piece and stays set; firing it again closes the rest and clears it.
 - A stop still closes the position after the caller has used up the 30-day cap selling into their own bids (their next reduce-only sell is refused with `MonthlyBudgetExceeded`; the stop closes the rest on its reserve). With the reserve set to zero this test fails.

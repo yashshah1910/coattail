@@ -9,7 +9,7 @@ Copy-trading vaults for [Phoenix](https://phoenix.trade) perpetuals on Solana. F
 [**Live demo**](https://coattail-seven.vercel.app) · [**5-minute tour**](https://coattail-seven.vercel.app/tour) · [**Telegram bot**](https://t.me/CoattailVaultsBot) · [How it works](docs/HOW-IT-WORKS.md) · [Security](docs/SECURITY.md)
 
 [![CI](https://github.com/yashshah1910/coattail/actions/workflows/ci.yml/badge.svg)](https://github.com/yashshah1910/coattail/actions/workflows/ci.yml)
-![Program tests](https://img.shields.io/badge/program_tests-21_unit_%2B_29_on_Phoenix_mainnet_programs-2ea043)
+![Program tests](https://img.shields.io/badge/program_tests-21_unit_%2B_30_on_Phoenix_mainnet_programs-2ea043)
 
 </div>
 
@@ -34,8 +34,8 @@ The first two are the big ones, and they're what Coattail's program is for. **We
 | 💸 **Your money stays yours** | The program can trade the vault's Phoenix account. It can only send money back to depositors. Withdraw your share whenever the market can take your slice. |
 | 🔒 **Rules in code** | Leverage cap, price band, a cap on what bad fills can cost, the caller's own stake. Fixed when the vault is created; the program has no admin instruction. |
 | 🧾 **One account, one fill** | The vault has one Phoenix trader account. Each trade is one order for everyone, so the caller and every follower get the same price in the same slot. |
-| 🛑 **A stop that doesn't need the caller** | The caller sets a stop price; once Phoenix's mark reaches it, anyone can close the whole position (a follower, the app, or the open-source keeper that watches every vault's stop), under the same band and limits. A caller who goes quiet mid-crash can't leave followers holding it, and a caller who used up the cost cap can't block it: stops have their own reserve, and a large position closes in pieces. A stop clears once its position is closed. |
-| 💰 **How Coattail earns** | 2 bps on each vault order, through Phoenix's builder codes (Flight). The receiver is fixed in the program, so a caller can't pay themselves on the vault's volume; withdrawals never pay it. (The rate is what Coattail's builder registered with Phoenix; for a short while after a deposit Phoenix holds collateral moves, and orders go straight to Phoenix without the fee.) |
+| 🛑 **A stop that doesn't need the caller** | The caller sets a stop price; once Phoenix's mark reaches it, anyone can close the whole position (a follower, the app, or the open-source keeper that watches every vault's stop), under the same band and limits. A caller who goes quiet mid-crash can't leave followers holding it. Once set, the caller can only move it closer to the mark, never loosen or remove it, and can't set one the mark has already passed; it has its own reserve on the cost cap, and a large position closes in pieces. It clears when its position closes. |
+| 💰 **How Coattail earns** | 2 bps on each vault order, through Phoenix's builder codes (Flight). The receiver is fixed in the program, so a caller can't pay themselves on the vault's volume; withdrawals never pay it. The fee is collected on orders routed through Flight, which the app and the keeper do; the program doesn't force it, so trading never depends on Flight (right after a deposit Phoenix holds collateral moves, and orders go straight to Phoenix without the fee). The rate is what Coattail's builder registered with Phoenix. |
 | 💬 **Where callers already are** | A follow link for X (a Solana Blink, which unfurls on X once registered with Dialect) and a [Telegram bot](https://t.me/CoattailVaultsBot) that shows a vault's rules and numbers, and posts each trade, exit notice and closing to a follower's chat or the caller's group (in the hosted demo, the trades you make in your browser). |
 
 ## Try it in 5 minutes
@@ -121,13 +121,13 @@ More: [**docs/HOW-IT-WORKS.md**](docs/HOW-IT-WORKS.md), covering trade checks, w
 - 🪞 **A stake can be hedged.** The caller's stake is locked, but they could take the opposite position in another account. Their results are still public; their incentives just aren't guaranteed.
 - 🏛️ **Not on mainnet yet.** Each vault's Phoenix account is onboarded through Phoenix's onboarding API, which accepts the vault's program address; the whole launch was rehearsed on a mainnet fork, not run on mainnet ([plan](docs/MAINNET.md#3-phoenix)).
 - 👥 **No users yet.** It hasn't been put in front of real callers.
-- 📉 **Stop-loss, but no take-profit, and only the caller sets it.** Followers can fire a reached stop but can't set their own; their protection beyond that is withdrawing. A stop closes at the band edge, not at its price, and its reserve is finite: a very large, leveraged position in a thin book may take several pieces over time.
+- 📉 **Stop-loss, but no take-profit, and only the caller sets it.** Followers can fire a reached stop but can't set their own; their protection beyond that is withdrawing. A stop closes at the band edge, not at its price, and its reserve is finite: a very large, leveraged position in a thin book may take several pieces over time. It protects against an absent caller; a dishonest one who has already spent the cost caps trading against their own quotes can leave it too little to close.
 - 📏 **Vault size follows the caller's stake.** At a 10% minimum stake, a caller with $1,000 in can take about $10,000 from followers. That is the point of skin in the game, and also a ceiling on growth.
 
 ## Built with
 
 - **Program:** Anchor 1.2 (Rust), calling Phoenix directly. Program ID `7JZsEEpHFbjE6RpmwcWzoucuL6vuhP9h72VfM5WAJ4Cc` (on a mainnet fork; not on mainnet yet).
-- **Tests:** 21 unit and 29 integration tests that load Phoenix's real mainnet programs, run in CI ([what's tested](docs/TESTING.md)).
+- **Tests:** 21 unit and 30 integration tests that load Phoenix's real mainnet programs, run in CI ([what's tested](docs/TESTING.md)).
 - **App:** Next.js 16, React 19, Tailwind 4, Solana wallet adapter.
 - **Demo:** LiteSVM running inside Vercel, replaying each visitor's transactions.
 - **AI:** Claude Sonnet 5.5 answers questions about a vault; Haiku 5.5 turns plain-English orders into the order form.
