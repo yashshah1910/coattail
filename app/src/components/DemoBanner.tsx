@@ -146,7 +146,7 @@ export function DemoBanner() {
 function MainnetBanner() {
   return (
     <div className="border-b border-line bg-sunken">
-      <p className="mx-auto max-w-6xl px-4 py-2 text-sm leading-relaxed text-ink sm:px-6">
+      <p className="mx-auto max-w-6xl px-4 py-2 text-center text-sm leading-relaxed text-ink text-balance sm:px-6">
         <span className="font-medium">Mainnet beta.</span>{" "}
         <span className="text-ink-2">
           Real funds. Each vault can take at most 10x its caller&rsquo;s own stake.
