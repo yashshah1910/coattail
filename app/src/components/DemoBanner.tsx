@@ -13,17 +13,17 @@ export function DemoBanner() {
   const [count, setCount] = useState(0);
   const [moving, setMoving] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const run = async (f: () => Promise<string | null>) => {
     setMoving(true);
     setMoveError(null);
+    setNote(null);
     const err = await f();
     setMoving(false);
     setMoveError(err);
   };
-  const [note, setNote] = useState<string | null>(null);
   const move = (bps: number) =>
     run(async () => {
-      setNote(null);
       const r = await movePrice(bps);
       if (r.stopFired) setNote("SOL reached a vault's stop, and Coattail's keeper fired it: the position is closed.");
       return r.error;

@@ -162,7 +162,8 @@ export function CallerStopPanel({ vault, live, market, onDone }: { vault: Vault;
           </div>
         </form>
       )}
-      <TxNotice state={tx} />
+      {/* "Stop set" is old news once the stop has fired or been cleared. */}
+      <TxNotice state={tx.kind === "done" && stop === null && tx.message.startsWith("Stop set") ? { kind: "idle" } : tx} />
     </Panel>
   );
 }
