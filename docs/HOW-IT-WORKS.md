@@ -46,13 +46,15 @@ The caller console shows the main steps as a live checklist before and after eac
 
 ### The builder fee (how Coattail earns)
 
-Vault orders are sent through **Phoenix Flight**, Phoenix's builder-code layer, which adds Coattail's **2 bps** on top of Phoenix's own fee. The builder is a constant in the program (`COATTAIL_BUILDER` in `phoenix.rs`): an order routed to any other builder is refused (`InvalidFlightRoute`), so a caller can't earn by churning the vault. Withdrawals never pay it. If Flight can't take an order (Phoenix holds collateral moves, Flight's fee among them, for a short while after a deposit), the app sends it straight to Phoenix, so trading never depends on Flight.
+Vault orders are sent through **Phoenix Flight**, Phoenix's builder-code layer, which adds Coattail's **2 bps** on top of Phoenix's own fee. The builder is a constant in the program (`COATTAIL_BUILDER` in `phoenix.rs`): an order routed to any other builder is refused (`InvalidFlightRoute`), so a caller can't earn by churning the vault. Withdrawals never pay it. If Flight can't take an order (Phoenix holds collateral moves, Flight's fee among them, for a short while after a deposit), the app sends it straight to Phoenix, so trading never depends on Flight; that order pays no builder fee. It retries only when a program refused the Flight order, so nothing traded; a cancelled wallet prompt or a send whose outcome is unknown is never resent. The program fixes who receives the fee; the 2 bps rate is what Coattail's builder registered with Phoenix.
 
 Flight moves its fee after the fill, which replaces Phoenix's fill report, so on that route the program works the fill out itself: the size is what the position moved, and what the fill handed to counterparties is what the trade took from equity, less Phoenix's fee (from the market's running fee total) and the builder fee. The cost caps below see the same numbers either way.
 
 ### The stop-loss
 
-The caller can set a stop price (`set_stop`): below the mark it protects a long, above it a short. Once Phoenix's mark reaches it, **anyone** can call `trigger_stop`: one reduce-only order closes the whole position at the band edge, under the same band and cost caps as the caller's own trades. It works without the caller, so a caller who goes quiet in a crash can't leave followers holding the position. If the book is too thin to close it all, the stop stays and can be fired again; once flat it clears. The vault page shows the stop to followers, with a **Fire the stop** button once it's reached.
+The caller can set a stop price (`set_stop`): below the mark it protects a long, above it a short. Once Phoenix's mark reaches it, **anyone** can call `trigger_stop`: one reduce-only order closes the whole position at the band edge, under the same band and cost caps as the caller's own trades, except that a stop may also use a **0.5% reserve** on the 30-day cap that ordinary trades can't touch. So a caller who used the cap up, by accident or on purpose, can't block the stop. It works without the caller, so a caller who goes quiet in a crash can't leave followers holding the position. If the book is too thin to close it all, the stop stays and can be fired again; once flat it clears.
+
+A keeper fires reached stops: `app/scripts/keeper.ts` watches every vault's stop and sends `trigger_stop` when the mark reaches it (it only pays the transaction fee, and anyone can run one). In the hosted sandbox the server plays the keeper: a price move that reaches a stop fires it. The vault page also shows the stop to followers, with a **Fire the stop** button once it's reached.
 
 ### The cost caps
 
@@ -61,7 +63,7 @@ The band limits each order. Two caps limit what bad fills can cost **in total**:
 - Each trade's cost is the larger of: how far the fill was from the mark read before the order, times its size; and how much the trade lowered the vault's equity at that mark, which includes Phoenix's fees. Fills at or better than the mark, with no fee, count as zero.
 - **Daily, for new risk.** Costs are kept in hourly buckets for the last 25 hours. Trades that add risk stop once the last 24 hours' costs pass **0.5%** of the vault.
 - **Closing trades never face the daily cap**, so a caller can always cut risk.
-- **30 days, for every trade.** What fills away from the mark hand to counterparties (the price part, not Phoenix's fees) is kept in daily buckets and capped at **1%** of the vault over any 30 days. This is what stops a caller draining the vault a little every day, through opening or closing trades. Closing at or better than the mark hands over nothing and never counts.
+- **30 days, for every trade.** What fills away from the mark hand to counterparties (the price part, not Phoenix's fees) is kept in daily buckets and capped at **1%** of the vault over any 30 days (**1.5%** for a triggered stop, see above). This is what stops a caller draining the vault a little every day, through opening or closing trades. Closing at or better than the mark hands over nothing and never counts.
 
 ## Deposits and withdrawals
 
