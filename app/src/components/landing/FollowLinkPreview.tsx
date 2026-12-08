@@ -13,7 +13,7 @@ import { ChatAvatar } from "./ChatAvatar";
  * and a follower deposits. The steps on the left follow along. A generic chat, not any one app.
  */
 
-const LINK = "coattail.app/vault/8kPq…3vZn";
+const LINK = "coattail.xyz/vault/8kPq…3vZn";
 
 const RULES = [
   { v: "3x", k: "max leverage" },
@@ -211,7 +211,7 @@ function BlinkCard({ phase, reduce }: { phase: Phase; reduce: boolean }) {
             </svg>
           </span>
           <div className="min-w-0">
-            <p className="text-xs text-ink-3">coattail.app</p>
+            <p className="text-xs text-ink-3">coattail.xyz</p>
             <p className="font-semibold leading-snug text-ink">Follow Rahul&rsquo;s SOL-PERP vault</p>
           </div>
           <span className="ml-auto shrink-0 text-right text-xs text-ink-2">
