@@ -4,6 +4,7 @@
 //!   cargo run -p coattail-tests --bin demo -- fund <wallet> <usdc> airdrop SOL and set a USDC balance
 //!   cargo run -p coattail-tests --bin demo -- onboard <vault>      register + enable the vault's Phoenix trader
 //!   cargo run -p coattail-tests --bin demo -- price <usd>          move SOL-PERP (oracle, makers, book) to a price
+//!   cargo run -p coattail-tests --bin demo -- builder [key.json]   register Coattail's Flight builder on the fork
 //!
 //! Onboarding uses Surfpool's Phoenix templates in place of Phoenix's onboarding co-signature, which
 //! only Phoenix can give on mainnet. Fork-only: none of this works against a real cluster.
@@ -57,6 +58,39 @@ fn ov(id: &str, template: &str, account: &str, values: serde_json::Value, fetch:
             "enabled": true, "fetchBeforeUse": fetch, "account": { "pubkey": account } })
 }
 
+/// Registers and enables the Phoenix trader account of `authority` (a vault PDA or a wallet).
+fn onboard(c: &RpcClient, authority: Pubkey) {
+    let trader = Pubkey::find_program_address(&[b"trader", authority.as_ref(), &[0, 0]], &pk(PHOENIX)).0;
+    let payer = deployer();
+    if c.get_account(&trader).is_err() {
+        let mut data = REGISTER_TRADER.to_vec();
+        data.extend_from_slice(&128u32.to_le_bytes());
+        data.extend_from_slice(&0u32.to_le_bytes());
+        data.extend_from_slice(&[0, 0]);
+        let ix = Instruction {
+            program_id: pk(PHOENIX),
+            accounts: vec![
+                AccountMeta::new_readonly(pk(PHOENIX), false),
+                AccountMeta::new_readonly(pk(LOG_AUTHORITY), false),
+                AccountMeta::new_readonly(pk(GLOBAL_CONFIG), false),
+                AccountMeta::new(payer.pubkey(), true),
+                AccountMeta::new_readonly(authority, false),
+                AccountMeta::new(trader, false),
+                AccountMeta::new_readonly(pk("11111111111111111111111111111111"), false),
+            ],
+            data,
+        };
+        let bh = c.get_latest_blockhash().unwrap();
+        let tx = Transaction::new_signed_with_payer(&[ix], Some(&payer.pubkey()), &[&payer], bh);
+        let sig = c.send_and_confirm_transaction(&tx).expect("RegisterTrader");
+        println!("registered trader {trader}: {sig}");
+    }
+    let all = json!({ "PlaceLimitOrder": "true", "PlaceMarketOrder": "true", "RiskIncreasingTrade": "true",
+                      "RiskReducingTrade": "true", "DepositCollateral": "true", "WithdrawCollateral": "true" });
+    scenario(c, "coattail-onboard", vec![ov("caps", "phoenix-trader-capabilities", &trader.to_string(), all, false)]);
+    println!("trader {trader} enabled");
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let c = rpc();
@@ -71,37 +105,24 @@ fn main() {
             cheat(&c, "surfnet_setTokenAccount", json!([wallet.to_string(), USDC_MINT, { "amount": (usdc * 1e6) as u64 }, TOKEN]));
             println!("funded {wallet}: 20 SOL, {usdc} USDC");
         }
-        Some("onboard") => {
-            let vault = pk(&args[1]);
-            let trader = Pubkey::find_program_address(&[b"trader", vault.as_ref(), &[0, 0]], &pk(PHOENIX)).0;
-            let payer = deployer();
-            if c.get_account(&trader).is_err() {
-                let mut data = REGISTER_TRADER.to_vec();
-                data.extend_from_slice(&128u32.to_le_bytes());
-                data.extend_from_slice(&0u32.to_le_bytes());
-                data.extend_from_slice(&[0, 0]);
-                let ix = Instruction {
-                    program_id: pk(PHOENIX),
-                    accounts: vec![
-                        AccountMeta::new_readonly(pk(PHOENIX), false),
-                        AccountMeta::new_readonly(pk(LOG_AUTHORITY), false),
-                        AccountMeta::new_readonly(pk(GLOBAL_CONFIG), false),
-                        AccountMeta::new(payer.pubkey(), true),
-                        AccountMeta::new_readonly(vault, false),
-                        AccountMeta::new(trader, false),
-                        AccountMeta::new_readonly(pk("11111111111111111111111111111111"), false),
-                    ],
-                    data,
-                };
+        Some("onboard") => onboard(&c, pk(&args[1])),
+        Some("builder") => {
+            // Coattail's Flight builder on the fork: its own Phoenix trader account, then Flight's
+            // register_builder at 2 bps, signed by the builder key.
+            let path = args.get(1).cloned().unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../target/mainnet/builder.json").to_string());
+            let bytes: Vec<u8> = serde_json::from_str(&std::fs::read_to_string(&path).expect("builder key")).unwrap();
+            let builder = Keypair::try_from(bytes.as_slice()).unwrap();
+            cheat(&c, "surfnet_setAccount", json!([builder.pubkey().to_string(), { "lamports": 2_000_000_000u64 }]));
+            onboard(&c, builder.pubkey());
+            let trader = Pubkey::find_program_address(&[b"trader", builder.pubkey().as_ref(), &[0, 0]], &pk(PHOENIX)).0;
+            if c.get_account(&coattail_tests::flight_builder_state(&builder.pubkey())).is_err() {
+                let ix = coattail_tests::register_builder_ix(builder.pubkey(), trader, 2);
                 let bh = c.get_latest_blockhash().unwrap();
-                let tx = Transaction::new_signed_with_payer(&[ix], Some(&payer.pubkey()), &[&payer], bh);
-                let sig = c.send_and_confirm_transaction(&tx).expect("RegisterTrader");
-                println!("registered vault trader {trader}: {sig}");
+                let tx = Transaction::new_signed_with_payer(&[ix], Some(&builder.pubkey()), &[&builder], bh);
+                let sig = c.send_and_confirm_transaction(&tx).expect("register_builder");
+                println!("registered Flight builder {}: {sig}", builder.pubkey());
             }
-            let all = json!({ "PlaceLimitOrder": "true", "PlaceMarketOrder": "true", "RiskIncreasingTrade": "true",
-                              "RiskReducingTrade": "true", "DepositCollateral": "true", "WithdrawCollateral": "true" });
-            scenario(&c, "coattail-onboard", vec![ov("caps", "phoenix-trader-capabilities", &trader.to_string(), all, false)]);
-            println!("vault trader {trader} enabled");
+            println!("builder {} trader {trader} state {}", builder.pubkey(), coattail_tests::flight_builder_state(&builder.pubkey()));
         }
         Some("price") => {
             let usd: f64 = args[1].parse().unwrap();

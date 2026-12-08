@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { describe, expect, it } from "vitest";
 
-import { PROGRAM_ID } from "@/config";
+import { COATTAIL_BUILDER, PROGRAM_ID } from "@/config";
 import base58Encode from "./base58";
 import { Writer } from "./bytes";
 import {
@@ -24,6 +24,11 @@ import {
   tradeBudgetUsed,
   monthlyBudgetUsed,
   findMonthlyBudget,
+  findStop,
+  parseStop,
+  setStopIx,
+  stopReached,
+  triggerStopIx,
 } from "./coattail";
 import { EVENT_DISCRIMINATORS, decodeEvent, navHistory, parseEventsFromLogs, type EventName } from "./events";
 import { HAWKEYE_DISCRIMINATORS, priceBandTicks, usdToTicks, withinBand } from "./phoenix";
@@ -170,6 +175,49 @@ describe("instruction encoding", () => {
     expect(ix.keys[8].pubkey.equals(v.phoenix.market)).toBe(true);
     expect(ix.keys[10].pubkey.equals(findTradeBudget(v.address))).toBe(true);
     expect(ix.keys[13]).toMatchObject({ pubkey: findMonthlyBudget(v.address), isWritable: true });
+  });
+
+  it("trade through Flight: the five Flight accounts follow the arenas, Coattail's builder fixed", () => {
+    const v = decodeVault(findVaultAddress(key(), 1n), vaultBytes(key(), config(), 0));
+    const ix = tradeIx(v, { signer: v.caller, side: 0, baseLots: 10n, limitPriceTicks: 15100n, reduceOnly: false, viaFlight: true });
+    expect(ix.keys).toHaveLength(14 + 2 + 5);
+    expect(ix.keys[16].pubkey.toBase58()).toBe("F1ightu9cujFYo34k9CabifLrJT8qzfDVM2Q7BqhJn2W");
+    expect(ix.keys[18].pubkey.equals(COATTAIL_BUILDER)).toBe(true);
+    // Flight pays the fee into the builder's Phoenix trader account: PDA ["trader", builder, [0, 0]].
+    expect(ix.keys[19]).toMatchObject({ pubkey: findTraderAccount(COATTAIL_BUILDER), isWritable: true });
+    const p = PublicKey.findProgramAddressSync(
+      [new PublicKey("EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih").toBuffer(), COATTAIL_BUILDER.toBuffer(), Buffer.from("builder_state")],
+      new PublicKey("F1ightu9cujFYo34k9CabifLrJT8qzfDVM2Q7BqhJn2W"),
+    )[0];
+    expect(ix.keys[20].pubkey.equals(p)).toBe(true);
+  });
+
+  it("set_stop and trigger_stop: stop PDA, price and side; anyone signs the trigger", () => {
+    const v = decodeVault(findVaultAddress(key(), 1n), vaultBytes(key(), config(), 0));
+    const set = setStopIx(v, 6_000n, true);
+    expect([...set.data.subarray(0, 8)]).toEqual(sha("global:set_stop"));
+    expect(set.data.readBigUInt64LE(8)).toBe(6_000n);
+    expect(set.data[16]).toBe(1);
+    expect(set.keys[2]).toMatchObject({ pubkey: findStop(v.address), isWritable: true });
+    const keeper = key();
+    const fire = triggerStopIx(v, keeper);
+    expect([...fire.data.subarray(0, 8)]).toEqual(sha("global:trigger_stop"));
+    expect(fire.keys[0]).toMatchObject({ pubkey: keeper, isSigner: true });
+    expect(fire.keys[2].pubkey.equals(findStop(v.address))).toBe(true);
+    expect(fire.keys).toHaveLength(15 + 2);
+  });
+
+  it("stop decoding and when it is reached", () => {
+    const d = new Uint8Array(50);
+    new DataView(d.buffer).setBigUint64(40, 6_000n, true);
+    d[48] = 1;
+    const s = parseStop(d);
+    expect(s).toEqual({ triggerPriceTicks: 6_000n, below: true });
+    expect(stopReached(s, 100n, 6_001n)).toBe(false);
+    expect(stopReached(s, 100n, 6_000n)).toBe(true);
+    // A stop under the price protects a long; it never fires on a short.
+    expect(stopReached(s, -100n, 5_000n)).toBe(false);
+    expect(parseStop(new Uint8Array(50))).toBeNull();
   });
 
   it("request_exit: discriminator only", () => {

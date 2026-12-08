@@ -76,7 +76,8 @@ export type AlertEvent =
   | { name: "Traded"; side: number; units: number; avgPrice: number | null; markPrice: number; positionUnits: number }
   | { name: "ExitRequested"; unlockTs: number }
   | { name: "ExitCancelled" }
-  | { name: "VaultClosed" };
+  | { name: "VaultClosed" }
+  | { name: "StopTriggered"; markPrice: number; units: number; positionUnits: number };
 
 export function alertText(e: AlertEvent, vault: { market: string; callerName: string | null; address: string; symbol: string }, sandbox: boolean): string {
   const by = vault.callerName ? escapeHtml(vault.callerName) : `caller ${shortAddress(vault.address)}`;
@@ -96,6 +97,10 @@ export function alertText(e: AlertEvent, vault: { market: string; callerName: st
       return `${head}\nThe caller cancelled their exit. The vault trades normally again.`;
     case "VaultClosed":
       return `${head}\nThe vault is closed for good: no more trades or deposits. Withdraw your share whenever you like.`;
+    case "StopTriggered": {
+      const pos = e.positionUnits === 0 ? "flat" : `${e.positionUnits > 0 ? "long" : "short"} ${units(e.positionUnits)}`;
+      return `${head}\n🛑 The stop-loss fired at ${formatUsd(e.markPrice)} and closed ${units(e.units)}. Every follower got the same fill.\nPosition now: ${pos}.`;
+    }
   }
 }
 

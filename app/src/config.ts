@@ -30,6 +30,18 @@ export const EMBER_PROGRAM_ID = new PublicKey("EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp
 export const PHOENIX_LOG_AUTHORITY = new PublicKey("GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS");
 export const PHOENIX_GLOBAL_CONFIG = new PublicKey("2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ");
 
+/**
+ * Phoenix Flight (builder codes) and Coattail's builder, fixed in the program (phoenix.rs). Vault
+ * orders routed through Flight pay Coattail this fee on top of Phoenix's; withdrawals never do.
+ */
+export const FLIGHT_PROGRAM_ID = new PublicKey("F1ightu9cujFYo34k9CabifLrJT8qzfDVM2Q7BqhJn2W");
+export const FLIGHT_GLOBAL_STATE = new PublicKey("8nccjm9jfLCCLvwEsuWy9N6Afanv32FkCBSvryuZeQc5");
+export const COATTAIL_BUILDER = new PublicKey("J3uSrLcbpHi8CKqyi2vhnNcsCeU4JD6JdBy5RzTsWMqR");
+export const COATTAIL_BUILDER_STATE = new PublicKey("AjFyPKRSDtFzgHSwKraq8sovjjXwbFjnyRrWzcW2omSv");
+/** The builder's Phoenix trader account, where Flight pays the fee: PDA ["trader", builder, [0, 0]]. */
+export const COATTAIL_BUILDER_TRADER = new PublicKey("GLYWLYqTpGk4DJofKYeeRAwNu5zr6fqMimvHdaDs6jqT");
+export const COATTAIL_BUILDER_FEE_BPS = 2;
+
 export const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 export const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
 export const COMPUTE_BUDGET_PROGRAM_ID = new PublicKey("ComputeBudget111111111111111111111111111111");

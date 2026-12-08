@@ -38,6 +38,12 @@ function describeEvent(r: EventRecord, symbol: string, m: ReturnType<typeof mark
       return `${when}: caller cancelled their exit`;
     case "VaultClosed":
       return `${when}: the vault was closed for good`;
+    case "StopSet":
+      return e.triggerPriceTicks === 0n
+        ? `${when}: caller removed the stop-loss`
+        : `${when}: caller set a stop-loss at ${formatUsd(ticksToUsd(e.triggerPriceTicks, m))} (closes the ${e.below ? "long" : "short"}; anyone can fire it once reached)`;
+    case "StopTriggered":
+      return `${when}: the stop-loss fired at ${formatUsd(ticksToUsd(e.markPriceTicks, m))}, closing ${lotsToUnits(e.filledBaseLots, m)} ${symbol}; position after: ${lotsToUnits(e.positionBaseLots, m)} ${symbol}`;
   }
 }
 

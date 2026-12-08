@@ -75,6 +75,13 @@ function toAlert(e: CoattailEvent, m: ReturnType<typeof marketParamsFor>): Alert
       return { name: "ExitCancelled" };
     case "VaultClosed":
       return { name: "VaultClosed" };
+    case "StopTriggered":
+      return {
+        name: "StopTriggered",
+        markPrice: ticksToUsd(e.markPriceTicks, m),
+        units: lotsToUnits(e.filledBaseLots, m),
+        positionUnits: lotsToUnits(e.positionBaseLots, m),
+      };
     default:
       return null;
   }

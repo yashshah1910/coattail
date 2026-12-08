@@ -12,7 +12,12 @@ import {
 import { Buffer } from "buffer";
 
 import {
+  COATTAIL_BUILDER,
+  COATTAIL_BUILDER_STATE,
+  COATTAIL_BUILDER_TRADER,
   COMPUTE_BUDGET_PROGRAM_ID,
+  FLIGHT_GLOBAL_STATE,
+  FLIGHT_PROGRAM_ID,
   EMBER_PROGRAM_ID,
   HAWKEYE_PROGRAM_ID,
   PHOENIX_ATB,
@@ -37,6 +42,8 @@ export const IX_DISCRIMINATORS = {
   request_exit: [121, 186, 203, 74, 138, 218, 135, 151],
   cancel_exit: [32, 59, 254, 50, 60, 16, 49, 75],
   close_vault: [141, 103, 17, 126, 72, 75, 29, 29],
+  set_stop: [231, 201, 169, 101, 182, 97, 251, 98],
+  trigger_stop: [248, 232, 192, 71, 8, 21, 146, 174],
 } as const;
 
 export type InstructionName = keyof typeof IX_DISCRIMINATORS;
@@ -114,6 +121,27 @@ export function tradeBudgetUsed(data: Uint8Array | null, nowSec: number): bigint
 /** Price paid away from the mark (micro-USD) in the current day and the 30 before it. */
 export function monthlyBudgetUsed(data: Uint8Array | null, nowSec: number): bigint {
   return ringUsed(data, Math.floor(nowSec / 86_400), BUDGET_DAYS);
+}
+
+/** The vault's stop-loss account: PDA ["stop", vault]. */
+export function findStop(vault: PublicKey, programId = PROGRAM_ID): PublicKey {
+  return PublicKey.findProgramAddressSync([Buffer.from("stop"), vault.toBuffer()], programId)[0];
+}
+
+export type StopLoss = { triggerPriceTicks: bigint; below: boolean };
+
+/** Stop account: 8 discriminator, vault (32), trigger price (u64), below (bool), bump. Null if none is set. */
+export function parseStop(data: Uint8Array | null): StopLoss | null {
+  if (!data || data.length < 49) return null;
+  const b = Buffer.from(data);
+  const triggerPriceTicks = b.readBigUInt64LE(40);
+  return triggerPriceTicks > 0n ? { triggerPriceTicks, below: b[48] === 1 } : null;
+}
+
+/** True once the mark has reached the stop on the side it protects. */
+export function stopReached(stop: StopLoss | null, positionBaseLots: bigint, markTicks: bigint): boolean {
+  if (!stop) return false;
+  return stop.below ? positionBaseLots > 0n && markTicks <= stop.triggerPriceTicks : positionBaseLots < 0n && markTicks >= stop.triggerPriceTicks;
 }
 
 export function findTraderAccount(authority: PublicKey): PublicKey {
@@ -374,7 +402,14 @@ export type TradeArgs = {
   baseLots: bigint;
   limitPriceTicks: bigint;
   reduceOnly: boolean;
+  /** Route through Phoenix Flight so Coattail's builder collects its fee. Falls back to direct when Flight can't take the order. */
+  viaFlight?: boolean;
 };
+
+/** The five accounts that route a vault order through Flight with Coattail's builder. */
+export function flightMetas(): AccountMeta[] {
+  return [ro(FLIGHT_PROGRAM_ID), ro(FLIGHT_GLOBAL_STATE), ro(COATTAIL_BUILDER), w(COATTAIL_BUILDER_TRADER), ro(COATTAIL_BUILDER_STATE)];
+}
 
 export function tradeIx(v: VaultKeys, t: TradeArgs, arenas = DEFAULT_ARENAS, programId = PROGRAM_ID) {
   const wr = disc("trade").u8(t.side).u64(t.baseLots).u64(t.limitPriceTicks).bool(t.reduceOnly);
@@ -398,8 +433,45 @@ export function tradeIx(v: VaultKeys, t: TradeArgs, arenas = DEFAULT_ARENAS, pro
       ro(INSTRUCTIONS_SYSVAR_ID),
       w(findMonthlyBudget(v.address, programId)),
       ...arenaMetas(arenas),
+      ...(t.viaFlight ? flightMetas() : []),
     ],
     data: counts(wr, arenas).toBuffer(),
+  });
+}
+
+/** Caller sets the vault's stop (`below` = protects a long), or removes it with a price of 0. */
+export function setStopIx(v: VaultKeys, triggerPriceTicks: bigint, below: boolean, programId = PROGRAM_ID) {
+  return new TransactionInstruction({
+    programId,
+    keys: [signer(v.caller, true), ro(v.address), w(findStop(v.address, programId)), ro(SYSTEM_PROGRAM_ID)],
+    data: disc("set_stop").u64(triggerPriceTicks).bool(below).toBuffer(),
+  });
+}
+
+/** Anyone fires a reached stop: one reduce-only order closes the vault's position. */
+export function triggerStopIx(v: VaultKeys, keeper: PublicKey, opts: { viaFlight?: boolean } = {}, arenas = DEFAULT_ARENAS, programId = PROGRAM_ID) {
+  return new TransactionInstruction({
+    programId,
+    keys: [
+      signer(keeper, true),
+      ro(v.address),
+      w(findStop(v.address, programId)),
+      ro(PHOENIX_PROGRAM_ID),
+      ro(PHOENIX_LOG_AUTHORITY),
+      w(PHOENIX_GLOBAL_CONFIG),
+      ro(HAWKEYE_PROGRAM_ID),
+      w(v.traderAccount),
+      w(v.phoenix.perpAssetMap),
+      w(v.phoenix.market),
+      w(v.phoenix.spline),
+      w(findTradeBudget(v.address, programId)),
+      ro(SYSTEM_PROGRAM_ID),
+      ro(INSTRUCTIONS_SYSVAR_ID),
+      w(findMonthlyBudget(v.address, programId)),
+      ...arenaMetas(arenas),
+      ...(opts.viaFlight ? flightMetas() : []),
+    ],
+    data: counts(disc("trigger_stop"), arenas).toBuffer(),
   });
 }
 
@@ -446,6 +518,9 @@ export const PROGRAM_ERRORS: { name: string; message: string }[] = [
   { name: "PositionOpen", message: "Close the vault's position first; it can only be closed while flat" },
   { name: "MonthlyBudgetExceeded", message: "This trade would push what fills away from the mark handed to counterparties in the last 30 days past 1% of the vault" },
   { name: "NotAlone", message: "Deposits and withdrawals may only follow compute-budget and token-account setup instructions in their transaction" },
+  { name: "InvalidFlightRoute", message: "A Flight route must use Coattail's builder and Flight's own accounts" },
+  { name: "InvalidStop", message: "Set a stop price above zero" },
+  { name: "StopNotTriggered", message: "The stop hasn't been reached, or there is no position on the side it protects" },
 ];
 
 /** Turn a custom program error code (e.g. 0x1773) into a readable message, if it is one of ours. */

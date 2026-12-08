@@ -23,6 +23,7 @@ import { NavChart } from "./NavChart";
 import { RulesPanel } from "./RulesPanel";
 import { ShareFollowLink } from "./ShareFollowLink";
 import { StakeCapacity } from "./StakeCapacity";
+import { StopNotice } from "./StopLoss";
 import { VaultAssistant } from "./VaultAssistant";
 import { WhatIf } from "./WhatIf";
 import { Panel, StatusBadge, cx } from "./ui";
@@ -215,6 +216,7 @@ export function VaultView({ address }: { address: string }) {
           </div>
         </div>
         <aside className="space-y-6 self-start lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1">
+          <StopNotice vault={vault} live={live} onDone={data.refresh} />
           <DepositWithdraw vault={vault} live={live} events={events} onDone={data.refresh} />
           <StakeCapacity vault={vault} live={live} />
         </aside>

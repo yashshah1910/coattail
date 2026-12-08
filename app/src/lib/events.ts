@@ -17,6 +17,8 @@ export const EVENT_DISCRIMINATORS = {
   ExitRequested: [92, 125, 6, 23, 233, 196, 149, 70],
   ExitCancelled: [88, 212, 4, 149, 172, 64, 137, 232],
   VaultClosed: [238, 129, 38, 228, 227, 118, 249, 215],
+  StopSet: [17, 203, 150, 9, 44, 241, 158, 63],
+  StopTriggered: [60, 210, 41, 185, 225, 181, 204, 130],
 } as const;
 
 export type EventName = keyof typeof EVENT_DISCRIMINATORS;
@@ -66,6 +68,19 @@ export type ProfitSharePaidEvent = {
 export type ExitRequestedEvent = { name: "ExitRequested"; vault: PublicKey; unlockTs: bigint };
 export type ExitCancelledEvent = { name: "ExitCancelled"; vault: PublicKey };
 export type VaultClosedEvent = { name: "VaultClosed"; vault: PublicKey };
+/** The caller set the stop (trigger 0 = removed). `below`: protects a long. */
+export type StopSetEvent = { name: "StopSet"; vault: PublicKey; triggerPriceTicks: bigint; below: boolean };
+/** Someone fired a reached stop: one reduce-only order closed the position. */
+export type StopTriggeredEvent = {
+  name: "StopTriggered";
+  vault: PublicKey;
+  triggerPriceTicks: bigint;
+  markPriceTicks: bigint;
+  filledBaseLots: bigint;
+  positionBaseLots: bigint;
+  equity: bigint;
+  keeper: PublicKey;
+};
 
 export type CoattailEvent =
   | DepositedEvent
@@ -74,7 +89,9 @@ export type CoattailEvent =
   | ProfitSharePaidEvent
   | ExitRequestedEvent
   | ExitCancelledEvent
-  | VaultClosedEvent;
+  | VaultClosedEvent
+  | StopSetEvent
+  | StopTriggeredEvent;
 
 export type EventRecord = {
   event: CoattailEvent;
@@ -136,6 +153,19 @@ export function decodeEvent(data: Uint8Array): CoattailEvent | null {
         return { name, vault: r.pubkey() };
       case "VaultClosed":
         return { name, vault: r.pubkey() };
+      case "StopSet":
+        return { name, vault: r.pubkey(), triggerPriceTicks: r.u64(), below: r.bool() };
+      case "StopTriggered":
+        return {
+          name,
+          vault: r.pubkey(),
+          triggerPriceTicks: r.u64(),
+          markPriceTicks: r.u64(),
+          filledBaseLots: r.u64(),
+          positionBaseLots: r.i64(),
+          equity: r.i64(),
+          keeper: r.pubkey(),
+        };
     }
   } catch {
     return null;

@@ -4,7 +4,7 @@ import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { PHOENIX_COMPUTE_UNITS, TELEGRAM_BOT, marketParamsFor, type MarketParams } from "@/config";
+import { COATTAIL_BUILDER_FEE_BPS, PHOENIX_COMPUTE_UNITS, TELEGRAM_BOT, marketParamsFor, type MarketParams } from "@/config";
 import { useNow, useVaultData } from "@/hooks/useVaultData";
 import { useTokenBalance } from "@/hooks/useTokenBalance";
 import {
@@ -56,6 +56,7 @@ import { explainError, programErrorCode, sendAndConfirm } from "@/lib/tx";
 import { minPayout } from "@/lib/withdrawals";
 import { ConstraintRail, type RailState, type RailStep } from "./ConstraintRail";
 import { ProfileEditor } from "./ProfileEditor";
+import { CallerStopPanel, sendVaultOrder } from "./StopLoss";
 import { PageMessage } from "./VaultView";
 import { BPS, USDC_DECIMALS, type Vault } from "@/lib/vault";
 import { Button, Field, Panel, Segmented, StatusBadge, TxNotice, cx, inputClass, type TxState } from "./ui";
@@ -127,6 +128,7 @@ export function CallerConsole({ address }: { address: string }) {
         </div>
         <div className="space-y-6">
           <StakePanel vault={vault} live={live} onDone={data.refresh} />
+          {vault.status !== "Closed" ? <CallerStopPanel vault={vault} live={live} market={market} onDone={data.refresh} /> : null}
           <ProfileEditor address={address} />
           <GroupAlertsPanel address={address} />
           <ExitPanel vault={vault} live={live} onDone={data.refresh} />
@@ -179,6 +181,7 @@ function TradePanel({
   const [tx, setTx] = useState<TxState>({ kind: "idle" });
   const [rail, setRail] = useState<RailState>({ phase: "idle" });
   const [lastFill, setLastFill] = useState<{ side: "buy" | "sell"; units: number; limit: number; reduceOnly: boolean } | null>(null);
+  const [viaFlight, setViaFlight] = useState<boolean | null>(null);
   // Today's allowance for fills away from the mark, read from the vault's trade-budget account.
   const [budgetRaw, setBudgetRaw] = useState<{ data: Uint8Array | null; monthly: Uint8Array | null } | null>(null);
   const budgetKey = `${vault.address.toBase58()}:${live?.margin?.equity ?? ""}:${rail.phase}`;
@@ -279,16 +282,18 @@ function TradePanel({
     setTx({ kind: "pending", message: "Approve the order in your wallet." });
     setRail({ phase: "running" });
     try {
-      const signature = await sendAndConfirm(connection, wallet, [
-        computeBudgetIx(PHOENIX_COMPUTE_UNITS),
+      const signer = wallet.publicKey;
+      const { signature, viaFlight: routed } = await sendVaultOrder(connection, wallet, (flight) =>
         tradeIx(vault, {
-          signer: wallet.publicKey,
+          signer,
           side: side === "buy" ? SIDE_BID : SIDE_ASK,
           baseLots: lots,
           limitPriceTicks: ticks,
           reduceOnly,
+          viaFlight: flight,
         }),
-      ]);
+      );
+      setViaFlight(routed);
       setTx({ kind: "idle" });
       setRail({ phase: "passed", signature });
       setLastFill({ side, units: lotsToUnits(lots, market), limit: ticksToUsd(ticks, market), reduceOnly });
@@ -347,6 +352,16 @@ function TradePanel({
       key: "month",
       label: "Fills away from the mark hand others at most 1% of the vault over 30 days",
       detail: budget ? `${formatUsd(budget.month)} of ${formatUsd(budget.monthCap)} in the last 30 days` : undefined,
+    },
+    {
+      key: "fee",
+      label: `Coattail's fee: ${COATTAIL_BUILDER_FEE_BPS} bps on the fill, through Phoenix Flight, on top of Phoenix's own`,
+      detail:
+        rail.phase === "passed" && viaFlight === false
+          ? "Flight couldn't take this order (Phoenix pauses collateral moves for a moment after a deposit), so it went straight to Phoenix with no Coattail fee."
+          : lots && ticks
+            ? `About ${formatUsd((lotsToUnits(lots, market) * ticksToUsd(ticks, market) * COATTAIL_BUILDER_FEE_BPS) / 10_000)} on this order. The program fixes who receives it, so you can't pay yourself on the vault's volume.`
+            : undefined,
     },
   ];
 

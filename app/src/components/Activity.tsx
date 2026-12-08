@@ -57,6 +57,20 @@ function describe(r: EventRecord, v: Vault): { title: string; detail: string; ki
       return { title: "Caller cancelled their exit", detail: "Vault is active again", kind: "exit" };
     case "VaultClosed":
       return { title: "Vault closed for good", detail: "No more trades or deposits; followers can still withdraw", kind: "exit" };
+    case "StopSet":
+      return e.triggerPriceTicks === 0n
+        ? { title: "Caller removed the stop-loss", detail: "No stop on the position", kind: "exit" }
+        : {
+            title: `Caller set a stop-loss at ${formatUsd(ticksToUsd(e.triggerPriceTicks, m))}`,
+            detail: `Closes the ${e.below ? "long" : "short"} once ${m.symbol} ${e.below ? "falls" : "rises"} to it; anyone can fire it`,
+            kind: "exit",
+          };
+    case "StopTriggered":
+      return {
+        title: `Stop-loss fired at ${formatUsd(ticksToUsd(e.markPriceTicks, m))}`,
+        detail: `Closed ${formatNumber(lotsToUnits(e.filledBaseLots, m), 4)} ${m.symbol}, sent by ${shortAddress(e.keeper)}. Position after: ${formatNumber(lotsToUnits(e.positionBaseLots, m), 4)} ${m.symbol}`,
+        kind: "exit",
+      };
   }
 }
 
