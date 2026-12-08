@@ -14,6 +14,8 @@
 | **The exchange's own accounts** | At creation, the vault's PhUSD mint, global vault, perp asset map, withdrawal queue and Ember accounts must match Phoenix's global configuration and Ember's PDAs. On every call, arena accounts must be owned by Phoenix and match its headers. |
 | **Prices near the mark** | Limit prices within the band (≤1%) of the mark read **before** the order. |
 | **Leverage cap** | Checked **after** the fill. Reduce-only orders skip it, but still face the price band and the cost cap. |
+| **Stop-loss without the caller** | Once the mark reaches the caller's stop, anyone can close the position; the order is reduce-only and goes through the same band and caps. |
+| **Fees can't be redirected** | Vault orders can pay a builder fee only to Coattail's builder, fixed in the program; withdrawals pay none. |
 | **Bounded self-dealing** | Trades that add risk stop once what trades cost the vault (distance from the mark, or the drop in equity including fees, whichever is larger) passes 0.5% of the vault in 24 hours. Every trade, closing ones included, stops once fills away from the mark have handed counterparties 1% of the vault in 30 days. |
 | **Risk can always be cut** | Closing trades never face the daily cap. |
 | **Nothing moves the mark first** | Trades, deposits and withdrawals must be the transaction's own instruction (not called from another program). A trade may only follow compute-budget instructions; a deposit or withdrawal, compute-budget and token-account setup. |
@@ -60,7 +62,7 @@ The exit notice covers the caller's stake. Money the caller holds through anothe
 It has no admin instruction, but whoever holds the upgrade authority could deploy new code. The plan is a timelocked multisig during a beta, then `--final` ([MAINNET.md](MAINNET.md)).
 
 **Phoenix dependencies.**
-Each vault's trader account needs Phoenix's onboarding approval. Phoenix account fields are read at fixed offsets after checking discriminators and asset ids, so a Phoenix layout change makes trades fail rather than misread, but vaults would wait for an update.
+Each vault's trader account is onboarded through Coattail's Phoenix Flight builder (or Phoenix's onboarding API); the vault PDA never signs either flow. Phoenix account fields are read at fixed offsets after checking discriminators and asset ids, so a Phoenix layout change makes trades fail rather than misread, but vaults would wait for an update.
 
 ## Reporting a vulnerability
 

@@ -39,6 +39,13 @@ const STEPS: { title: string; href: string; link: string; doThis: string; see: s
     see: "The program closes your slice of the open position first, then pays you; the confirmation says exactly how much USDC arrived.",
   },
   {
+    title: "Fire the caller's stop",
+    href: `${VAULT}/caller?as=caller`,
+    link: "Caller console",
+    doThis: "Under Stop-loss, press Use (5% below the mark) and Set the stop. Then open the vault as the follower and press −5% in the banner twice.",
+    see: "The vault page shows the stop has been reached, and Fire the stop closes the caller's whole position: you did it, as a follower, without the caller.",
+  },
+  {
     title: "Try to cheat",
     href: `${VAULT}/caller?as=caller`,
     link: "Caller console",

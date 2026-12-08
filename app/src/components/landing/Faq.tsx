@@ -7,7 +7,7 @@ const QA: [string, React.ReactNode][] = [
   ],
   [
     "What if the caller wants out, or disappears?",
-    "To withdraw, the caller must announce an exit and wait out the notice period. From that moment the vault only reduces its position and takes no new deposits. You can withdraw whenever the market can take your slice of an open trade, with or without the caller.",
+    "To withdraw, the caller must announce an exit and wait out the notice period. From that moment the vault only reduces its position and takes no new deposits. You can withdraw whenever the market can take your slice of an open trade, with or without the caller. If the caller set a stop-loss, anyone can fire it once the price reaches it, so the position closes even if the caller has gone quiet.",
   ],
   [
     "What happens if I withdraw in the middle of a trade?",
@@ -15,7 +15,7 @@ const QA: [string, React.ReactNode][] = [
   ],
   [
     "What does it cost?",
-    "Phoenix trading fees on each fill, Phoenix's withdrawal fee when you withdraw, and the caller's profit share, which is only taken from gains above the vault's previous high.",
+    "Phoenix trading fees on each fill, plus Coattail's 2 bps builder fee on the vault's trades (through Phoenix's builder codes; withdrawals don't pay it), Phoenix's withdrawal fee when you withdraw, and the caller's profit share, which is only taken from gains above the vault's previous high. The builder fee can only go to Coattail, never to the caller.",
   ],
   [
     "Can the rules change after I deposit?",

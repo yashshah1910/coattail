@@ -5,10 +5,10 @@
 | Suite | Count | Runs | Command |
 |---|---|---|---|
 | Program unit tests (share, NAV, profit share, cost cap math) | 21 | CI | `cargo test -p coattail --lib` |
-| **Integration tests on Phoenix's mainnet programs** | 24 | CI | `scripts/test.sh` |
-| App tests (instruction encoding, payout math, parsing, alert tokens) | 58 | CI | `cd app && npx vitest run` |
+| **Integration tests on Phoenix's mainnet programs** | 26 | CI | `scripts/test.sh` |
+| App tests (instruction encoding, payout math, parsing, alert tokens) | 61 | CI | `cd app && npx vitest run` |
 
-The integration tests download Phoenix's real **Eternal, Ember and Hawkeye** binaries from mainnet, load them into [LiteSVM](https://github.com/LiteSVM/litesvm) with an exchange and market makers, and drive the Coattail program through them.
+The integration tests download Phoenix's real **Eternal, Ember, Hawkeye and Flight** binaries from mainnet, load them into [LiteSVM](https://github.com/LiteSVM/litesvm) with an exchange and market makers, and drive the Coattail program through them.
 
 ## Integration tests
 
@@ -25,6 +25,11 @@ The integration tests download Phoenix's real **Eternal, Ember and Hawkeye** bin
 - A trade after any instruction other than compute-budget, including another Coattail instruction, is refused (`TradeNotAlone`).
 - A trade called through another program (a test-only forwarding program, `programs/cpi-probe`) is refused (`TradeNotAlone`); the same trade sent directly fills.
 - A deposit after share-account setup goes through; a deposit and withdrawal in one transaction, or a withdrawal called through another program, are refused (`NotAlone`).
+
+**Stop-loss and builder fee**
+- Only the caller sets the stop; a stop that protects a short does nothing to a long; a stop that hasn't been reached can't be fired (`StopNotTriggered`). Once SOL falls through it, a follower fires it with no help from the caller, the whole position closes, and the stop clears.
+- A vault order routed through Phoenix Flight pays Coattail's builder 2 bps (about $0.30 on a $1,500 fill), and the program works out the fill exactly even though Flight's fee transfer replaces Phoenix's fill report. Routing the fee to any other builder, such as the caller's own, is refused (`InvalidFlightRoute`); without the Flight accounts the order goes straight to Phoenix.
+- The tests build the program with a public test builder key (`--features test-builder`); the deployable build carries Coattail's real one.
 
 **Withdrawals**
 - A follower who deposits 4,000 USDC and stays through a 10% SOL rally on a 10 SOL long gets back more than they put in, after Phoenix's fees, the spread and the caller's 20% profit share (4,089.11 USDC in the current run), and the caller's share count grows only by that profit share.

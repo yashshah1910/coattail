@@ -9,7 +9,7 @@ Copy-trading vaults for [Phoenix](https://phoenix.trade) perpetuals on Solana. O
 [**Live demo**](https://coattail-seven.vercel.app) · [**5-minute tour**](https://coattail-seven.vercel.app/tour) · [**Telegram bot**](https://t.me/CoattailVaultsBot) · [How it works](docs/HOW-IT-WORKS.md) · [Security](docs/SECURITY.md)
 
 [![CI](https://github.com/yashshah1910/coattail/actions/workflows/ci.yml/badge.svg)](https://github.com/yashshah1910/coattail/actions/workflows/ci.yml)
-![Program tests](https://img.shields.io/badge/program_tests-21_unit_%2B_24_on_Phoenix_mainnet_programs-2ea043)
+![Program tests](https://img.shields.io/badge/program_tests-21_unit_%2B_26_on_Phoenix_mainnet_programs-2ea043)
 ![Status](https://img.shields.io/badge/status-unaudited_prototype-orange)
 
 </div>
@@ -26,6 +26,8 @@ Crypto traders with a following ("callers") post trades in Telegram and Discord.
 - **can't check** the caller's real results;
 - or **hand a bot a "trade-only" key**, which can still drain an account by trading it against the key holder's own orders.
 
+**We measured the first one on 14 days of real Phoenix fills** ([method and data](research/late-copy/README.md)): copying a SOL trade 30 seconds late costs only 1 to 3 bps on average, but where you land is a lottery. One copier in ten paid at least $2.15 to $3.26 more per $1,000 than the caller; five minutes late, at least $5.60. A shared vault order gives everyone the caller's price.
+
 ## The idea
 
 | | |
@@ -33,6 +35,8 @@ Crypto traders with a following ("callers") post trades in Telegram and Discord.
 | 🧾 **One account, one fill** | The vault has one Phoenix trader account. Each trade is one order for everyone, so the caller and every follower get the same price in the same slot. |
 | 🔒 **Rules in code** | Leverage cap, price band, a cap on what bad fills can cost, the caller's own stake. Fixed when the vault is created; the program has no admin instruction. |
 | 💸 **Your money stays yours** | The program can trade the vault's Phoenix account. It can only send money back to depositors. Withdraw your share whenever the market can take your slice. |
+| 🛑 **A stop that doesn't need the caller** | The caller sets a stop price; once Phoenix's mark reaches it, anyone (a follower, a bot, the app) can close the whole position, under the same band and limits. A caller who goes quiet mid-crash can't leave followers holding it. |
+| 💰 **How Coattail earns** | 2 bps on each vault order, through Phoenix's builder codes (Flight). The receiver is fixed in the program, so a caller can't pay themselves on the vault's volume; withdrawals never pay it. |
 | 💬 **Where callers already are** | A follow link for X (a Solana Blink, which unfurls on X once registered with Dialect) and a [Telegram bot](https://t.me/CoattailVaultsBot) that shows a vault's rules and numbers, and posts each trade, exit notice and closing to a follower's chat or the caller's group (in the hosted demo, the trades you make in your browser). |
 
 ## Try it in 5 minutes
@@ -43,8 +47,9 @@ The hosted demo is a **sandbox**: every deposit, trade and withdrawal runs the r
 2. **[Trade as the caller](https://coattail-seven.vercel.app/vault/EK3WdEeSpW13L1UdS6nSgZ8TB3N69dV7RbtjA5C7Hkgx/caller?as=caller)**: buy 1 SOL, then try 400 SOL and watch it get refused.
 3. Press **+5%** in the banner to move SOL, then **withdraw** and see your profit paid out (1,000 in, about 1,053 back).
 4. Press **Try to drain the vault** in the caller console and watch the program stop a dishonest caller.
-5. Announce an exit, press **+24h**, and close the vault for good.
-6. Press **Get alerts in Telegram** on the vault page first, and each of those steps arrives as a message.
+5. In the caller console, **set a stop** at $62. Back on the vault page as the follower, press **−5%** and then **Fire the stop**: the follower closes the caller's position.
+6. Announce an exit, press **+24h**, and close the vault for good.
+7. Press **Get alerts in Telegram** on the vault page first, and each of those steps arrives as a message.
 
 Or follow the guided [**five-minute tour**](https://coattail-seven.vercel.app/tour).
 
@@ -66,6 +71,8 @@ Or follow the guided [**five-minute tour**](https://coattail-seven.vercel.app/to
 | Every order is within the vault's price band (at most 1% from the mark), and leverage stays under its cap | Bad fills and over-leveraging followers' money |
 | New risk stops once bad fills cost the vault 0.5% in 24 hours; what the caller's trades pay away from the mark is capped at 1% of the vault in 30 days | A caller draining the vault by trading against their own orders, quickly or a little every day |
 | Closing trades never face the daily limit (they still count toward the 30-day cap) | A vault stuck in a position it can't cut |
+| Once the mark reaches the caller's stop, anyone can close the position with one reduce-only order at the band edge | Followers left in a falling trade while the caller is away |
+| The builder fee on vault orders can only go to Coattail's builder, fixed in the program | A caller earning fees by churning the vault |
 | The caller keeps at least the vault's minimum stake in it (5–50%, set per vault) | Risking only other people's money |
 | The caller needs 24 hours' notice to take their stake out | Leaving before followers can react |
 | The caller is paid only on gains above the previous high | Being paid for churn, or twice for the same gain |
@@ -113,15 +120,15 @@ More: [**docs/HOW-IT-WORKS.md**](docs/HOW-IT-WORKS.md), covering trade checks, w
 - 🔧 **Upgradeable while in testing.** No admin instruction, but the upgrade authority could ship new code. It moves to a timelocked multisig, then is removed ([plan](docs/MAINNET.md)).
 - 🎯 **Self-dealing is bounded, not zero.** The caller's trades can pay others at most 1% of the vault in 30 days away from the mark, so a caller with a 10% stake could net about 0.9% a month that way. A withdrawal's own unwind is bounded separately, by the withdrawer's limit (0.5% of their slice by default). Every trade is public.
 - 🪞 **A stake can be hedged.** The caller's stake is locked, but they could take the opposite position in another account. Their results are still public; their incentives just aren't guaranteed.
-- 🏛️ **Mainnet needs Phoenix.** Every vault's trader account needs Phoenix's onboarding approval.
+- 🏛️ **Mainnet onboarding goes through Phoenix Flight.** A vault's trader account is onboarded by Coattail's Flight builder, which Phoenix lets any builder do up to a default allowance; more vaults need Phoenix to raise it ([plan](docs/MAINNET.md#3-phoenix)).
 - 👥 **No users yet.** It hasn't been put in front of real callers.
-- 📉 **No stop-loss or take-profit yet.** Trades are immediate-or-cancel orders the caller places; resting and trigger orders are future work.
+- 📉 **Stop-loss, but no take-profit, and only the caller sets it.** Followers can fire a reached stop but can't set their own; their protection beyond that is withdrawing.
 - 📏 **Vault size follows the caller's stake.** At a 10% minimum stake, a caller with $1,000 in can take about $10,000 from followers. That is the point of skin in the game, and also a ceiling on growth.
 
 ## Built with
 
 - **Program:** Anchor 1.2 (Rust), calling Phoenix directly. Program ID `7JZsEEpHFbjE6RpmwcWzoucuL6vuhP9h72VfM5WAJ4Cc` (on a mainnet fork; not on mainnet yet).
-- **Tests:** 21 unit and 24 integration tests that load Phoenix's real mainnet programs, run in CI ([what's tested](docs/TESTING.md)).
+- **Tests:** 21 unit and 26 integration tests that load Phoenix's real mainnet programs, run in CI ([what's tested](docs/TESTING.md)).
 - **App:** Next.js 16, React 19, Tailwind 4, Solana wallet adapter.
 - **Demo:** LiteSVM running inside Vercel, replaying each visitor's transactions.
 - **AI:** Claude Sonnet 5.5 answers questions about a vault; Haiku 5.5 turns plain-English orders into the order form.

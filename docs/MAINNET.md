@@ -22,7 +22,8 @@ What has to be true before Coattail holds real money, in the order it would be d
 
 ## 3. Phoenix
 
-- [ ] Written confirmation from Phoenix that a vault's trader account (owned by a program PDA, which can't sign Phoenix's onboarding flow) can be registered and given trading capabilities, and the process for each new vault.
+- [x] A self-serve path for onboarding a vault's trader account, which a program PDA can't sign for itself: **Flight onboarding**. A registered Flight builder onboards any trader wallet with one instruction signed by its own onboarding key; the trader doesn't sign ([Phoenix docs](https://docs.phoenix.trade/builder-codes)). Coattail's builder (`J3uS…MqR`, 2 bps) registered against Phoenix's real Flight program on a mainnet fork (`demo -- builder`), and vault orders through it are tested.
+- [ ] Register the builder and its onboarding key on mainnet, then onboard each new vault's PDA from the app's backend; ask Phoenix to raise the builder's default onboarding allowance as vaults grow.
 - [ ] Agreement on account layout stability, or a release channel to hear about Phoenix upgrades before they ship. Coattail checks discriminators and asset ids before reading fixed offsets, so a layout change makes trades fail rather than misread, but vaults would be stuck until Coattail is updated.
 - [ ] Mainnet market list: start with SOL-PERP only; add markets one at a time after checking their tick sizes and liquidity inside the price bands.
 

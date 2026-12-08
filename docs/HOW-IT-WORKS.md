@@ -44,6 +44,16 @@ Every `trade` runs in one Solana transaction. If any step fails, the whole trans
 
 The caller console shows the main steps as a live checklist before and after each order.
 
+### The builder fee (how Coattail earns)
+
+Vault orders are sent through **Phoenix Flight**, Phoenix's builder-code layer, which adds Coattail's **2 bps** on top of Phoenix's own fee. The builder is a constant in the program (`COATTAIL_BUILDER` in `phoenix.rs`): an order routed to any other builder is refused (`InvalidFlightRoute`), so a caller can't earn by churning the vault. Withdrawals never pay it. If Flight can't take an order (Phoenix holds collateral moves, Flight's fee among them, for a short while after a deposit), the app sends it straight to Phoenix, so trading never depends on Flight.
+
+Flight moves its fee after the fill, which replaces Phoenix's fill report, so on that route the program works the fill out itself: the size is what the position moved, and what the fill handed to counterparties is what the trade took from equity, less Phoenix's fee (from the market's running fee total) and the builder fee. The cost caps below see the same numbers either way.
+
+### The stop-loss
+
+The caller can set a stop price (`set_stop`): below the mark it protects a long, above it a short. Once Phoenix's mark reaches it, **anyone** can call `trigger_stop`: one reduce-only order closes the whole position at the band edge, under the same band and cost caps as the caller's own trades. It works without the caller, so a caller who goes quiet in a crash can't leave followers holding the position. If the book is too thin to close it all, the stop stays and can be fired again; once flat it clears. The vault page shows the stop to followers, with a **Fire the stop** button once it's reached.
+
 ### The cost caps
 
 The band limits each order. Two caps limit what bad fills can cost **in total**:
