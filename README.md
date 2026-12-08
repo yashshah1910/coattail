@@ -84,6 +84,18 @@ Or follow the guided [**five-minute tour**](https://coattail-seven.vercel.app/to
 
 Each rule has its own on-chain error, so a broken rule reverts the whole transaction. Full list and the limits: [**docs/SECURITY.md**](docs/SECURITY.md) · [**docs/HOW-IT-WORKS.md**](docs/HOW-IT-WORKS.md#a-trade-step-by-step).
 
+## What sets it apart
+
+Holding followers' money in a program is the baseline for a trading vault. These are the design choices Coattail adds on top:
+
+- 🔑 **No admin key, no pause switch.** The program has no admin instruction: nobody, not the caller and not Coattail, can pause it, change a vault's rules or profit share, or move deposits. A vault's rules are fixed when it is created. (The program itself is still upgradeable while in testing; see [Honest limits](#honest-limits).)
+- 🚪 **Out in one transaction.** A withdrawal closes your slice of the open trade and pays you in the same transaction, at a minimum payout you set. No request queue, no processing step, no lockup.
+- 🎯 **Self-dealing is capped by what it costs, not by how much is traded.** Each fill is measured against Phoenix's mark read before the order: new risk stops at 0.5% of the vault in 24 hours, and every trade at 1% in 30 days. A trade must also run alone in its transaction, so nothing can move the mark around it.
+- 🛑 **A stop that doesn't need the trader.** The caller sets it and, while the position is open, can only tighten it. Anyone can fire it once the mark reaches it, and an open-source keeper does it automatically.
+- 🧪 **Open and tested.** The program is open source, with 51 tests that run it against Phoenix's real mainnet programs in CI.
+- 💬 **Built for where callers already are.** A Telegram bot posts every trade, stop and exit to the group, and the follow link unfurls on X.
+- 💰 **Earns through Phoenix's own builder codes.** 2 bps per vault order via Flight, which can only go to Coattail; the caller can't redirect it.
+
 ## How it compares
 
 | | **Coattail** | Telegram copy bots | Hyperliquid vaults | Drift vaults |
