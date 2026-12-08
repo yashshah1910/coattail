@@ -21,9 +21,25 @@ export async function sendAndConfirm(
     return connection.sendRawTransaction(tx.serialize({ requireAllSignatures: false, verifySignatures: false }));
   }
   const signature = await wallet.sendTransaction(tx, connection, { preflightCommitment: "confirmed" });
-  const res = await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
-  if (res.value.err) throw new Error(`Transaction failed: ${JSON.stringify(res.value.err)}`);
+  await waitForConfirmation(connection, signature, lastValidBlockHeight);
   return signature;
+}
+
+/**
+ * Polls the signature's status rather than subscribing over a websocket: on mainnet the app reaches
+ * the chain through this site's /api/rpc, which carries plain requests only.
+ */
+export async function waitForConfirmation(connection: Connection, signature: string, lastValidBlockHeight: number): Promise<void> {
+  for (;;) {
+    const { value } = await connection.getSignatureStatuses([signature]);
+    const s = value[0];
+    if (s?.err) throw new Error(`Transaction failed: ${JSON.stringify(s.err)}`);
+    if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) return;
+    if ((await connection.getBlockHeight("confirmed")) > lastValidBlockHeight) {
+      throw new Error("The transaction expired before it was confirmed. Nothing changed; try again.");
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
 }
 
 /** Turn wallet / RPC / program errors into one readable sentence. */

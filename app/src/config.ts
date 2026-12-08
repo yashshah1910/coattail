@@ -17,13 +17,35 @@ export const SITE_URL =
  * JSON-RPC endpoint. Set NEXT_PUBLIC_RPC_URL to point at devnet, mainnet or a local fork. In the
  * read-only demo (NEXT_PUBLIC_SNAPSHOT=1) it is this site's /api/rpc, which replays a recording.
  */
+/**
+ * Mainnet's public RPC refuses requests from browsers, so on mainnet the browser goes through this
+ * site's /api/rpc, which forwards to MAINNET_RPC_URL (a server-only setting, so an RPC key never
+ * reaches the browser) or the public endpoint. Server code talks to that upstream directly.
+ */
+export const MAINNET_UPSTREAM = process.env.MAINNET_RPC_URL || "https://api.mainnet-beta.solana.com";
+
 export const RPC_URL =
   process.env.NEXT_PUBLIC_SNAPSHOT === "1"
     ? `${typeof window !== "undefined" ? window.location.origin : SITE_URL}/api/rpc`
-    : process.env.NEXT_PUBLIC_RPC_URL || "http://127.0.0.1:8899";
+    : process.env.NEXT_PUBLIC_NETWORK === "mainnet"
+      ? typeof window !== "undefined"
+        ? `${window.location.origin}/api/rpc`
+        : MAINNET_UPSTREAM
+      : process.env.NEXT_PUBLIC_RPC_URL || "http://127.0.0.1:8899";
 
 /** True when the RPC endpoint is on this machine (local validator or fork). */
-export const IS_LOCAL_RPC = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?/i.test(RPC_URL);
+/**
+ * Which network this build serves. The hosted sandbox (NEXT_PUBLIC_SNAPSHOT=1) and mainnet
+ * (NEXT_PUBLIC_NETWORK=mainnet) are two deployments of the same code; anything else is a local
+ * or test network.
+ */
+export const NETWORK: "sandbox" | "mainnet" | "local" =
+  process.env.NEXT_PUBLIC_SNAPSHOT === "1" ? "sandbox" : process.env.NEXT_PUBLIC_NETWORK === "mainnet" ? "mainnet" : "local";
+export const IS_MAINNET = NETWORK === "mainnet";
+export const MAINNET_SITE = "https://coattail.xyz";
+export const SANDBOX_SITE = "https://sandbox.coattail.xyz";
+
+export const IS_LOCAL_RPC = !IS_MAINNET && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?/i.test(RPC_URL);
 
 /** Coattail program, from `declare_id!` in programs/coattail/src/lib.rs. */
 export const PROGRAM_ID = new PublicKey("7JZsEEpHFbjE6RpmwcWzoucuL6vuhP9h72VfM5WAJ4Cc");

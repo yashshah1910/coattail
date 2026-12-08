@@ -5,7 +5,7 @@ import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { PHOENIX_COMPUTE_UNITS } from "@/config";
+import { IS_MAINNET, PHOENIX_COMPUTE_UNITS } from "@/config";
 import { useTokenBalance } from "@/hooks/useTokenBalance";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 
@@ -36,6 +36,9 @@ export function DepositWithdraw({
   const wallet = useWallet();
   const [mode, setMode] = useState<Mode>(vault.status === "Active" ? "deposit" : "withdraw");
   const [amount, setAmount] = useState("");
+  // Mainnet: a deposit is real money in an unaudited program, so the follower says they understand.
+  const [ack, setAck] = useState(false);
+  const needsAck = IS_MAINNET && mode === "deposit";
   const [tx, setTx] = useState<TxState>({ kind: "idle" });
   const [refreshKey, setRefreshKey] = useState(0);
   // Withdrawals: how much the sale of your slice of the position may cost. Widened on request.
@@ -280,8 +283,14 @@ export function DepositWithdraw({
             ) : null}
           </p>
         ) : null}
+        {owner && needsAck ? (
+          <label className="flex items-start gap-2.5 text-sm leading-relaxed text-ink-2">
+            <input type="checkbox" className="mt-1 size-4 accent-[var(--accent)]" checked={ack} onChange={(e) => setAck(e.target.checked)} />
+            <span>I understand this is an unaudited beta on mainnet, the caller trades leveraged perps, and I can lose this deposit.</span>
+          </label>
+        ) : null}
         {owner ? (
-          <Button type="submit" size="lg" className="w-full" busy={tx.kind === "pending"} disabled={!raw || raw <= 0n || !!problem}>
+          <Button type="submit" size="lg" className="w-full" busy={tx.kind === "pending"} disabled={!raw || raw <= 0n || !!problem || (needsAck && !ack)}>
             {mode === "deposit" ? "Deposit USDC" : "Withdraw"}
           </Button>
         ) : (

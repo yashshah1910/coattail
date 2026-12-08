@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { TELEGRAM_BOT } from "@/config";
+import { IS_MAINNET, SANDBOX_SITE, TELEGRAM_BOT } from "@/config";
 
 export const metadata: Metadata = {
   title: "Five-minute tour",
@@ -70,6 +70,15 @@ export default function TourPage() {
         kept in your browser. Nothing is shared with other visitors; <span className="font-medium text-ink">Start over</span> in
         the banner resets it.
       </p>
+      {IS_MAINNET ? (
+        <p className="mt-3 max-w-[62ch] text-[0.9375rem] leading-relaxed text-ink-2">
+          The tour runs in the sandbox at{" "}
+          <a className="font-medium text-accent-strong underline underline-offset-2" href={SANDBOX_SITE}>
+            sandbox.coattail.xyz
+          </a>
+          , so you can move the price and skip time without real money.
+        </p>
+      ) : null}
       <ol className="mt-10 divide-y divide-line rounded-lg border border-line">
         {STEPS.map((s, i) => (
           <li key={s.title} className="grid gap-3 p-5 sm:grid-cols-[2rem_minmax(0,1fr)]">
@@ -80,7 +89,7 @@ export default function TourPage() {
               <p className="mt-1 text-[0.9375rem] leading-relaxed text-ink-2">{s.see}</p>
               {/* Full page loads: switching between the demo wallets reconnects the wallet. */}
               {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-              <a href={s.href} className="mt-3 inline-block text-sm font-medium text-accent-strong underline underline-offset-2">
+              <a href={`${IS_MAINNET ? SANDBOX_SITE : ""}${s.href}`} className="mt-3 inline-block text-sm font-medium text-accent-strong underline underline-offset-2">
                 {s.link}
               </a>
             </div>

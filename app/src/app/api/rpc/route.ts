@@ -1,6 +1,7 @@
 import { appendFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 
+import { IS_MAINNET, MAINNET_UPSTREAM } from "@/config";
 import { SANDBOX_ALWAYS, sandboxAnswer } from "@/lib/server/sandbox";
 import { READ_ONLY_MESSAGE, SNAPSHOT, fallbackResult, rpcKey } from "@/lib/snapshot";
 import recorded from "@/snapshot/rpc.json";
@@ -90,7 +91,34 @@ async function answer(call: Call, sandbox: string[] | null): Promise<Record<stri
   return { ...base, error: { code: -32601, message: `Not in the demo recording: ${call.method}` } };
 }
 
+/** The JSON-RPC calls the app makes on mainnet; anything else is refused, so this isn't an open relay. */
+const MAINNET_METHODS = new Set([
+  "getAccountInfo", "getMultipleAccounts", "getProgramAccounts", "getBalance", "getTokenAccountBalance",
+  "getTokenAccountsByOwner", "getTokenSupply", "getSignaturesForAddress", "getTransaction", "getSignatureStatuses",
+  "getLatestBlockhash", "isBlockhashValid", "getSlot", "getBlockHeight", "getBlockTime", "getEpochInfo",
+  "getMinimumBalanceForRentExemption", "getFeeForMessage", "getRecentPrioritizationFees", "simulateTransaction",
+  "sendTransaction", "getHealth", "getVersion", "getGenesisHash",
+]);
+
+/** Mainnet: forward to the upstream RPC from the server, with no browser Origin header. */
+async function mainnetProxy(req: Request): Promise<Response> {
+  let body: Call | Call[];
+  try {
+    body = (await req.json()) as Call | Call[];
+  } catch {
+    return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } });
+  }
+  const calls = Array.isArray(body) ? body : [body];
+  if (calls.length === 0 || calls.length > 50 || calls.some((c) => !c || !MAINNET_METHODS.has(c.method))) {
+    const bad = calls.find((c) => !c || !MAINNET_METHODS.has(c.method));
+    return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32601, message: `Method not allowed: ${bad?.method ?? "batch"}` } }, { status: 400 });
+  }
+  const res = await fetch(MAINNET_UPSTREAM, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  return new Response(await res.text(), { status: res.status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+}
+
 export async function POST(req: Request) {
+  if (IS_MAINNET) return mainnetProxy(req);
   if (!SNAPSHOT) return Response.json({ error: "Snapshot mode is off" }, { status: 404 });
   let body: Call | Call[];
   let sandbox: string[] | null = null;

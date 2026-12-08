@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 
+import { IS_MAINNET, MAINNET_SITE, SANDBOX_SITE } from "@/config";
 import { EASE_OUT } from "@/lib/motion";
 import { SANDBOX_EVENT, movePrice, resetSandbox, sandboxTxs, skipTime } from "@/lib/sandboxClient";
 import { SNAPSHOT } from "@/lib/snapshot";
@@ -41,6 +42,7 @@ export function DemoBanner() {
       window.removeEventListener("storage", update);
     };
   }, []);
+  if (IS_MAINNET) return <MainnetBanner />;
   if (!SNAPSHOT) return null;
   return (
     <div className="border-b border-caution/30 bg-caution-soft">
@@ -51,6 +53,10 @@ export function DemoBanner() {
           this browser only. The callers and their four weeks of history are made-up demo data.{" "}
         </span>
         <span className="sm:hidden">Real programs, made-up callers, this browser only. </span>
+        <a className="font-medium underline underline-offset-2" href={MAINNET_SITE}>
+          Go to mainnet
+        </a>
+        {" · "}
         <a className="font-medium underline underline-offset-2" href="/tour">
           Take the five-minute tour
         </a>
@@ -131,6 +137,27 @@ export function DemoBanner() {
             </button>
           </>
         ) : null}
+      </p>
+    </div>
+  );
+}
+
+/** Mainnet: real funds, so the banner says so and offers the risk-free sandbox. */
+function MainnetBanner() {
+  return (
+    <div className="border-b border-line bg-sunken">
+      <p className="mx-auto max-w-6xl px-4 py-2 text-sm leading-relaxed text-ink sm:px-6">
+        <span className="font-medium">Mainnet beta.</span>{" "}
+        <span className="text-ink-2">
+          Real funds in an unaudited program. Each vault can take at most 10x its caller&rsquo;s own stake.
+        </span>{" "}
+        <a className="font-medium text-accent-strong underline underline-offset-2" href={SANDBOX_SITE}>
+          Try everything risk-free in the sandbox
+        </a>
+        {" · "}
+        <a className="font-medium underline underline-offset-2" href={`${SANDBOX_SITE}/tour`}>
+          Five-minute tour
+        </a>
       </p>
     </div>
   );

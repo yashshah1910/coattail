@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-import { TELEGRAM_BOT } from "@/config";
+import { IS_MAINNET, TELEGRAM_BOT } from "@/config";
 import { ALERTS_EVENT, alertTokens, setAlertToken } from "@/lib/sandboxClient";
 import { SNAPSHOT } from "@/lib/snapshot";
 
@@ -35,7 +35,8 @@ export function ShareFollowLink({ address }: { address: string }) {
         </svg>
         {copied ? "Link copied" : "Copy follow link"}
       </button>
-      <TelegramAlerts address={address} />
+      {/* Alerts are sandbox-only; on mainnet they need a server-side event watcher (MAINNET.md). */}
+      {IS_MAINNET ? null : <TelegramAlerts address={address} />}
       <AnimatePresence>
         {copied ? (
           <motion.span

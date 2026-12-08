@@ -7,7 +7,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { IS_LOCAL_RPC } from "@/config";
+import { IS_LOCAL_RPC, IS_MAINNET } from "@/config";
 import { SPRING } from "@/lib/motion";
 import { SNAPSHOT } from "@/lib/snapshot";
 import { cx } from "./ui";
@@ -47,7 +47,7 @@ function LiveSlot() {
   return (
     <span className="hidden items-center gap-2 text-xs text-ink-2 md:flex" title="Latest confirmed slot">
       <span className={cx("size-1.5 rounded-full", slot ? "bg-gain" : "bg-ink-3")} aria-hidden />
-      {SNAPSHOT ? <SandboxDate /> : IS_LOCAL_RPC ? "Local network" : "Solana"}
+      {SNAPSHOT ? <SandboxDate /> : IS_MAINNET ? "Mainnet" : IS_LOCAL_RPC ? "Local network" : "Solana"}
       {slot && !SNAPSHOT ? (
         <span className="chain text-ink">
           <NumberFlow value={slot} format={{ useGrouping: true }} />
