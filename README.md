@@ -44,6 +44,7 @@ Holding followers' money in a program is the baseline for a trading vault. Coatt
 - **A stop that doesn't need the trader.** While the position is open, the caller can only tighten it. Anyone can fire it once the price reaches it, and an open-source keeper does it automatically.
 - **Open and tested.** The program is open source, with 51 tests that run it against Phoenix's real mainnet programs in CI.
 - **Built for Telegram callers.** [@CoattailVaultsBot](https://t.me/CoattailVaultsBot) lists vaults, answers questions about one from its on-chain data, and posts every trade, stop and exit to the group, each read from the transaction on Solana. A follow link unfurls on X.
+- **AI that explains, never trades.** On every vault page, followers can ask questions like "what happens if SOL drops 10%?", and Claude answers from the vault's live on-chain data: its position, rules and stop. Callers can type an order in plain words ("buy $2k of SOL at the edge") and get the order form filled in. Prices and sizes are computed by the app, and nothing is sent until the caller signs. The same assistant answers `/ask` in Telegram.
 - **A business model aligned with Phoenix.** Coattail earns 2 bps per vault order through Phoenix's builder codes. The fee can only go to Coattail, so a caller can't earn by churning the vault.
 
 ## Try it (no wallet needed)
@@ -85,7 +86,7 @@ Coattail runs on Solana mainnet as a capped beta at **[coattail.xyz](https://coa
 
 The first transactions: [create the vault](https://solscan.io/tx/5J4jeEU53Q6bLBfC6deccMpvUcwQU9e3NnvhMBPsJBmfNJ5cACbhaVknysXZxoZbV4wYCmYMPKDhU2y1mif6VPUg) · [caller deposits 5 USDC](https://solscan.io/tx/3ySHQJB4XR16d8kvYPg2gH6yGQmHeEY6t32jQFhE6L4FvBsWgjTRhHpuAmcWhJFu7TZ2eydm6h1gGauan2c9r4DW) · [first trade, 0.05 SOL through Flight](https://solscan.io/tx/62FDYNBVge9KVNJJZGViAgSxXWpt3QECiZfv2znFmTC5B3abAec9j43Pbmwr6A82R8asdPnsB81hQy1bYjMzz6sD) · [stop set at $57](https://solscan.io/tx/wySqQrMCYCfF2ytpX5y5xMthRnQryVEw1Murds6TSKUywspiVaM6HQmRxsTYmsjSqnMqRgJHH74aWPkEBghDBJ4). A keeper watches the stop.
 
-The [Telegram bot](https://t.me/CoattailVaultsBot) and the vault assistant run on mainnet too: try `/vaults`, or `/ask FMvxum22zhFgUWZiD7QHLF1gSiujs6eM3G3nRJ5toshs what if SOL drops 10%?`.
+The [Telegram bot](https://t.me/CoattailVaultsBot) and the AI vault assistant run on mainnet too: try `/vaults`, or `/ask FMvxum22zhFgUWZiD7QHLF1gSiujs6eM3G3nRJ5toshs what if SOL drops 10%?`.
 
 ## How it works
 
