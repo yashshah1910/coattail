@@ -5,6 +5,7 @@ import { escapeHtml, findAddress, parseCommand, vaultCard, vaultLine, type Vault
 const v: VaultSummary = {
   address: "2Z243JLUtp7bsDnuZEAmSgD5hfpa7i1MnTghw8fUYHoD",
   market: "SOL-PERP",
+  caller: "6A3h1Jmj924rNuPmE1uX1NAsXnf1adYYSKuCnsbR7Teg",
   callerName: "<Rahul>",
   status: "Active",
   sinceLaunch: 0.0231,
@@ -41,13 +42,18 @@ describe("telegram format", () => {
 });
 
 describe("alertText", () => {
-  const vault = { market: "SOL-PERP", callerName: "Rahul <3", address: "7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn", symbol: "SOL" };
+  const vault = { market: "SOL-PERP", caller: "6A3h1Jmj924rNuPmE1uX1NAsXnf1adYYSKuCnsbR7Teg", callerName: "Rahul <3", address: "7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn", symbol: "SOL" };
   it("describes a fill with the follower's side of it", () => {
     const t = alertText({ name: "Traded", side: 0, units: 1, avgPrice: 64.71, markPrice: 64.6, positionUnits: 11 }, vault, true);
     expect(t).toContain("Rahul &lt;3");
     expect(t).toContain("(sandbox)");
     expect(t).toContain("Bought 1 SOL at $64.71 (mark $64.60)");
     expect(t).toContain("Position now: long 11 SOL");
+  });
+  it("names the caller's wallet, not the vault, when there's no profile name", () => {
+    const t = alertText({ name: "VaultClosed" }, { ...vault, callerName: null }, false);
+    expect(t).toContain("caller 6A3h");
+    expect(t).not.toContain("7QHy");
   });
   it("warns about an exit and says followers can leave", () => {
     const t = alertText({ name: "ExitRequested", unlockTs: 1_798_000_000 }, vault, false);

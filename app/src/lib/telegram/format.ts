@@ -7,6 +7,8 @@ import { bpsToMultiple, bpsToPercent, formatDuration, formatUsd, shortAddress } 
 export type VaultSummary = {
   address: string;
   market: string;
+  /** The caller's wallet, shown when they have no profile name. */
+  caller: string;
   callerName: string | null;
   status: "Active" | "WindingDown" | "Closed";
   /** Value per share minus 1, or null when Phoenix couldn't be read. */
@@ -25,7 +27,7 @@ export function escapeHtml(s: string): string {
 const pct = (f: number) => `${f > 0 ? "+" : ""}${(f * 100).toFixed(2)}%`;
 
 function who(v: VaultSummary): string {
-  return v.callerName ? escapeHtml(v.callerName) : `caller ${shortAddress(v.address)}`;
+  return v.callerName ? escapeHtml(v.callerName) : `caller ${shortAddress(v.caller)}`;
 }
 
 /** One line per vault for /vaults. */
@@ -79,8 +81,8 @@ export type AlertEvent =
   | { name: "VaultClosed" }
   | { name: "StopTriggered"; markPrice: number; units: number; positionUnits: number };
 
-export function alertText(e: AlertEvent, vault: { market: string; callerName: string | null; address: string; symbol: string }, sandbox: boolean): string {
-  const by = vault.callerName ? escapeHtml(vault.callerName) : `caller ${shortAddress(vault.address)}`;
+export function alertText(e: AlertEvent, vault: { market: string; caller: string; callerName: string | null; address: string; symbol: string }, sandbox: boolean): string {
+  const by = vault.callerName ? escapeHtml(vault.callerName) : `caller ${shortAddress(vault.caller)}`;
   const head = `<b>${escapeHtml(vault.market)} vault by ${by}</b>${sandbox ? " (sandbox)" : ""}`;
   const units = (n: number) => `${Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 4 })} ${escapeHtml(vault.symbol)}`;
   switch (e.name) {

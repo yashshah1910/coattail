@@ -55,6 +55,7 @@ async function summarize(connection: Connection, vault: Vault, name: string | nu
   return {
     address: vault.address.toBase58(),
     market: marketLabel(vault.phoenix.market),
+    caller: vault.caller.toBase58(),
     callerName: name,
     status: vault.status,
     sinceLaunch: live?.navKnown ? live.navPerShare - 1 : null,

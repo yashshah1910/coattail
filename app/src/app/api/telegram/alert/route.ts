@@ -43,7 +43,7 @@ async function mainnetAlerts(token: string, vault: string, signature: string): P
   announced.add(key);
   if (announced.size > 20_000) announced.clear();
   const profile = await getProfile(vault).catch(() => null);
-  const who = { market: marketLabel(v.phoenix.market), callerName: profile?.name || null, address: vault, symbol: m.symbol };
+  const who = { market: marketLabel(v.phoenix.market), caller: v.caller.toBase58(), callerName: profile?.name || null, address: vault, symbol: m.symbol };
   await sendAlerts(chatId, vault, alerts, who, false);
   return Response.json({ sent: alerts.length });
 }
@@ -96,7 +96,7 @@ export async function POST(req: Request) {
   if (!allowAlert(token)) return Response.json({ error: "Too many alerts; try again in a few minutes." }, { status: 429 });
 
   const profile = await getProfile(vault).catch(() => null);
-  const who = { market: marketLabel(v.phoenix.market), callerName: profile?.name || null, address: vault, symbol: m.symbol };
+  const who = { market: marketLabel(v.phoenix.market), caller: v.caller.toBase58(), callerName: profile?.name || null, address: vault, symbol: m.symbol };
   await sendAlerts(chatId, vault, alerts, who, true);
   return Response.json({ sent: alerts.length });
 }
