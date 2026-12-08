@@ -100,7 +100,64 @@ const MAINNET_METHODS = new Set([
   "sendTransaction", "getHealth", "getVersion", "getGenesisHash",
 ]);
 
-/** Mainnet: forward to the upstream RPC from the server, with no browser Origin header. */
+/** Confirmed transactions never change, so this server keeps the ones it has fetched. */
+const txCache = new Map<string, unknown>();
+const TX_CACHE_MAX = 2_000;
+
+async function upstreamCall(call: Call, attempt = 0): Promise<Record<string, unknown>> {
+  const res = await fetch(MAINNET_UPSTREAM, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: call.id ?? 1, method: call.method, params: call.params }),
+  });
+  const text = await res.text();
+  let body: Record<string, unknown>;
+  try {
+    body = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    body = { jsonrpc: "2.0", id: call.id ?? null, error: { code: res.status, message: text.slice(0, 200) } };
+  }
+  const err = body.error as { code?: number; message?: string } | undefined;
+  const limited = res.status === 429 || err?.code === 429 || /too many requests/i.test(err?.message ?? "");
+  // The public endpoint rate-limits per method; back off and try again rather than fail the page.
+  if (limited && attempt < 4) {
+    await new Promise((r) => setTimeout(r, 400 * 2 ** attempt + Math.random() * 200));
+    return upstreamCall(call, attempt + 1);
+  }
+  return body;
+}
+
+async function answerMainnet(call: Call): Promise<Record<string, unknown>> {
+  const sig = call.method === "getTransaction" && Array.isArray(call.params) ? String(call.params[0]) : null;
+  if (sig && txCache.has(sig)) return { jsonrpc: "2.0", id: call.id ?? null, result: txCache.get(sig) };
+  const body = await upstreamCall(call);
+  if (sig && body.result) {
+    if (txCache.size >= TX_CACHE_MAX) txCache.delete(txCache.keys().next().value!);
+    txCache.set(sig, body.result);
+  }
+  return body;
+}
+
+/** Runs `fn` over `items` with at most `limit` in flight, keeping the results in order. */
+async function pooled<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await fn(items[i]);
+      }
+    }),
+  );
+  return out;
+}
+
+/**
+ * Mainnet: forward to the upstream RPC from the server, with no browser Origin header. Batches are
+ * split and sent three at a time with retries, and confirmed transactions are cached, so a vault's
+ * history loads within the public endpoint's per-method limits.
+ */
 async function mainnetProxy(req: Request): Promise<Response> {
   let body: Call | Call[];
   try {
@@ -113,8 +170,8 @@ async function mainnetProxy(req: Request): Promise<Response> {
     const bad = calls.find((c) => !c || !MAINNET_METHODS.has(c.method));
     return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32601, message: `Method not allowed: ${bad?.method ?? "batch"}` } }, { status: 400 });
   }
-  const res = await fetch(MAINNET_UPSTREAM, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  return new Response(await res.text(), { status: res.status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  const answers = await pooled(calls, 3, answerMainnet);
+  return Response.json(Array.isArray(body) ? answers : answers[0], { headers: { "cache-control": "no-store" } });
 }
 
 export async function POST(req: Request) {
