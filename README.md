@@ -10,7 +10,6 @@ Copy-trading vaults for [Phoenix](https://phoenix.trade) perpetuals on Solana. O
 
 [![CI](https://github.com/yashshah1910/coattail/actions/workflows/ci.yml/badge.svg)](https://github.com/yashshah1910/coattail/actions/workflows/ci.yml)
 ![Program tests](https://img.shields.io/badge/program_tests-21_unit_%2B_26_on_Phoenix_mainnet_programs-2ea043)
-![Status](https://img.shields.io/badge/status-unaudited_prototype-orange)
 
 </div>
 
