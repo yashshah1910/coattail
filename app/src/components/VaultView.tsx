@@ -315,7 +315,7 @@ function PositionPanel({
             : "Reading the position…"
       }
     >
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-[1.5fr_1fr_1fr_1fr]">
         <Item label="Position">
           {size === 0 ? (
             "Flat"
