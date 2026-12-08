@@ -1,7 +1,8 @@
 import { Connection, PublicKey, Transaction, TransactionInstruction } from "@solana/web3.js";
 import type { WalletContextState } from "@solana/wallet-adapter-react";
 
-import { IS_LOCAL_RPC, RPC_URL } from "@/config";
+import { IS_LOCAL_RPC, IS_MAINNET, RPC_URL } from "@/config";
+import { reportSentTransaction } from "./alertsClient";
 import { describeProgramError } from "./coattail";
 import { READ_ONLY_MESSAGE, SNAPSHOT } from "./snapshot";
 
@@ -22,6 +23,8 @@ export async function sendAndConfirm(
   }
   const signature = await wallet.sendTransaction(tx, connection, { preflightCommitment: "confirmed" });
   await waitForConfirmation(connection, signature, lastValidBlockHeight);
+  // Telegram chats connected in this browser hear about it (the server reads it from the chain).
+  if (IS_MAINNET) reportSentTransaction(signature);
   return signature;
 }
 

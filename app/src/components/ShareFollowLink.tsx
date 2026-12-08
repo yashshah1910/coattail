@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { IS_MAINNET, TELEGRAM_BOT } from "@/config";
+import { markAlertsConnected } from "@/lib/alertsClient";
 import { ALERTS_EVENT, alertTokens, setAlertToken } from "@/lib/sandboxClient";
 import { SNAPSHOT } from "@/lib/snapshot";
 
@@ -35,8 +36,7 @@ export function ShareFollowLink({ address }: { address: string }) {
         </svg>
         {copied ? "Link copied" : "Copy follow link"}
       </button>
-      {/* Alerts are sandbox-only; on mainnet they need a server-side event watcher (MAINNET.md). */}
-      {IS_MAINNET ? null : <TelegramAlerts address={address} />}
+      <TelegramAlerts address={address} />
       <AnimatePresence>
         {copied ? (
           <motion.span
@@ -80,8 +80,9 @@ function TelegramAlerts({ address }: { address: string }) {
   useEffect(() => {
     const url = new URL(window.location.href);
     const token = url.searchParams.get("alerts");
-    if (!token || !SNAPSHOT) return;
+    if (!token || !(SNAPSHOT || IS_MAINNET)) return;
     setAlertToken(address, token);
+    if (IS_MAINNET) markAlertsConnected(address);
     url.searchParams.delete("alerts");
     window.history.replaceState(null, "", url.toString());
     // Arriving from the bot's link is a one-off event read from the URL, not derived state.
@@ -101,7 +102,7 @@ function TelegramAlerts({ address }: { address: string }) {
         </button>
         {justConnected ? (
           <span role="status" className="text-xs text-ink-2">
-            Connected. Trade as the caller and the fill arrives in Telegram.
+            {IS_MAINNET ? "Connected. Trades sent from this browser, and events seen on this page, go to Telegram." : "Connected. Trade as the caller and the fill arrives in Telegram."}
           </span>
         ) : null}
       </span>

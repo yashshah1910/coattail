@@ -37,7 +37,7 @@ What has to be true before Coattail holds real money, in the order it would be d
 - [ ] Demo wallet off; real wallets only (Phantom, Solflare, Backpack), with a paid RPC provider.
 - [ ] Caller profiles and comments in a database (they are a JSON file in the demo), still signed by the wallet that wrote them.
 - [x] Telegram alerts for followers, built from the program's events: trades with the fill, exit notices, closing (working in the hosted sandbox).
-- [ ] The same alerts on mainnet: a watcher on the program's events and subscriptions stored server-side.
+- [x] The same alerts on mainnet, without a database: the browser that connects a chat (usually the caller's) reports each Coattail transaction it sends or sees, and the server reads it from the chain before posting. Next: a server-side watcher, so alerts don't depend on a browser being open.
 - [ ] Monitoring: each vault's NAV, leverage and cost-cap usage, with alerts when a vault approaches its limits.
 - [ ] Terms of use and blocking for restricted jurisdictions.
 

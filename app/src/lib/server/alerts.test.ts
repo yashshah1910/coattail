@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { alertToken, allowAlert, verifyAlertToken } from "./alerts";
+import { MAINNET_ALERT_TOKEN_TTL_SECS, alertToken, allowAlert, verifyAlertToken } from "./alerts";
 
 describe("alert tokens", () => {
   const vault = "7QHyPfdcQTuEfH1Df4qU88PSAW1Mr9m8EBF3LgncazNn";
@@ -19,6 +19,11 @@ describe("alert tokens", () => {
     const t = alertToken(123, vault, 1_000_000);
     expect(verifyAlertToken(t, vault, 1_000_000 + 3_600)).toBe(123);
     expect(verifyAlertToken(t, vault, 1_000_000 + 25 * 3_600)).toBeNull();
+  });
+  it("lasts 30 days on mainnet, where it stays in the connecting browser", () => {
+    const t = alertToken(123, vault, 1_000_000);
+    expect(verifyAlertToken(t, vault, 1_000_000 + 29 * 86_400, MAINNET_ALERT_TOKEN_TTL_SECS)).toBe(123);
+    expect(verifyAlertToken(t, vault, 1_000_000 + 31 * 86_400, MAINNET_ALERT_TOKEN_TTL_SECS)).toBeNull();
   });
   it("works for group chats, whose ids are negative", () => {
     const t = alertToken(-1001234567890, vault);

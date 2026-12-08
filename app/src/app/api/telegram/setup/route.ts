@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
+import { IS_MAINNET } from "@/config";
 import { configureBot, telegramEnabled } from "@/lib/telegram/bot";
 
 export const runtime = "nodejs";
@@ -19,9 +20,13 @@ function keyMatches(given: string | null): boolean {
  */
 export async function GET(req: Request) {
   if (!telegramEnabled()) return Response.json({ enabled: false, error: "Set TELEGRAM_BOT_TOKEN to turn the bot on." }, { status: 503 });
-  const key = new URL(req.url).searchParams.get("key");
-  if (!key) return Response.json({ enabled: true });
-  if (!keyMatches(key)) return Response.json({ error: "Wrong setup key." }, { status: 403 });
+  const params = new URL(req.url).searchParams;
+  const key = params.get("key");
+  // The mainnet site is the bot's home: it may point the bot at itself without the key. Setup only
+  // ever points the webhook at the deployment that runs it, so this can't send updates elsewhere.
+  const claim = IS_MAINNET && params.get("claim") === "1";
+  if (!key && !claim) return Response.json({ enabled: true });
+  if (!claim && !keyMatches(key)) return Response.json({ error: "Wrong setup key." }, { status: 403 });
   try {
     const { username, webhook, changed } = await configureBot();
     return Response.json({ enabled: true, bot: `https://t.me/${username}`, webhook, changed });

@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 
 import { Connection, PublicKey } from "@solana/web3.js";
 
-import { RPC_URL, SITE_URL, marketLabel, marketParamsFor } from "@/config";
+import { IS_MAINNET, RPC_URL, SANDBOX_SITE, SITE_URL, marketLabel, marketParamsFor } from "@/config";
 import { fetchVaultEvents } from "@/lib/events";
 import { formatNumber } from "@/lib/format";
 import { loadMarket } from "@/lib/markets";
@@ -148,12 +148,25 @@ async function replyAlerts(chatId: number, address: string | null, privateChat: 
     if (!member || !["creator", "administrator"].includes(member.status)) return send(chatId, "Only this group's admins can turn on alerts here.");
   }
   const v = await oneVault(address);
-  if (!v) return send(chatId, "No Coattail vault at that address.");
+  if (!v) {
+    // The bot runs on mainnet; a sandbox vault's "Get alerts" button lands here too, so offer its link.
+    if (!IS_MAINNET) return send(chatId, "No Coattail vault at that address.");
+    return send(
+      chatId,
+      `<b>Alerts for a sandbox vault</b>\nThat address isn't a mainnet vault. If it's one from the sandbox, tap below once to connect it (the link works for 24 hours), then trade as the caller there.`,
+      [[{ text: "Connect my sandbox", url: `${SANDBOX_SITE}/vault/${address}?alerts=${alertToken(chatId, address)}` }]],
+    );
+  }
   const title = `<b>Alerts for the ${v.market} vault by ${v.callerName ? v.callerName.replace(/[<>&]/g, "") : "its caller"}</b>`;
   if (!SNAPSHOT) {
-    return send(chatId, `${title}\nAlerts arrive with the mainnet launch: a message here for every trade, exit notice and closing.`, [
-      [open("Open the vault", `/vault/${v.address}`, privateChat)],
-    ]);
+    // Mainnet: the browser that connects keeps the token and reports the vault's transactions,
+    // which the server reads from the chain. The caller's own browser sends each trade as it lands.
+    const link = `${SITE_URL}/vault/${v.address}?alerts=${alertToken(chatId, v.address)}`;
+    return send(
+      chatId,
+      `${title}\n${privateChat ? "You'll get a message here" : "This group will get a message"} when the caller trades, announces an exit or closes the vault, and when a stop fires, with the fill followers got.\n\nTap below once on the device the caller trades from. Each message is read from the transaction on Solana, so it can't be faked.`,
+      [[{ text: "Connect alerts", url: link }]],
+    );
   }
   // The hosted sandbox lives in the visitor's browser, so the browser sends what happens there.
   // It gets a token that can only describe that vault's own transactions to this chat.

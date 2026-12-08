@@ -4,6 +4,8 @@ import { useConnection } from "@solana/wallet-adapter-react";
 import { PublicKey } from "@solana/web3.js";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+import { IS_MAINNET } from "@/config";
+import { reportNewEvents } from "@/lib/alertsClient";
 import { fetchVaultEvents, type EventRecord } from "@/lib/events";
 import { fetchLiveState, type LiveState } from "@/lib/phoenix";
 import { loadMarket } from "@/lib/markets";
@@ -78,6 +80,7 @@ export function useVaultData(addressStr: string, opts: { events?: boolean } = {}
       try {
         const ev = await fetchVaultEvents(connection, address);
         if (!cancelled) {
+          if (IS_MAINNET) reportNewEvents(address.toBase58(), ev);
           setEvents(ev);
           setEventsError(null);
         }
