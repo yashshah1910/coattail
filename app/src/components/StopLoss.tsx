@@ -100,7 +100,7 @@ export function CallerStopPanel({ vault, live, market, onDone }: { vault: Vault;
   return (
     <Panel
       title="Stop-loss"
-      description="Once the mark reaches your stop, anyone can close the whole position: Coattail's keeper, a follower, or any bot. It works even if you're away, under the same band and limits as your own trades, with its own reserve on the 30-day cost cap. Once set, it can only move closer to the mark; it's removed when the position closes."
+      description="Once the mark reaches your stop, anyone can close the whole position (Coattail's keeper, a follower, any bot), even while you're away. Once set, it can only move closer to the mark."
     >
       <p className="text-sm leading-relaxed">
         {stop === undefined ? "Reading the stop…" : stop ? <>Stop at {describeStop(stop, market)}.</> : "No stop set."}
@@ -175,7 +175,11 @@ export function StopNotice({ vault, live, onDone }: { vault: Vault; live: LiveSt
   const stop = useStop(vault, `${key}:${live?.asset?.markPriceTicks ?? ""}`);
   const [tx, setTx] = useState<TxState>({ kind: "idle" });
   const market = marketParamsFor(vault.phoenix.market);
-  if (!stop || vault.status === "Closed") return tx.kind === "done" ? <TxNotice state={tx} /> : null;
+  // A stop left from a position that a withdrawal or liquidation closed protects nothing (the next
+  // trade clears it), so followers aren't shown it.
+  const pos = live?.asset?.baseLots ?? null;
+  const protecting = !!stop && pos !== null && (stop.below ? pos > 0n : pos < 0n);
+  if (!stop || !protecting || vault.status === "Closed") return tx.kind === "done" ? <TxNotice state={tx} /> : null;
   const reached = live?.asset ? stopReached(stop, live.asset.baseLots, live.asset.markPriceTicks) : false;
 
   async function fire() {

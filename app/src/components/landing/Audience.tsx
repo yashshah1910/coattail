@@ -4,6 +4,7 @@ const FOLLOW = [
   ["The caller's exact fill", "You're in the same order at the same price. Nobody fills ahead of you."],
   ["Your money stays withdrawable", "Take your share out when you like. Your slice of an open trade is closed for you, and you set the least you'll accept."],
   ["Limits you can read first", "Leverage, price band and the one market it trades are fixed on-chain before you deposit."],
+  ["A stop that doesn't need the caller", "Once the caller sets a stop, they can only tighten it, and anyone can fire it when SOL gets there, even if the caller is away."],
   ["A track record that can't be edited", "The vault's NAV history comes from the chain, not a screenshot."],
 ];
 

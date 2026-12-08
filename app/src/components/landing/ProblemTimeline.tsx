@@ -1,6 +1,7 @@
 /**
  * The same call, twice: copied by hand from a group chat, and followed through a vault.
- * Times and prices are an illustration of a typical manual copy.
+ * Times and prices are an illustration; the late copy's cost is what one copier in ten paid 30
+ * seconds late on real Phoenix SOL fills (research/late-copy).
  */
 
 type Beat = { at: string; who: string; what: string; tone?: "loss" | "muted" | "fill" };
@@ -8,8 +9,8 @@ type Beat = { at: string; who: string; what: string; tone?: "loss" | "muted" | "
 const MANUAL: Beat[] = [
   { at: "12:00:00", who: "Caller", what: "Buys SOL at $62.00 in their own account", tone: "muted" },
   { at: "12:00:04", who: "Group chat", what: "“Long SOL here”" },
-  { at: "12:00:41", who: "You", what: "See the message, open your app" },
-  { at: "12:01:15", who: "You", what: "Buy at $62.47, 0.76% worse", tone: "loss" },
+  { at: "12:00:19", who: "You", what: "See the message, open your app" },
+  { at: "12:00:30", who: "You", what: "Buy at $62.19, 0.3% worse: one late copy in ten on real Phoenix fills", tone: "loss" },
   { at: "Later", who: "Caller", what: "Posts a +18% screenshot you can’t check", tone: "muted" },
 ];
 

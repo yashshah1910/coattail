@@ -16,7 +16,9 @@ export const runtime = "nodejs";
 /**
  * Hosted sandbox: after a transaction in the visitor's session, tell the Telegram chat that turned on
  * alerts for this vault what the transaction did. The text comes from the transaction's own program
- * events, replayed on the server; the request only says which transaction to look at.
+ * events, replayed on the server; the request only says which transaction to look at. Sandbox
+ * signatures aren't checked, so a token holder could replay made-up trades from their own session
+ * into their chat (SECURITY.md); tokens are per chat and rate-limited.
  */
 export async function POST(req: Request) {
   if (!SNAPSHOT || !telegramEnabled()) return Response.json({ error: "Alerts aren't available here." }, { status: 404 });

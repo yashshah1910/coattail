@@ -74,6 +74,11 @@ function markTicks(s: Session): { ticks: bigint; vault: Vault } {
     .map((a) => { try { return decodeVault(new PublicKey(a.address), Buffer.from(a.data)); } catch { return null; } })
     .find((v): v is Vault => v !== null);
   if (!acct) throw new Error("No vault in the sandbox");
+  return { ticks: assetView(s, acct).markPriceTicks, vault: acct };
+}
+
+/** A vault's position and the mark, from Hawkeye's margin view. */
+function assetView(s: Session, acct: Vault) {
   const data = Buffer.alloc(16);
   Buffer.from(HAWKEYE_DISCRIMINATORS.view_margin_for_asset).copy(data, 0);
   data.writeUInt32LE(acct.phoenix.assetId, 8);
@@ -82,7 +87,7 @@ function markTicks(s: Session): { ticks: bigint; vault: Vault } {
   tx.recentBlockhash = s.svm.latestBlockhash();
   const r = s.svm.simulateTransaction(getTransactionDecoder().decode(tx.serialize({ requireAllSignatures: false, verifySignatures: false })));
   if (r instanceof FailedTransactionMetadata) throw new Error("Couldn't read the mark price");
-  return { ticks: decodeAssetView(r.meta().returnData().data(), acct.phoenix.assetId).markPriceTicks, vault: acct };
+  return decodeAssetView(r.meta().returnData().data(), acct.phoenix.assetId);
 }
 
 /** A "move:<bps>" entry: every SOL oracle reports the new price and makers' splines follow it. */
@@ -125,15 +130,21 @@ function keeperTxs(s: Session): string[] {
     const acct = s.svm.getAccount(address(vaultKey.toBase58()));
     if (!acct.exists) continue;
     const vault = decodeVault(vaultKey, Buffer.from(acct.data));
-    for (const viaFlight of [true, false]) {
-      const tx = new Transaction().add(computeBudgetIx(1_400_000), triggerStopIx(vault, SANDBOX_KEEPER, { viaFlight }));
-      tx.feePayer = SANDBOX_KEEPER;
-      tx.recentBlockhash = s.svm.latestBlockhash();
-      const raw = tx.serialize({ requireAllSignatures: false, verifySignatures: false });
-      if (!(s.svm.simulateTransaction(getTransactionDecoder().decode(raw)) instanceof FailedTransactionMetadata)) {
-        out.push(raw.toString("base64"));
-        break;
+    // Like scripts/keeper.ts: the whole position, then pieces if one order is too much for the caps.
+    const lots = assetView(s, vault).baseLots;
+    const held = lots < 0n ? -lots : lots;
+    try_: for (const maxBaseLots of [0n, held / 2n, held / 4n, held / 8n]) {
+      for (const viaFlight of [true, false]) {
+        const tx = new Transaction().add(computeBudgetIx(1_400_000), triggerStopIx(vault, SANDBOX_KEEPER, { viaFlight, maxBaseLots }));
+        tx.feePayer = SANDBOX_KEEPER;
+        tx.recentBlockhash = s.svm.latestBlockhash();
+        const raw = tx.serialize({ requireAllSignatures: false, verifySignatures: false });
+        if (!(s.svm.simulateTransaction(getTransactionDecoder().decode(raw)) instanceof FailedTransactionMetadata)) {
+          out.push(raw.toString("base64"));
+          break try_;
+        }
       }
+      if (held / 2n === 0n) break;
     }
   }
   return out;

@@ -312,10 +312,10 @@ function PositionPanel({
           {size === 0 ? (
             "Flat"
           ) : (
-            <>
+            <span className="whitespace-nowrap">
               <span className={size > 0 ? "text-gain" : "text-loss"}>{size > 0 ? "Long" : "Short"}</span>{" "}
               {formatNumber(Math.abs(size), 4)} {m.symbol}
-            </>
+            </span>
           )}
         </Item>
         <Item label="Mark price">{markTicks !== null ? formatUsd(ticksToUsd(markTicks, m)) : "Not available"}</Item>

@@ -31,7 +31,7 @@ const ROWS: { q: string; a: [string, string, string, string] }[] = [
   {
     q: "Checked on every trade",
     a: [
-      "Price band, leverage cap and a 24-hour cost cap, fixed on-chain.",
+      "Price band, leverage cap, 24-hour and 30-day cost caps, fixed on-chain; a stop anyone can fire.",
       "Nothing.",
       "The exchange's margin rules.",
       "The exchange's margin rules.",
