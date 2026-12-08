@@ -29,7 +29,7 @@ describe("telegram format", () => {
     expect(card).toContain("Caller's own money in it: 20.0%");
   });
   it("finds a vault in a link, an address or a deep-link payload", () => {
-    expect(findAddress(`https://coattail-seven.vercel.app/vault/${v.address}/caller`)).toBe(v.address);
+    expect(findAddress(`https://www.coattail.xyz/vault/${v.address}/caller`)).toBe(v.address);
     expect(findAddress(`look at ${v.address} please`)).toBe(v.address);
     expect(findAddress("hello")).toBeNull();
   });

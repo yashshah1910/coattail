@@ -4,9 +4,14 @@ import { PublicKey } from "@solana/web3.js";
 /** Telegram bot username (no @). Its deep link t.me/<bot>?start=<vault> opens a vault's card in chat. */
 export const TELEGRAM_BOT = process.env.NEXT_PUBLIC_TELEGRAM_BOT || "CoattailVaultsBot";
 
+/** The site's own address, for absolute links (Telegram buttons, share links, link previews). */
 export const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ||
-  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
+  (process.env.VERCEL_ENV === "production"
+    ? "https://www.coattail.xyz"
+    : process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : "http://localhost:3000");
 
 /**
  * JSON-RPC endpoint. Set NEXT_PUBLIC_RPC_URL to point at devnet, mainnet or a local fork. In the

@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Host_Grotesk, Martian_Mono } from "next/font/google";
 
 import { DemoBanner } from "@/components/DemoBanner";
-import { TELEGRAM_BOT } from "@/config";
+import { SITE_URL, TELEGRAM_BOT } from "@/config";
 import { Header } from "@/components/Header";
 import { Providers } from "@/components/Providers";
 import "./globals.css";
@@ -11,7 +11,7 @@ const sans = Host_Grotesk({ subsets: ["latin"], variable: "--font-host", display
 const mono = Martian_Mono({ subsets: ["latin"], variable: "--font-martian", display: "swap", weight: ["400", "500"] });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(SITE_URL),
   title: { default: "Coattail", template: "%s | Coattail" },
   description: "Trade alongside a caller without handing them your money. Program-enforced trading vaults on Phoenix perps.",
 };
