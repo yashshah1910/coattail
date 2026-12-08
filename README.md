@@ -5,11 +5,13 @@
 Coattail is a copy-trading vault for [Phoenix](https://phoenix.trade) perpetual futures on Solana. A trader with a following (the *caller*) runs the vault, and followers deposit USDC. A Solana program holds the money and checks every trade the caller makes.
 
 [![Mainnet: live](https://img.shields.io/badge/mainnet-live-2563eb)](https://coattail.xyz)
+[![Demo video](https://img.shields.io/badge/demo_video-2:31-ff0000?logo=youtube&logoColor=white)](https://youtu.be/wSBBs86WeTk)
 [![Sandbox: no wallet needed](https://img.shields.io/badge/sandbox-no_wallet_needed-16a34a)](https://sandbox.coattail.xyz)
 [![Solana program](https://img.shields.io/badge/Solana-Anchor_program-9945ff)](https://solscan.io/account/7JZsEEpHFbjE6RpmwcWzoucuL6vuhP9h72VfM5WAJ4Cc)
 [![Phoenix perps](https://img.shields.io/badge/trades_on-Phoenix_perps-f97316)](https://phoenix.trade)
 [![License: MIT](https://img.shields.io/badge/license-MIT-64748b)](LICENSE)
 
+- **Demo video (2:31): [youtu.be/wSBBs86WeTk](https://youtu.be/wSBBs86WeTk)**: the problem, how it works, and the program refusing bad trades.
 - **Mainnet live at [coattail.xyz](https://coattail.xyz)**: real USDC, a capped beta ([details](#live-on-mainnet)).
 - **Sandbox live at [sandbox.coattail.xyz](https://sandbox.coattail.xyz)**: the same program on a copy of mainnet, no wallet or money needed ([5-minute tour](https://sandbox.coattail.xyz/tour)).
 
