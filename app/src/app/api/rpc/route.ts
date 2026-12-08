@@ -118,7 +118,7 @@ async function upstreamCall(call: Call, attempt = 0): Promise<Record<string, unk
     body = { jsonrpc: "2.0", id: call.id ?? null, error: { code: res.status, message: text.slice(0, 200) } };
   }
   const err = body.error as { code?: number; message?: string } | undefined;
-  const limited = res.status === 429 || err?.code === 429 || /too many requests/i.test(err?.message ?? "");
+  const limited = res.status === 429 || err?.code === 429 || /too many requests|rate limit/i.test(err?.message ?? "");
   // The public endpoint rate-limits per method; back off and try again rather than fail the page.
   if (limited && attempt < 4) {
     await new Promise((r) => setTimeout(r, 400 * 2 ** attempt + Math.random() * 200));
@@ -127,15 +127,39 @@ async function upstreamCall(call: Call, attempt = 0): Promise<Record<string, unk
   return body;
 }
 
+/**
+ * Heavy reads the public endpoint limits hardest are shared between visitors for a few seconds:
+ * the program's account list (the vault list) and a vault's recent signatures.
+ */
+const SHORT_TTL_MS: Record<string, number> = { getProgramAccounts: 20_000, getSignaturesForAddress: 5_000 };
+const shortCache = new Map<string, { at: number; body: Record<string, unknown> }>();
+const inFlight = new Map<string, Promise<Record<string, unknown>>>();
+
 async function answerMainnet(call: Call): Promise<Record<string, unknown>> {
   const sig = call.method === "getTransaction" && Array.isArray(call.params) ? String(call.params[0]) : null;
   if (sig && txCache.has(sig)) return { jsonrpc: "2.0", id: call.id ?? null, result: txCache.get(sig) };
-  const body = await upstreamCall(call);
+  const ttl = SHORT_TTL_MS[call.method];
+  const key = `${call.method}:${JSON.stringify(call.params ?? null)}`;
+  if (ttl) {
+    const hit = shortCache.get(key);
+    if (hit && Date.now() - hit.at < ttl) return { ...hit.body, id: call.id ?? null };
+  }
+  // Identical calls in flight at the same moment share one upstream request.
+  let pending = inFlight.get(key);
+  if (!pending) {
+    pending = upstreamCall(call).finally(() => inFlight.delete(key));
+    inFlight.set(key, pending);
+  }
+  const body = await pending;
   if (sig && body.result) {
     if (txCache.size >= TX_CACHE_MAX) txCache.delete(txCache.keys().next().value!);
     txCache.set(sig, body.result);
   }
-  return body;
+  if (ttl && body.result !== undefined && !body.error) {
+    if (shortCache.size >= 500) shortCache.delete(shortCache.keys().next().value!);
+    shortCache.set(key, { at: Date.now(), body });
+  }
+  return { ...body, id: call.id ?? null };
 }
 
 /** Runs `fn` over `items` with at most `limit` in flight, keeping the results in order. */

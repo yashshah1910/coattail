@@ -9,6 +9,7 @@ import { useCallback, useMemo } from "react";
 
 import { RPC_URL, SHOW_DEMO_WALLET } from "@/config";
 import { DemoWalletAdapter } from "@/lib/demoWallet";
+import { WALLET_ERROR_EVENT } from "./WalletButton";
 import { sandboxFetch } from "@/lib/sandboxClient";
 import { SNAPSHOT } from "@/lib/snapshot";
 
@@ -33,8 +34,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Every action shows its own outcome (including program errors), so the wallet library does not
-  // also need to log expected failures such as a rejected trade.
-  const onError = useCallback(() => {}, []);
+  // log them. Its errors are passed on as an event; the wallet button shows the ones that happen
+  // while connecting (locked wallet, rejected request), which nothing else would report.
+  const onError = useCallback((error: Error) => {
+    window.dispatchEvent(new CustomEvent(WALLET_ERROR_EVENT, { detail: error?.message || error?.name || "Wallet error" }));
+  }, []);
 
   return (
     <ConnectionProvider endpoint={RPC_URL} config={{ commitment: "confirmed", ...(SNAPSHOT ? { fetch: sandboxFetch } : {}) }}>

@@ -11,6 +11,11 @@ import { SNAPSHOT } from "@/lib/snapshot";
 import { shortAddress } from "@/lib/format";
 import { Button, cx } from "./ui";
 
+/** Wallet-library errors, re-dispatched by Providers. */
+export const WALLET_ERROR_EVENT = "coattail-wallet-error";
+/** How long a connect may wait on the wallet before it is reset. */
+const CONNECT_TIMEOUT_MS = 45_000;
+
 export function WalletButton() {
   const { wallets, wallet, publicKey, connected, connecting, select, connect, disconnect } = useWallet();
   const { connection } = useConnection();
@@ -39,8 +44,31 @@ export function WalletButton() {
     if (open && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [open]);
 
+  // A wallet that needs unlocking or approval opens its own window, which can land behind the
+  // browser. Say so while we wait, and give up after a while instead of spinning forever.
+  const [hint, setHint] = useState<string | null>(null);
+  useEffect(() => {
+    if (!connecting) return;
+    const name = wallet?.adapter.name ?? "your wallet";
+    const timer = setTimeout(() => {
+      disconnect().catch(() => {});
+      setHint(`${name} didn't answer. Open the ${name} extension, unlock it, and try again.`);
+    }, CONNECT_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [connecting, wallet, disconnect]);
+  useEffect(() => {
+    const onError = (e: Event) => {
+      if (connected) return;
+      const msg = String((e as CustomEvent).detail ?? "");
+      setHint(/reject|denied|cancel/i.test(msg) ? "The connection was cancelled in the wallet." : `Could not connect: ${msg}`);
+    };
+    window.addEventListener(WALLET_ERROR_EVENT, onError);
+    return () => window.removeEventListener(WALLET_ERROR_EVENT, onError);
+  }, [connected]);
+
   const choose = (name: WalletName) => {
     // Selecting the wallet that is already selected does not trigger a connect, so connect directly.
+    setHint(null);
     if (wallet?.adapter.name === name) connect().catch(() => setNote("Could not connect."));
     else select(name);
     dialog.current?.close();
@@ -120,9 +148,31 @@ export function WalletButton() {
 
   return (
     <>
-      <Button onClick={() => setOpen(true)} busy={connecting}>
-        {connecting ? "Connecting" : "Connect wallet"}
-      </Button>
+      <div className="relative">
+        <Button onClick={() => setOpen(true)} busy={connecting}>
+          {connecting ? "Connecting" : "Connect wallet"}
+        </Button>
+        {connecting || hint ? (
+          <div
+            role="status"
+            className="absolute right-0 top-12 z-40 w-72 rounded-lg border border-line bg-surface p-3 text-sm leading-relaxed text-ink-2 shadow-[0_8px_24px_-12px_rgba(20,32,27,0.35)]"
+          >
+            {connecting
+              ? `Waiting for ${wallet?.adapter.name ?? "your wallet"}: unlock it and approve the connection in its window. It may have opened behind this one.`
+              : hint}
+            <button
+              type="button"
+              className="mt-2 block font-medium text-accent-strong underline underline-offset-2"
+              onClick={() => {
+                if (connecting) disconnect().catch(() => {});
+                setHint(null);
+              }}
+            >
+              {connecting ? "Cancel" : "Dismiss"}
+            </button>
+          </div>
+        ) : null}
+      </div>
       <dialog
         ref={dialog}
         aria-labelledby="connect-title"
