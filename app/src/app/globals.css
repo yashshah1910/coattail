@@ -7,32 +7,32 @@
  * Green and red mean profit/loss and pass/fail, nothing else. Amber is for waiting states.
  */
 :root {
-  --paper: #0a0b0d;
-  --surface: #111318;
-  --sunken: #0d0f13;
-  --raised: #171a21;
-  --ink: #e7e9ee;
-  --ink-2: #8b93a1;
-  --ink-3: #7a8290;
-  --line: #1f232b;
-  --line-strong: #2c313b;
+  /* Light: cool off-white paper, white panels, hairlines, near-black ink. Same roles as before. */
+  --paper: #f5f6f8;
+  --surface: #ffffff;
+  --sunken: #eef0f4;
+  --raised: #fafbfc;
+  --ink: #101318;
+  --ink-2: #4f5765;
+  --ink-3: #636b79;
+  --line: #e2e5ea;
+  --line-strong: #cdd2da;
 
-  --accent: #4f7cff;
-  --accent-strong: #7397ff;
-  /* Fill behind white text: the accent darkened to 5.1:1 against white (the accent itself is 3.7:1). */
+  --accent: #3864e6;
+  --accent-strong: #2a52c9;
   --accent-fill: #3864e6;
   --accent-fill-hover: #2c55d2;
   --on-accent: #ffffff;
-  --accent-soft: rgba(79, 124, 255, 0.12);
+  --accent-soft: rgba(56, 100, 230, 0.1);
 
-  --gain: #3dd68c;
-  --gain-soft: rgba(61, 214, 140, 0.12);
-  --loss: #ff5c5c;
-  --loss-soft: rgba(255, 92, 92, 0.12);
-  --caution: #f2b64c;
-  --caution-soft: rgba(242, 182, 76, 0.12);
+  --gain: #0f7a4f;
+  --gain-soft: rgba(15, 122, 79, 0.1);
+  --loss: #c8323a;
+  --loss-soft: rgba(200, 50, 58, 0.1);
+  --caution: #9a5f00;
+  --caution-soft: rgba(196, 128, 16, 0.12);
 
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 @theme inline {
@@ -64,6 +64,9 @@
   --font-mono: var(--font-martian), ui-monospace, "SF Mono", Menlo, monospace;
 
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Motion tokens, mirrored in lib/motion.ts. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 html {
@@ -88,6 +91,16 @@ h3 {
   text-wrap: balance;
 }
 
+/* The hero's backdrop: an order-book grid in hairlines, masked to fade out at the edges. */
+.hero-grid {
+  background-image:
+    linear-gradient(to right, var(--line-strong) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--line-strong) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 70% 65% at 65% 40%, #000 15%, transparent 72%);
+  opacity: 0.55;
+}
+
 /* Figures line up in every table and stat. */
 .tabular {
   font-variant-numeric: tabular-nums lining-nums;
@@ -107,7 +120,7 @@ h3 {
 }
 
 ::selection {
-  background: rgba(79, 124, 255, 0.35);
+  background: rgba(56, 100, 230, 0.22);
 }
 
 input[type="number"]::-webkit-outer-spin-button,

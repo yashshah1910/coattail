@@ -1,7 +1,9 @@
 "use client";
 
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 
+import { EASE_OUT } from "@/lib/motion";
 import { SANDBOX_EVENT, movePrice, resetSandbox, sandboxTxs, skipTime } from "@/lib/sandboxClient";
 import { SNAPSHOT } from "@/lib/snapshot";
 
@@ -91,11 +93,28 @@ export function DemoBanner() {
           </button>
         </span>
         {moveError ? <span className="ml-2 text-loss">{moveError}</span> : null}
-        {note ? (
-          <span role="status" className="ml-2 font-medium">
-            {note}
-          </span>
-        ) : null}
+        <AnimatePresence>
+          {note ? (
+            // The stop firing without the caller is the demo's big moment: it pops in as a badge.
+            <motion.span
+              key={note}
+              role="status"
+              className="ml-2 inline-flex items-center gap-1.5 rounded-full border border-gain/30 bg-gain-soft px-2.5 py-0.5 font-medium text-gain"
+              initial={{ opacity: 0, scale: 0.96, y: -2 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.98 }}
+              transition={{ duration: 0.3, ease: EASE_OUT }}
+            >
+              <motion.span
+                aria-hidden
+                className="size-1.5 rounded-full bg-gain"
+                animate={{ opacity: [1, 0.35, 1] }}
+                transition={{ duration: 1.6, repeat: 3, ease: "easeInOut" }}
+              />
+              {note}
+            </motion.span>
+          ) : null}
+        </AnimatePresence>
         {count > 0 ? (
           <>
             {" "}

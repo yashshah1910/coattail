@@ -1,3 +1,10 @@
+"use client";
+
+import { motion } from "motion/react";
+
+import { EASE_IN_OUT } from "@/lib/motion";
+import { RevealGroup, RevealItem } from "../motion/Reveal";
+
 /**
  * The same call, twice: copied by hand from a group chat, and followed through a vault.
  * Times and prices are an illustration; the late copy's cost is what one copier in ten paid 30
@@ -27,10 +34,18 @@ function Row({ title, note, beats, compact }: { title: string; note: string; bea
         <h3 className="text-lg font-semibold">{title}</h3>
         <p className="mt-1 text-sm leading-relaxed text-ink-2">{note}</p>
       </div>
-      <ol className={`relative grid gap-x-4 gap-y-6 ${compact ? "sm:grid-cols-3" : "sm:grid-cols-5"}`}>
-        <span aria-hidden className="absolute left-0 right-0 top-[0.4375rem] hidden h-px bg-line-strong sm:block" />
+      <RevealGroup as="ol" gap={compact ? 0.12 : 0.16} className={`relative grid gap-x-4 gap-y-6 ${compact ? "sm:grid-cols-3" : "sm:grid-cols-5"}`}>
+        {/* The time axis draws itself left to right as the beats arrive. */}
+        <motion.span
+          aria-hidden
+          className="absolute left-0 right-0 top-[0.4375rem] hidden h-px origin-left bg-line-strong sm:block"
+          initial={{ scaleX: 0 }}
+          whileInView={{ scaleX: 1 }}
+          viewport={{ once: true, margin: "-60px" }}
+          transition={{ duration: compact ? 0.5 : 0.9, ease: EASE_IN_OUT }}
+        />
         {beats.map((b, i) => (
-          <li key={i} className="relative pl-6 sm:pl-0 sm:pt-6">
+          <RevealItem as="li" key={i} className="relative pl-6 sm:pl-0 sm:pt-6">
             <span
               aria-hidden
               className={`absolute left-0 top-1 size-3.5 rounded-full border-2 sm:top-0 ${
@@ -46,9 +61,9 @@ function Row({ title, note, beats, compact }: { title: string; note: string; bea
             <p className={`mt-0.5 text-sm leading-snug ${b.tone === "loss" ? "text-loss" : b.tone === "muted" ? "text-ink-2" : "text-ink-2"}`}>
               {b.what}
             </p>
-          </li>
+          </RevealItem>
         ))}
-      </ol>
+      </RevealGroup>
     </div>
   );
 }

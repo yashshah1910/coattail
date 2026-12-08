@@ -1,3 +1,5 @@
+import { Reveal } from "../motion/Reveal";
+
 /** What each side gets. Two plain columns, not a card grid. */
 
 const FOLLOW = [
@@ -38,8 +40,12 @@ export function Audience() {
         Fair to followers. Worth it for callers.
       </h2>
       <div className="mt-10 grid gap-12 md:grid-cols-2 md:gap-16">
-        <Column title="If you follow" items={FOLLOW} />
-        <Column title="If you call" items={CALL} />
+        <Reveal>
+          <Column title="If you follow" items={FOLLOW} />
+        </Reveal>
+        <Reveal delay={0.08}>
+          <Column title="If you call" items={CALL} />
+        </Reveal>
       </div>
     </section>
   );

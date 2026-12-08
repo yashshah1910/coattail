@@ -2,6 +2,7 @@
 
 import NumberFlow from "@number-flow/react";
 import { useWallet } from "@solana/wallet-adapter-react";
+import { motion } from "motion/react";
 import Link from "next/link";
 import { useMemo, useSyncExternalStore } from "react";
 
@@ -11,10 +12,12 @@ import { useNow, useVaultData } from "@/hooks/useVaultData";
 import { navHistory, type EventRecord, type NavPoint } from "@/lib/events";
 import { bpsToMultiple, formatCountdown, formatDuration, formatNumber, formatUsd, shortAddress } from "@/lib/format";
 import { lotsToUnits, ticksToUsd, type LiveState } from "@/lib/phoenix";
+import { SPRING } from "@/lib/motion";
 import { followerCount } from "@/lib/positions";
 import { trackRecord } from "@/lib/trackRecord";
 import { highWaterMark, navPerShareAfterFee, type Vault } from "@/lib/vault";
 import { Activity } from "./Activity";
+import { FlashValue } from "./motion/FlashValue";
 import { CallerCard, useCallerProfile } from "./CallerProfile";
 import { DepositWithdraw } from "./DepositWithdraw";
 import { Discussion, useComments } from "./Discussion";
@@ -189,7 +192,9 @@ export function VaultView({ address }: { address: string }) {
               >
                 {t.label}
                 {t.id === "discussion" && comments && comments.length > 0 ? <span className="ml-1.5 text-xs text-ink-2">{comments.length}</span> : null}
-                {tab === t.id ? <span aria-hidden className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent" /> : null}
+                {tab === t.id ? (
+                  <motion.span aria-hidden layoutId="vault-tab-underline" className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent" transition={SPRING} />
+                ) : null}
               </button>
             ))}
           </div>
@@ -321,12 +326,20 @@ function PositionPanel({
             </span>
           )}
         </Item>
-        <Item label="Mark price">{markTicks !== null ? formatUsd(ticksToUsd(markTicks, m)) : "Not available"}</Item>
+        <Item label="Mark price">
+          {markTicks !== null ? <FlashValue value={Number(markTicks)}>{formatUsd(ticksToUsd(markTicks, m))}</FlashValue> : "Not available"}
+        </Item>
         <Item label="Leverage" hint={`Cap ${vault.mandate.maxLeverageBps / 10_000}x`}>
           {formatNumber(leverage, 2)}x
         </Item>
         <Item label="Unrealized PnL">
-          {pnl === null ? "Not available" : <span className={pnl < 0 ? "text-loss" : pnl > 0 ? "text-gain" : ""}>{formatUsd(pnl)}</span>}
+          {pnl === null ? (
+            "Not available"
+          ) : (
+            <FlashValue value={pnl}>
+              <span className={pnl < 0 ? "text-loss" : pnl > 0 ? "text-gain" : ""}>{formatUsd(pnl)}</span>
+            </FlashValue>
+          )}
         </Item>
       </dl>
     </Panel>

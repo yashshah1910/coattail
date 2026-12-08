@@ -2,11 +2,13 @@
 
 import NumberFlow from "@number-flow/react";
 import { useConnection } from "@solana/wallet-adapter-react";
+import { motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { IS_LOCAL_RPC } from "@/config";
+import { SPRING } from "@/lib/motion";
 import { SNAPSHOT } from "@/lib/snapshot";
 import { cx } from "./ui";
 import { useNow } from "@/hooks/useVaultData";
@@ -57,16 +59,18 @@ function LiveSlot() {
 
 export function Header() {
   const path = usePathname();
-  const link = (href: string, label: string) => {
+  const link = (href: string, label: string, group = "nav") => {
     // Vault pages (/vault/<address>) belong to the Vaults section.
     const on = href === "/vaults" ? path.startsWith("/vault") : path.startsWith(href);
     return (
       <Link
         href={href}
         aria-current={on ? "page" : undefined}
-        className={cx("rounded-md px-2 py-1.5 text-sm font-medium", on ? "text-ink" : "text-ink-2 hover:text-ink")}
+        className={cx("relative rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors", on ? "text-ink" : "text-ink-2 hover:text-ink")}
       >
-        {label}
+        {/* The current section's pill slides to the next one when you navigate. */}
+        {on ? <motion.span aria-hidden layoutId={`${group}-current`} className="absolute inset-0 rounded-md bg-sunken" transition={SPRING} /> : null}
+        <span className="relative">{label}</span>
       </Link>
     );
   };
@@ -89,9 +93,9 @@ export function Header() {
         </nav>
       </div>
       <nav aria-label="Main (mobile)" className="flex gap-1 border-t border-line px-3 py-1.5 sm:hidden">
-        {link("/vaults", "Vaults")}
-        {link("/portfolio", "Portfolio")}
-        {link("/create", "Create a vault")}
+        {link("/vaults", "Vaults", "mnav")}
+        {link("/portfolio", "Portfolio", "mnav")}
+        {link("/create", "Create a vault", "mnav")}
       </nav>
     </header>
   );
